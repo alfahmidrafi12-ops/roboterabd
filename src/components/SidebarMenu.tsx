@@ -1,12 +1,14 @@
 import React from 'react';
-import { ChevronRight, MessageCircle, PackageSearch, ShieldCheck, Sparkles, User as UserIcon, X } from 'lucide-react';
-import { CategoryId, CategoryItem } from '../types/store';
+import { ChevronRight, Cpu, MessageCircle, PackageSearch, ShieldCheck, User as UserIcon, X } from 'lucide-react';
+import { t } from '../lib/i18n';
+import { CategoryId, CategoryItem, StoreLanguage } from '../types/store';
 import { BrandLogo } from './BrandLogo';
 import { PWAInstallButton } from './PWAInstallButton';
 import { WHATSAPP_URL } from './WhatsAppButton';
 
 interface SidebarMenuProps {
   isOpen: boolean;
+  language?: StoreLanguage;
   categories: CategoryItem[];
   activeCategory: CategoryId;
   isSignedIn?: boolean;
@@ -17,11 +19,12 @@ interface SidebarMenuProps {
   onOpenAuth: () => void;
   onOpenAdmin: () => void;
   onOpenTracking: () => void;
-  onOpenAiBuilder?: () => void;
+  onOpenMakerHub?: () => void;
 }
 
 export const SidebarMenu: React.FC<SidebarMenuProps> = ({
   isOpen,
+  language = 'en',
   categories,
   activeCategory,
   isSignedIn,
@@ -32,7 +35,7 @@ export const SidebarMenu: React.FC<SidebarMenuProps> = ({
   onOpenAuth,
   onOpenAdmin,
   onOpenTracking,
-  onOpenAiBuilder,
+  onOpenMakerHub,
 }) => {
   if (!isOpen) return null;
 
@@ -111,24 +114,22 @@ export const SidebarMenu: React.FC<SidebarMenuProps> = ({
         </nav>
 
         <div className="p-4 border-t border-slate-200 bg-[#F1F5F9] space-y-2.5">
-          <PWAInstallButton variant="sidebar" />
 
-          {onOpenAiBuilder && (
+          {onOpenMakerHub && (
             <button
               type="button"
               onClick={() => {
                 onClose();
-                onOpenAiBuilder();
+                onOpenMakerHub();
               }}
-              className="cta-sheen motion-press group w-full flex items-center justify-between gap-2.5 px-3.5 py-2.5 rounded-lg bg-[#071A3B] hover:bg-[#0866F5] border border-[#00C8FF]/40 text-xs font-semibold text-white transition-colors"
+              className="motion-press group w-full flex items-center gap-2.5 px-3.5 py-2.5 rounded-lg bg-white border border-slate-200 hover:border-[#0866F5]/60 text-xs font-semibold text-[#071A3D] transition-colors"
             >
-              <span className="inline-flex items-center gap-2.5">
-                <Sparkles className="motion-icon-tilt w-4 h-4 text-[#00C8FF] shrink-0" />
-                <span>AI Project Architect</span>
-              </span>
-              <ChevronRight className="w-3.5 h-3.5 text-[#00C8FF]" />
+              <Cpu className="motion-icon-tilt w-4 h-4 text-[#0866F5] shrink-0" />
+              <span>{t(language, 'nav.makerHub')} · BOM &amp; 3D Print</span>
             </button>
           )}
+
+          <PWAInstallButton variant="sidebar" />
 
           <button
             type="button"
@@ -139,7 +140,7 @@ export const SidebarMenu: React.FC<SidebarMenuProps> = ({
             className="motion-press group w-full flex items-center gap-2.5 px-3.5 py-2.5 rounded-lg bg-white border border-slate-200 hover:border-[#0866F5]/60 text-xs font-semibold text-[#071A3B] transition-colors"
           >
             <PackageSearch className="motion-icon-tilt w-4 h-4 text-[#0D9488] shrink-0" />
-            <span>Track Your Order</span>
+            <span>{t(language, 'nav.trackOrder')}</span>
           </button>
 
           <button

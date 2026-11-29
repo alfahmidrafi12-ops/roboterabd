@@ -1179,6 +1179,327 @@ export async function buildOrderReceiptPdf(
   return { blob, filename };
 }
 
+export interface UniversityQuotationInput {
+  quoteRef: string;
+  institutionName: string;
+  departmentName?: string;
+  attentionTo: string;
+  phone?: string;
+  email?: string;
+  district: string;
+  courierName: string;
+  items: Array<{
+    sku: string;
+    name: string;
+    variant?: string;
+    quantity: number;
+    baseUnitPrice: number;
+    discountedUnitPrice: number;
+  }>;
+  subtotal: number;
+  bulkDiscount: number;
+  couponCode?: string;
+  couponDiscount?: number;
+  deliveryFee: number;
+  total: number;
+  notes?: string;
+}
+
+export async function buildUniversityQuotationPdf(
+  input: UniversityQuotationInput
+): Promise<{ blob: Blob; filename: string }> {
+  const doc = new jsPDF({
+    orientation: 'portrait',
+    unit: 'mm',
+    format: 'a4',
+    compress: true,
+  });
+
+  const pageWidth = 210;
+  const pageHeight = 297;
+  const margin = 13;
+  const contentWidth = pageWidth - margin * 2;
+  const ts = formatReceiptDateTime(new Date());
+  const validUntil = new Date(Date.now() + 15 * 24 * 60 * 60 * 1000).toLocaleDateString('en-GB', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  });
+
+  const brandLogoDataUrl = await resolveBrandLogoDataUrl();
+
+  let y = 12;
+  doc.setFillColor(7, 26, 61);
+  doc.rect(margin, y, contentWidth * 0.68, 1.5, 'F');
+  doc.setFillColor(8, 102, 245);
+  doc.rect(margin + contentWidth * 0.68, y, contentWidth * 0.32, 1.5, 'F');
+  y += 4;
+
+  // Top-right Quotation Badge
+  const qBoxW = 62;
+  const qBoxH = 21;
+  const qBoxX = pageWidth - margin - qBoxW;
+  doc.setFillColor(248, 250, 252);
+  doc.roundedRect(qBoxX, y, qBoxW, qBoxH, 2, 2, 'F');
+  doc.setFillColor(7, 26, 61);
+  doc.roundedRect(qBoxX, y, qBoxW, 6.4, 2, 2, 'F');
+  doc.rect(qBoxX, y + 3.4, qBoxW, 3, 'F');
+  doc.setDrawColor(7, 26, 61);
+  doc.setLineWidth(0.35);
+  doc.roundedRect(qBoxX, y, qBoxW, qBoxH, 2, 2, 'S');
+
+  doc.setTextColor(255, 255, 255);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(6.6);
+  doc.text('OFFICIAL LAB QUOTATION', qBoxX + qBoxW / 2, y + 4.3, { align: 'center' });
+
+  doc.setTextColor(8, 102, 245);
+  doc.setFont('courier', 'bold');
+  doc.setFontSize(10.2);
+  doc.text(input.quoteRef, qBoxX + qBoxW / 2, y + 12.1, { align: 'center' });
+
+  doc.setTextColor(51, 65, 85);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(6.6);
+  doc.text(`Issued: ${ts.dateLabel} · Valid: ${validUntil}`, qBoxX + qBoxW / 2, y + 17.5, {
+    align: 'center',
+  });
+
+  // Brand logo + Header
+  const logoSize = 18;
+  if (brandLogoDataUrl) {
+    doc.setFillColor(255, 255, 255);
+    doc.setDrawColor(203, 213, 225);
+    doc.roundedRect(margin, y + 0.5, logoSize, logoSize, 2, 2, 'FD');
+    try {
+      doc.addImage(brandLogoDataUrl, 'PNG', margin + 1, y + 1.5, logoSize - 2, logoSize - 2, undefined, 'FAST');
+    } catch {
+      drawReceiptBrandFallback(doc, margin, y + 0.5, logoSize);
+    }
+  } else {
+    drawReceiptBrandFallback(doc, margin, y + 0.5, logoSize);
+  }
+
+  const brandX = margin + logoSize + 4;
+  const brandW = qBoxX - brandX - 5;
+  doc.setTextColor(7, 26, 61);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(15.8);
+  doc.text('ROBOTERA BD', brandX, y + 5.5, { maxWidth: brandW });
+  doc.setTextColor(8, 102, 245);
+  doc.setFontSize(7.1);
+  doc.text('PROFORMA HARDWARE QUOTATION · LAB & UNIVERSITY PROCUREMENT', brandX, y + 9.8, {
+    maxWidth: brandW,
+  });
+  doc.setTextColor(71, 85, 105);
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(7.2);
+  doc.text('Multiplan & Mirpur-10 Robotics Hub, Dhaka 1216', brandX, y + 14.2, { maxWidth: brandW });
+  doc.text('Hotline: +880 1624-987366  ·  roboterabd.vercel.app', brandX, y + 18.2, { maxWidth: brandW });
+
+  y += qBoxH + 5;
+
+  // Recipient / Institution Metadata Box
+  const metaH = 30;
+  doc.setFillColor(255, 255, 255);
+  doc.setDrawColor(203, 213, 225);
+  doc.roundedRect(margin, y, contentWidth, metaH, 2, 2, 'FD');
+  doc.line(margin + contentWidth * 0.55, y, margin + contentWidth * 0.55, y + metaH);
+
+  doc.setTextColor(100, 116, 139);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(6.3);
+  doc.text('PREPARED FOR (UNIVERSITY / LAB / ORGANIZATION)', margin + 4, y + 5.5);
+
+  doc.setTextColor(7, 26, 61);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(9.8);
+  doc.text(input.institutionName || 'University Robotics Lab', margin + 4, y + 11, {
+    maxWidth: contentWidth * 0.52,
+  });
+
+  doc.setTextColor(51, 65, 85);
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(7.8);
+  doc.text(
+    [
+      input.departmentName ? `Dept / Club: ${input.departmentName}` : null,
+      `Attention: ${input.attentionTo || 'Lab Coordinator'}`,
+      input.phone ? `Contact: ${input.phone}` : null,
+    ]
+      .filter(Boolean)
+      .join('  ·  '),
+    margin + 4,
+    y + 17.5,
+    { maxWidth: contentWidth * 0.52 }
+  );
+
+  const rx = margin + contentWidth * 0.55 + 4;
+  doc.setTextColor(100, 116, 139);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(6.3);
+  doc.text('DELIVERY & LOGISTICS ESTIMATE', rx, y + 5.5);
+  doc.setTextColor(7, 26, 61);
+  doc.setFontSize(8.5);
+  doc.text(`Destination: ${input.district}`, rx, y + 11.2, { maxWidth: contentWidth * 0.4 });
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(7.6);
+  doc.text(`Courier: ${input.courierName}`, rx, y + 16.5);
+  doc.text('QC Warranty: 7-Day ESD & DOA Replacement', rx, y + 21.8);
+
+  y += metaH + 6;
+
+  // Table Header
+  const drawTableHeader = (topY: number) => {
+    doc.setFillColor(7, 26, 61);
+    doc.roundedRect(margin, topY, contentWidth, 8, 1.5, 1.5, 'F');
+    doc.setTextColor(255, 255, 255);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(7);
+    doc.text('#', margin + 3.5, topY + 5.3);
+    doc.text('SKU', margin + 12, topY + 5.3);
+    doc.text('HARDWARE COMPONENT SPECIFICATION', margin + 40, topY + 5.3);
+    doc.text('QTY', margin + 126, topY + 5.3, { align: 'right' });
+    doc.text('UNIT (BDT)', margin + 152, topY + 5.3, { align: 'right' });
+    doc.text('LINE TOTAL', pageWidth - margin - 3.5, topY + 5.3, { align: 'right' });
+    return topY + 9.5;
+  };
+
+  y = drawTableHeader(y);
+
+  input.items.forEach((item, idx) => {
+    if (y > pageHeight - 58) {
+      doc.addPage();
+      y = drawTableHeader(14);
+    }
+    const rowH = 9.2;
+    if (idx % 2 === 0) {
+      doc.setFillColor(248, 250, 252);
+      doc.rect(margin, y - 1, contentWidth, rowH, 'F');
+    }
+    doc.setDrawColor(226, 232, 240);
+    doc.line(margin, y + rowH - 1, pageWidth - margin, y + rowH - 1);
+
+    doc.setTextColor(71, 85, 105);
+    doc.setFont('courier', 'bold');
+    doc.setFontSize(7.4);
+    doc.text(String(idx + 1).padStart(2, '0'), margin + 3.5, y + 4.8);
+
+    doc.setTextColor(8, 102, 245);
+    doc.text(item.sku.slice(0, 14), margin + 12, y + 4.8);
+
+    doc.setTextColor(15, 23, 42);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(7.7);
+    const titleStr = item.variant ? `${item.name} (${item.variant})` : item.name;
+    doc.text(titleStr.slice(0, 52), margin + 40, y + 4.8, { maxWidth: 74 });
+
+    doc.setFont('courier', 'bold');
+    doc.text(String(item.quantity), margin + 126, y + 4.8, { align: 'right' });
+
+    const hasTier = item.discountedUnitPrice < item.baseUnitPrice;
+    doc.text(
+      hasTier
+        ? `${item.discountedUnitPrice.toLocaleString('en-IN')}*`
+        : item.baseUnitPrice.toLocaleString('en-IN'),
+      margin + 152,
+      y + 4.8,
+      { align: 'right' }
+    );
+
+    doc.setTextColor(7, 26, 61);
+    doc.text(
+      (item.discountedUnitPrice * item.quantity).toLocaleString('en-IN'),
+      pageWidth - margin - 3.5,
+      y + 4.8,
+      { align: 'right' }
+    );
+
+    y += rowH;
+  });
+
+  y += 6;
+  if (y > pageHeight - 58) {
+    doc.addPage();
+    y = 16;
+  }
+
+  // Terms (left) + Financial Summary (right)
+  const leftW = 94;
+  const rightX = margin + leftW + 6;
+  const rightW = contentWidth - leftW - 6;
+
+  doc.setFillColor(248, 250, 252);
+  doc.setDrawColor(203, 213, 225);
+  doc.roundedRect(margin, y, leftW, 42, 2, 2, 'FD');
+  doc.setTextColor(7, 26, 61);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(7.2);
+  doc.text('QUOTATION TERMS & PROCUREMENT NOTES', margin + 4, y + 6);
+
+  doc.setTextColor(71, 85, 105);
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(7);
+  const terms = [
+    `1. Quotation valid for 15 calendar days until ${validUntil}.`,
+    '2. University/Lab Bulk Tiers auto-applied (* denotes tier pricing).',
+    '3. All components undergo bench ESD & functional inspection prior to dispatch.',
+    '4. Institutional purchase orders & bKash/Nagad/Bank transfer accepted.',
+    input.notes ? `5. Note: ${input.notes.slice(0, 80)}` : '5. Contact +880 1624-987366 for custom PCB or bulk lead times.',
+  ];
+  doc.text(terms, margin + 4, y + 11.5, { maxWidth: leftW - 8, lineHeightFactor: 1.45 });
+
+  doc.setFillColor(255, 255, 255);
+  doc.roundedRect(rightX, y, rightW, 42, 2, 2, 'FD');
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(7.8);
+  doc.setTextColor(51, 65, 85);
+
+  let sy = y + 7.5;
+  const drawSumRow = (label: string, val: string, accent?: [number, number, number]) => {
+    doc.setTextColor(accent ? accent[0] : 51, accent ? accent[1] : 65, accent ? accent[2] : 85);
+    doc.setFont('helvetica', accent ? 'bold' : 'normal');
+    doc.text(label, rightX + 4, sy);
+    doc.setFont('courier', 'bold');
+    doc.text(val, rightX + rightW - 4, sy, { align: 'right' });
+    sy += 5.8;
+  };
+
+  drawSumRow('Catalog Subtotal', formatBdt(input.subtotal));
+  if (input.bulkDiscount > 0) {
+    drawSumRow('Lab / Bulk Tier Savings', `- ${formatBdt(input.bulkDiscount)}`, [5, 150, 105]);
+  }
+  if (input.couponDiscount && input.couponDiscount > 0) {
+    drawSumRow(`Promo (${input.couponCode || 'APPLIED'})`, `- ${formatBdt(input.couponDiscount)}`, [5, 150, 105]);
+  }
+  drawSumRow(`Courier (${input.courierName})`, formatBdt(input.deliveryFee));
+
+  doc.setFillColor(7, 26, 61);
+  doc.roundedRect(rightX, y + 30.5, rightW, 11.5, 2, 2, 'F');
+  doc.rect(rightX, y + 30.5, rightW, 3, 'F');
+  doc.setTextColor(186, 230, 253);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(7.4);
+  doc.text('QUOTED TOTAL', rightX + 4, y + 37.8);
+  doc.setTextColor(255, 255, 255);
+  doc.setFont('courier', 'bold');
+  doc.setFontSize(10.5);
+  doc.text(formatBdt(input.total), rightX + rightW - 4, y + 38, { align: 'right' });
+
+  doc.setTextColor(100, 116, 139);
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(6.8);
+  doc.text(
+    `Robotera BD · Official Academic & Engineering Proforma Quote · ${input.quoteRef}`,
+    margin,
+    pageHeight - 10
+  );
+
+  const blob = doc.output('blob');
+  const safeRef = input.quoteRef.replace(/[^a-zA-Z0-9_-]/g, '');
+  return { blob, filename: `RoboteraBD-Quotation-${safeRef}.pdf` };
+}
+
 export function triggerPdfDownload(blob: Blob, filename: string): void {
   if (typeof document === 'undefined') return;
   const url = URL.createObjectURL(blob);

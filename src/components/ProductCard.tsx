@@ -17,10 +17,22 @@ import {
   Radio,
   Star,
   Wrench,
+  ZoomIn,
 } from 'lucide-react';
 import { isWatermarkedUrl } from '../data/brandMedia';
+import { t } from '../lib/i18n';
+import { getBulkUnitPrice } from '../lib/makerTools';
+import {
+  combineCartVariant,
+  getOptionEffectivePrice,
+  getOptionOriginalPrice,
+  getProductGalleryOptions,
+  getProductPriceRange,
+  getSelectionOptionDisplayLabel,
+  isImageSelectionActive,
+} from '../lib/productMedia';
 import { playStepTickSound, playTapSound } from '../lib/sound';
-import { AddToCartResult, ArtworkKind, Product } from '../types/store';
+import { AddToCartResult, ArtworkKind, Product, StoreLanguage } from '../types/store';
 import { AnimatedCartIcon } from './AnimatedCartIcon';
 import { HighlightMatch } from './HighlightMatch';
 
@@ -34,9 +46,10 @@ interface ProductCardProps {
   compareLimitReached?: boolean;
   inCartQty?: number;
   layout?: 'grid' | 'list';
+  language?: StoreLanguage;
   onToggleWishlist: (productId: string) => void;
   onToggleCompare?: (productId: string) => void;
-  onAddToCart: (product: Product, quantity: number) => AddToCartResult | void;
+  onAddToCart: (product: Product, quantity: number, variant?: string) => AddToCartResult | void;
   onOpenDetail: (product: Product) => void;
   onRequestRestockAlert?: (product: Product) => void;
 }
@@ -71,13 +84,14 @@ function getNeutralPlaceholderIcon(category: string, artwork: ArtworkKind) {
 
 interface ProductMediaProps {
   product: Product;
+  imageOverride?: string;
   className?: string;
 }
 
-const ProductMedia: React.FC<ProductMediaProps> = ({ product, className = '' }) => {
+const ProductMedia: React.FC<ProductMediaProps> = ({ product, imageOverride, className = '' }) => {
   const [imgFailed, setImgFailed] = useState(false);
 
-  const rawUrl = product.imageUrl?.trim() || '';
+  const rawUrl = (imageOverride ?? product.imageUrl)?.trim() || '';
   const hasAuthenticImage = Boolean(rawUrl) && !isWatermarkedUrl(rawUrl) && !imgFailed;
 
   useEffect(() => {
@@ -125,6 +139,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
   compareLimitReached = false,
   inCartQty = 0,
   layout = 'grid',
+  language = 'en',
   onToggleWishlist,
   onToggleCompare,
   onAddToCart,
@@ -137,10 +152,31 @@ export const ProductCard: React.FC<ProductCardProps> = ({
   const isAtCartLimit = !isOutOfStock && remainingStock === 0;
   const maxSelectableQty = isAtCartLimit ? 1 : Math.max(1, remainingStock);
   const [qty, setQty] = useState(1);
+  const [activeThumbIdx, setActiveThumbIdx] = useState(0);
   const [justAdded, setJustAdded] = useState(false);
   const [heartBurstKey, setHeartBurstKey] = useState(0);
+  const [heartPopKey, setHeartPopKey] = useState(0);
   const timerRef = useRef<number | null>(null);
   const lastAddTsRef = useRef<number>(0);
+
+  const galleryOptions = getProductGalleryOptions(product);
+  const selectionModeActive = isImageSelectionActive(product);
+  const priceRange = getProductPriceRange(product);
+  const safeThumbIdx =
+    galleryOptions.length > 0 ? Math.min(activeThumbIdx, galleryOptions.length - 1) : 0;
+  const activeOption = galleryOptions[safeThumbIdx] ?? null;
+  const activeImageUrl = activeOption?.imageUrl || product.imageUrl;
+  const activePrice = getOptionEffectivePrice(product, activeOption);
+  const activeOriginalPrice = getOptionOriginalPrice(product, activeOption);
+  const activeSelectionLabel =
+    selectionModeActive && activeOption
+      ? getSelectionOptionDisplayLabel(activeOption, safeThumbIdx)
+      : undefined;
+  const cardVariantForCart = combineCartVariant(activeSelectionLabel, product.variants?.[0]);
+
+  useEffect(() => {
+    setActiveThumbIdx(0);
+  }, [product.id]);
 
   useEffect(() => {
     if (!isOutOfStock && qty > maxSelectableQty) {
@@ -164,7 +200,15 @@ export const ProductCard: React.FC<ProductCardProps> = ({
     lastAddTsRef.current = now;
 
     const requestedQty = isAtCartLimit ? 1 : Math.min(qty, maxSelectableQty);
-    const result = onAddToCart(product, requestedQty);
+    const cartPayload: Product = selectionModeActive
+      ? {
+          ...product,
+          price: activePrice,
+          originalPrice: activeOriginalPrice,
+          imageUrl: activeImageUrl || product.imageUrl,
+        }
+      : product;
+    const result = onAddToCart(cartPayload, requestedQty, cardVariantForCart);
     if (!result || result.addedQty > 0) {
       setQty(1);
       setJustAdded(true);
@@ -175,10 +219,10 @@ export const ProductCard: React.FC<ProductCardProps> = ({
     }
   };
 
-  const hasDiscount = Boolean(product.originalPrice && product.originalPrice > product.price);
+  const hasDiscount = Boolean(activeOriginalPrice && activeOriginalPrice > activePrice);
   const discountPct =
-    hasDiscount && product.originalPrice
-      ? Math.round(((product.originalPrice - product.price) / product.originalPrice) * 100)
+    hasDiscount && activeOriginalPrice
+      ? Math.round(((activeOriginalPrice - activePrice) / activeOriginalPrice) * 100)
       : null;
 
   const hasRatings = product.rating > 0 && product.reviews > 0;
@@ -211,7 +255,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
             aria-label={`View details for ${product.name}`}
             className="w-full h-full p-4 flex items-center justify-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#087BFF]"
           >
-            <ProductMedia product={product} />
+            <ProductMedia product={product} imageOverride={activeImageUrl} />
           </a>
 
           {badge && (
@@ -279,14 +323,19 @@ export const ProductCard: React.FC<ProductCardProps> = ({
             <div className="text-left sm:text-right">
               <div className="flex items-baseline sm:justify-end gap-2">
                 <span className="font-mono text-lg sm:text-xl font-extrabold text-[#071A3D] group-hover:text-[#087BFF] transition-colors tabular-nums">
-                  ৳{product.price.toLocaleString('en-IN')}
+                  ৳{activePrice.toLocaleString('en-IN')}
                 </span>
-                {hasDiscount && product.originalPrice && (
+                {hasDiscount && activeOriginalPrice && (
                   <span className="font-mono text-xs text-slate-400 line-through tabular-nums">
-                    ৳{product.originalPrice.toLocaleString('en-IN')}
+                    ৳{activeOriginalPrice.toLocaleString('en-IN')}
                   </span>
                 )}
               </div>
+              {selectionModeActive && activeSelectionLabel && (
+                <p className="text-[11px] font-semibold text-[#087BFF] mt-0.5">
+                  {activeSelectionLabel}
+                </p>
+              )}
               {discountPct && discountPct > 0 && !isOutOfStock && (
                 <p className="font-mono text-[11px] font-bold text-[#087BFF] tabular-nums mt-0.5">
                   Save {discountPct}%
@@ -328,6 +377,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
               <button
                 type="button"
                 onClick={() => {
+                  setHeartPopKey((k) => k + 1);
                   if (!isWishlisted) setHeartBurstKey((k) => k + 1);
                   onToggleWishlist(product.id);
                 }}
@@ -345,7 +395,12 @@ export const ProductCard: React.FC<ProductCardProps> = ({
                     className="pointer-events-none absolute inset-0 rounded-xl border-2 border-[#087BFF] animate-heart-burst"
                   />
                 )}
-                <Heart className={`icon-hover-beat w-4 h-4 ${isWishlisted ? 'fill-current animate-icon-pop' : ''}`} />
+                <span
+                  key={heartPopKey}
+                  className={`inline-flex ${heartPopKey > 0 ? 'animate-heart-pop' : ''}`}
+                >
+                  <Heart className={`icon-hover-beat w-4 h-4 ${isWishlisted ? 'fill-current' : ''}`} />
+                </span>
               </button>
 
               <div className="flex items-center border border-slate-200 rounded-xl bg-[#F8FAFC] h-9">
@@ -458,7 +513,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
           aria-label={`View details for ${product.name}`}
           className="w-full h-full p-3.5 sm:p-4 flex items-center justify-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#087BFF]"
         >
-          <ProductMedia product={product} />
+          <ProductMedia product={product} imageOverride={activeImageUrl} />
         </a>
 
         {badge && (
@@ -472,6 +527,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
         <button
           type="button"
           onClick={() => {
+            setHeartPopKey((k) => k + 1);
             if (!isWishlisted) setHeartBurstKey((k) => k + 1);
             onToggleWishlist(product.id);
           }}
@@ -493,12 +549,26 @@ export const ProductCard: React.FC<ProductCardProps> = ({
               className="pointer-events-none absolute inset-0 rounded-full border-2 border-[#087BFF] animate-heart-burst"
             />
           )}
-          <Heart
-            className={`icon-hover-beat w-3.5 h-3.5 transition-transform ${
-              isWishlisted ? 'fill-current animate-icon-pop' : ''
-            }`}
-          />
+          <span
+            key={heartPopKey}
+            className={`inline-flex ${heartPopKey > 0 ? 'animate-heart-pop' : ''}`}
+          >
+            <Heart
+              className={`icon-hover-beat w-3.5 h-3.5 transition-transform ${
+                isWishlisted ? 'fill-current' : ''
+              }`}
+            />
+          </span>
         </button>
+
+        {galleryOptions.length > 1 && (
+          <div className="absolute bottom-2.5 left-2.5 z-10 inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-white/95 border border-slate-200/90 text-[10px] font-mono font-semibold text-[#071A3D] shadow-sm tabular-nums">
+            <ZoomIn className="w-2.5 h-2.5 text-[#087BFF]" />
+            <span>
+              {safeThumbIdx + 1}/{galleryOptions.length}
+            </span>
+          </div>
+        )}
 
         {onToggleCompare && (
           <button
@@ -586,14 +656,67 @@ export const ProductCard: React.FC<ProductCardProps> = ({
           )}
         </div>
 
+        {/* Multi-image Thumbnail Selector Strip (Inline preview & Selection option switcher) */}
+        {galleryOptions.length > 1 && (
+          <div className="mt-2 flex items-center gap-1.5 overflow-x-auto pb-0.5">
+            {galleryOptions.slice(0, 4).map((opt, idx) => {
+              const isSelected = idx === safeThumbIdx;
+              const optLabel = getSelectionOptionDisplayLabel(opt, idx);
+              const optPrice = getOptionEffectivePrice(product, opt);
+              return (
+                <button
+                  key={opt.id || idx}
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    playTapSound();
+                    setActiveThumbIdx(idx);
+                  }}
+                  title={
+                    selectionModeActive
+                      ? `${optLabel} — ৳${optPrice.toLocaleString('en-IN')}`
+                      : `Photo ${idx + 1}`
+                  }
+                  className={`w-7 h-7 rounded-md border p-0.5 shrink-0 bg-[#F8FAFC] overflow-hidden transition-all ${
+                    isSelected
+                      ? 'border-[#087BFF] ring-1 ring-[#087BFF]'
+                      : 'border-slate-200 hover:border-slate-400 opacity-80 hover:opacity-100'
+                  }`}
+                >
+                  <img
+                    src={opt.imageUrl}
+                    alt={optLabel}
+                    referrerPolicy="no-referrer"
+                    className="w-full h-full object-contain"
+                  />
+                </button>
+              );
+            })}
+            {galleryOptions.length > 4 && (
+              <button
+                type="button"
+                onClick={() => onOpenDetail(product)}
+                className="text-[10px] font-mono font-bold text-[#087BFF] hover:underline px-1 shrink-0"
+              >
+                +{galleryOptions.length - 4}
+              </button>
+            )}
+            {selectionModeActive && activeSelectionLabel && (
+              <span className="text-[10.5px] font-semibold text-[#087BFF] truncate ml-0.5">
+                {activeSelectionLabel}
+              </span>
+            )}
+          </div>
+        )}
+
         {/* 5. Prominent BDT Price + 6. Original Price + 7. Discount % */}
         <div className="mt-2.5 flex items-baseline gap-1.5 sm:gap-2 flex-wrap">
           <span className="font-mono text-[15px] sm:text-[18px] font-extrabold text-[#071A3D] group-hover:text-[#087BFF] transition-colors tabular-nums">
-            ৳{product.price.toLocaleString('en-IN')}
+            ৳{activePrice.toLocaleString('en-IN')}
           </span>
-          {hasDiscount && product.originalPrice && (
+          {hasDiscount && activeOriginalPrice && (
             <span className="font-mono text-[11px] sm:text-xs text-slate-400 line-through tabular-nums">
-              ৳{product.originalPrice.toLocaleString('en-IN')}
+              ৳{activeOriginalPrice.toLocaleString('en-IN')}
             </span>
           )}
           {discountPct && discountPct > 0 && !isOutOfStock && (
@@ -601,7 +724,17 @@ export const ProductCard: React.FC<ProductCardProps> = ({
               -{discountPct}%
             </span>
           )}
+          {selectionModeActive && priceRange.hasVaryingPrices && (
+            <span className="font-mono text-[10px] text-[#64748B] tabular-nums">
+              (৳{priceRange.min.toLocaleString('en-IN')}–৳{priceRange.max.toLocaleString('en-IN')})
+            </span>
+          )}
         </div>
+        {!isOutOfStock && product.stock >= 5 && (
+          <p className="mt-0.5 text-[10.5px] font-mono text-emerald-700 font-medium tabular-nums">
+            5+ pcs: ৳{getBulkUnitPrice(activePrice, 5).toLocaleString('en-IN')}/ea
+          </p>
+        )}
 
         {/* 9. Quantity Selector & 10. Full-Width Electric Blue Add to Cart CTA */}
         <div className="mt-auto pt-3.5 flex flex-col gap-2 min-w-0">
@@ -700,7 +833,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
               ) : (
                 <>
                   <AnimatedCartIcon className="w-3.5 h-3.5 shrink-0" />
-                  <span className="truncate">Add to Cart</span>
+                  <span className="truncate">{t(language, 'product.addToCart')}</span>
                 </>
               )}
             </button>

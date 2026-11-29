@@ -52,10 +52,14 @@ import {
   BannerItem,
   CategoryItem,
   CustomerRewardBalance,
+  FabQuoteRequest,
+  FabQuoteStatus,
+  FabQuoteType,
   GiftCardReward,
   OrderTrackingInfo,
   PriceAlert,
   Product,
+  ProductReview,
   PromoCode,
   RestockAlert,
   RewardTransaction,
@@ -941,6 +945,59 @@ export function subscribePromoCodes(
   );
 }
 
+async function ensureCollectionSeededIfEmpty(
+  target: 'categories' | 'products' | 'banners' | 'promo_codes'
+): Promise<void> {
+  const existing = await getDocs(query(collection(db, target), limit(1)));
+  if (!existing.empty) return;
+
+  const batch = writeBatch(db);
+  if (target === 'categories') {
+    for (const category of CATEGORIES) {
+      batch.set(
+        doc(db, 'categories', category.id),
+        stripUndefined({
+          ...category,
+          order: category.order ?? 1,
+          active: category.active ?? true,
+          updatedAt: serverTimestamp(),
+        })
+      );
+    }
+  } else if (target === 'products') {
+    for (const product of PRODUCTS) {
+      batch.set(
+        doc(db, 'products', product.id),
+        stripUndefined({
+          ...product,
+          updatedAt: serverTimestamp(),
+        })
+      );
+    }
+  } else if (target === 'banners') {
+    for (const banner of DEFAULT_BANNERS) {
+      batch.set(
+        doc(db, 'banners', banner.id),
+        stripUndefined({
+          ...banner,
+          updatedAt: serverTimestamp(),
+        })
+      );
+    }
+  } else if (target === 'promo_codes') {
+    for (const promo of DEFAULT_PROMO_CODES) {
+      batch.set(
+        doc(db, 'promo_codes', promo.id),
+        stripUndefined({
+          ...promo,
+          updatedAt: serverTimestamp(),
+        })
+      );
+    }
+  }
+  await batch.commit();
+}
+
 export async function savePromoCode(promo: PromoCode): Promise<void> {
   const cleanCode = normalizePromoCodeString(promo.code || promo.id);
   if (cleanCode.length < 3) {
@@ -948,6 +1005,7 @@ export async function savePromoCode(promo: PromoCode): Promise<void> {
   }
   const path = `promo_codes/${cleanCode}`;
   try {
+    await ensureCollectionSeededIfEmpty('promo_codes');
     const discountType = promo.discountType === 'flat' ? 'flat' : 'percent';
     const discountValue =
       discountType === 'percent'
@@ -1112,6 +1170,7 @@ export async function saveCategory(category: CategoryItem): Promise<void> {
   const safeId = category.id.replace(/[^a-zA-Z0-9_-]/g, '-').slice(0, 64) || `cat-${Date.now()}`;
   const path = `categories/${safeId}`;
   try {
+    await ensureCollectionSeededIfEmpty('categories');
     const payload = stripUndefined({
       ...category,
       id: safeId,
@@ -1156,9 +1215,13 @@ export async function saveSiteSettings(settings: SiteImagesConfig): Promise<void
           .slice(0, 15)
       : undefined;
 
+    const resolvedHeroImage = settings.heroImageUrl?.trim()
+      ? settings.heroImageUrl.trim().slice(0, 300000)
+      : DEFAULT_SITE_SETTINGS.heroImageUrl;
+
     const payload = stripUndefined({
       id: 'branding',
-      heroImageUrl: (settings.heroImageUrl || DEFAULT_SITE_SETTINGS.heroImageUrl).slice(0, 300000),
+      heroImageUrl: resolvedHeroImage,
       heroKicker: truncateStr(settings.heroKicker, 80),
       heroTitle: truncateStr(settings.heroTitle, 160),
       heroSubtitle: truncateStr(settings.heroSubtitle, 320),
@@ -1184,6 +1247,7 @@ export async function saveProduct(product: Product): Promise<void> {
   const safeId = product.id.replace(/[^a-zA-Z0-9_-]/g, '-').slice(0, 64) || `rbd-${Date.now()}`;
   const path = `products/${safeId}`;
   try {
+    await ensureCollectionSeededIfEmpty('products');
     const parsedDisplayOrder =
       product.displayOrder !== undefined &&
       product.displayOrder !== null &&
@@ -1191,6 +1255,44 @@ export async function saveProduct(product: Product): Promise<void> {
       Number.isFinite(Number(product.displayOrder))
         ? clampNum(Math.round(Number(product.displayOrder)), 0, 100000)
         : undefined;
+
+    const cleanedGallery = Array.isArray(product.galleryImages)
+      ? product.galleryImages
+          .map((item, idx) => {
+            const url = typeof item?.imageUrl === 'string' ? item.imageUrl.trim().slice(0, 300000) : '';
+            if (!url) return null;
+            const rawPrice =
+              item.price !== undefined && item.price !== null && String(item.price).trim() !== ''
+                ? Number(item.price)
+                : undefined;
+            const rawOrig =
+              item.originalPrice !== undefined &&
+              item.originalPrice !== null &&
+              String(item.originalPrice).trim() !== ''
+                ? Number(item.originalPrice)
+                : undefined;
+            return stripUndefined({
+              id: truncateStr(item.id || `opt-${idx + 1}`, 40) || `opt-${idx + 1}`,
+              imageUrl: url,
+              label: truncateStr(item.label, 80) || undefined,
+              price:
+                rawPrice !== undefined && Number.isFinite(rawPrice) && rawPrice >= 0
+                  ? clampNum(rawPrice, 0, 5000000)
+                  : undefined,
+              originalPrice:
+                rawOrig !== undefined && Number.isFinite(rawOrig) && rawOrig > 0
+                  ? clampNum(rawOrig, 0, 5000000)
+                  : undefined,
+            });
+          })
+          .filter((entry): entry is Record<string, unknown> => entry !== null)
+          .slice(0, 8)
+      : [];
+
+    const resolvedPrimaryImage =
+      product.imageUrl?.trim().slice(0, 300000) ||
+      (cleanedGallery[0]?.imageUrl as string | undefined) ||
+      undefined;
 
     const payload = stripUndefined({
       ...product,
@@ -1209,7 +1311,9 @@ export async function saveProduct(product: Product): Promise<void> {
       stock: clampNum(Math.round(Number(product.stock) || 0), 0, 100000),
       displayOrder: parsedDisplayOrder,
       tag: truncateStr(product.tag, 40) || undefined,
-      imageUrl: product.imageUrl?.trim() ? product.imageUrl.trim().slice(0, 300000) : undefined,
+      imageUrl: resolvedPrimaryImage,
+      galleryImages: cleanedGallery.length > 0 ? cleanedGallery : undefined,
+      imageSelectionEnabled: Boolean(product.imageSelectionEnabled && cleanedGallery.length > 1),
       videoUrl:
         product.videoUrl?.trim() && /^https?:\/\//i.test(product.videoUrl.trim())
           ? product.videoUrl.trim().slice(0, 500)
@@ -1253,6 +1357,7 @@ export async function saveBanner(banner: BannerItem): Promise<void> {
   const safeId = banner.id.replace(/[^a-zA-Z0-9_-]/g, '-').slice(0, 64) || `banner-${Date.now()}`;
   const path = `banners/${safeId}`;
   try {
+    await ensureCollectionSeededIfEmpty('banners');
     const cleanLinkUrl = sanitizeBannerLinkUrl(banner.linkUrl);
     const payload = stripUndefined({
       ...banner,
@@ -2179,3 +2284,184 @@ export function subscribeCustomerRewardTransactions(
     }
   );
 }
+
+// =============================================================================
+// PRODUCT REVIEWS & BUILD PHOTOS
+// =============================================================================
+export function subscribeProductReviews(
+  productId: string,
+  onData: (reviews: ProductReview[]) => void,
+  onError?: (err: unknown) => void
+): () => void {
+  const safeProductId = productId.replace(/[^a-zA-Z0-9_-]/g, '-').slice(0, 64);
+  const path = 'product_reviews';
+  const q = query(collection(db, path), where('productId', '==', safeProductId));
+  return onSnapshot(
+    q,
+    (snapshot) => {
+      const list = snapshot.docs.map((d) => d.data() as ProductReview);
+      list.sort((a, b) => getTimestampMillis(b.createdAt) - getTimestampMillis(a.createdAt));
+      onData(list);
+    },
+    (error) => {
+      if (onError) onError(error);
+      else handleFirestoreError(error, OperationType.LIST, path);
+    }
+  );
+}
+
+export function subscribeAllProductReviews(
+  onData: (reviews: ProductReview[]) => void,
+  onError?: (err: unknown) => void
+): () => void {
+  const path = 'product_reviews';
+  const q = query(collection(db, path), orderBy('createdAt', 'desc'), limit(100));
+  return onSnapshot(
+    q,
+    (snapshot) => {
+      onData(snapshot.docs.map((d) => d.data() as ProductReview));
+    },
+    (error) => {
+      if (onError) onError(error);
+      else handleFirestoreError(error, OperationType.LIST, path);
+    }
+  );
+}
+
+export async function submitProductReview(input: {
+  productId: string;
+  authorName: string;
+  rating: number;
+  title: string;
+  comment: string;
+  buildPhotoUrl?: string;
+  verifiedPurchase: boolean;
+}): Promise<string> {
+  const currentUid = auth.currentUser?.uid;
+  if (!currentUid) {
+    throw new Error('Please sign in to submit a hardware review.');
+  }
+  const safeId = `rev-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+  const path = `product_reviews/${safeId}`;
+  try {
+    const cleanPhoto =
+      input.buildPhotoUrl && input.buildPhotoUrl.trim().length > 0 && input.buildPhotoUrl.trim().length <= 280000
+        ? input.buildPhotoUrl.trim()
+        : undefined;
+
+    const payload = stripUndefined({
+      id: safeId,
+      productId: input.productId.replace(/[^a-zA-Z0-9_-]/g, '-').slice(0, 64),
+      userId: currentUid.replace(/[^a-zA-Z0-9_-]/g, '-').slice(0, 128),
+      authorName: truncateStr(input.authorName.trim() || 'Maker', 80),
+      rating: Math.max(1, Math.min(5, Math.round(input.rating))),
+      title: truncateStr(input.title.trim(), 120),
+      comment: truncateStr(input.comment.trim(), 800),
+      buildPhotoUrl: cleanPhoto,
+      verifiedPurchase: Boolean(input.verifiedPurchase),
+      createdAt: serverTimestamp(),
+    });
+    await setDoc(doc(db, 'product_reviews', safeId), payload);
+    return safeId;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function deleteProductReview(reviewId: string): Promise<void> {
+  const path = `product_reviews/${reviewId}`;
+  try {
+    await deleteDoc(doc(db, 'product_reviews', reviewId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+// =============================================================================
+// 3D PRINTING & CUSTOM PCB FABRICATION QUOTES
+// =============================================================================
+export async function submitFabQuote(input: {
+  quoteType: FabQuoteType;
+  customerName: string;
+  phone: string;
+  email?: string;
+  institution?: string;
+  specSummary: string;
+  estimatedBdt: number;
+  materialOrLayers: string;
+  fileLink?: string;
+  notes?: string;
+}): Promise<string> {
+  const safeId = `fab-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+  const path = `fab_quotes/${safeId}`;
+  try {
+    const currentUid = auth.currentUser?.uid;
+    const payload = stripUndefined({
+      id: safeId,
+      quoteType: input.quoteType,
+      userId: currentUid ? currentUid.replace(/[^a-zA-Z0-9_-]/g, '-').slice(0, 128) : undefined,
+      customerName: truncateStr(input.customerName.trim(), 120),
+      phone: truncateStr(input.phone.trim(), 30),
+      email: input.email?.trim() ? truncateStr(input.email.trim(), 120) : undefined,
+      institution: input.institution?.trim() ? truncateStr(input.institution.trim(), 120) : undefined,
+      specSummary: truncateStr(input.specSummary.trim(), 300),
+      estimatedBdt: Math.max(50, Math.min(1000000, Math.round(input.estimatedBdt))),
+      materialOrLayers: truncateStr(input.materialOrLayers.trim(), 80),
+      fileLink: input.fileLink?.trim() ? truncateStr(input.fileLink.trim(), 400) : undefined,
+      notes: input.notes?.trim() ? truncateStr(input.notes.trim(), 500) : undefined,
+      status: 'Pending' as FabQuoteStatus,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    await setDoc(doc(db, 'fab_quotes', safeId), payload);
+    return safeId;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export function subscribeFabQuotes(
+  onData: (quotes: FabQuoteRequest[]) => void,
+  onError?: (err: unknown) => void
+): () => void {
+  const path = 'fab_quotes';
+  const q = query(collection(db, path), orderBy('createdAt', 'desc'), limit(120));
+  return onSnapshot(
+    q,
+    (snapshot) => {
+      onData(snapshot.docs.map((d) => d.data() as FabQuoteRequest));
+    },
+    (error) => {
+      if (onError) onError(error);
+      else handleFirestoreError(error, OperationType.LIST, path);
+    }
+  );
+}
+
+export async function updateFabQuoteStatus(
+  quoteId: string,
+  updates: { status: FabQuoteStatus; estimatedBdt?: number; notes?: string }
+): Promise<void> {
+  const path = `fab_quotes/${quoteId}`;
+  try {
+    const payload = stripUndefined({
+      status: updates.status,
+      estimatedBdt: updates.estimatedBdt !== undefined ? Math.max(50, Math.round(updates.estimatedBdt)) : undefined,
+      notes: updates.notes !== undefined ? truncateStr(updates.notes.trim(), 500) : undefined,
+      updatedAt: serverTimestamp(),
+    });
+    await updateDoc(doc(db, 'fab_quotes', quoteId), payload);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteFabQuote(quoteId: string): Promise<void> {
+  const path = `fab_quotes/${quoteId}`;
+  try {
+    await deleteDoc(doc(db, 'fab_quotes', quoteId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+

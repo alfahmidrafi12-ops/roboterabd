@@ -76,7 +76,7 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'id', 'sku', 'name', 'category', 'categoryLabel', 'price', 'originalPrice',
           'rating', 'reviews', 'stock', 'displayOrder', 'tag', 'isBestSeller', 'isJustArrived',
-          'artwork', 'imageUrl', 'videoUrl', 'shortDesc', 'specs', 'variants', 'updatedAt'
+          'artwork', 'imageUrl', 'galleryImages', 'imageSelectionEnabled', 'videoUrl', 'shortDesc', 'specs', 'variants', 'updatedAt'
         ])
         && isValidId(data.id)
         && data.sku is string && data.sku.size() >= 1 && data.sku.size() <= 40
@@ -94,6 +94,24 @@ service cloud.firestore {
         && (!('isJustArrived' in data) || data.isJustArrived is bool)
         && data.artwork is string && data.artwork.size() >= 1 && data.artwork.size() <= 40
         && (!('imageUrl' in data) || isValidImageUrl(data.imageUrl))
+        && (!('imageSelectionEnabled' in data) || data.imageSelectionEnabled is bool)
+        && (!('galleryImages' in data) || (
+          data.galleryImages is list
+          && data.galleryImages.size() <= 8
+          && (data.galleryImages.size() == 0 || (
+            data.galleryImages[0] is map
+            && data.galleryImages[0].keys().hasAll(['id', 'imageUrl'])
+            && data.galleryImages[0].keys().hasOnly(['id', 'imageUrl', 'label', 'price', 'originalPrice'])
+            && data.galleryImages[0].id is string
+            && data.galleryImages[0].id.size() >= 1
+            && data.galleryImages[0].id.size() <= 40
+            && isValidImageUrl(data.galleryImages[0].imageUrl)
+            && data.galleryImages[0].imageUrl.size() >= 1
+            && (!('label' in data.galleryImages[0]) || (data.galleryImages[0].label is string && data.galleryImages[0].label.size() <= 80))
+            && (!('price' in data.galleryImages[0]) || (data.galleryImages[0].price is number && data.galleryImages[0].price >= 0 && data.galleryImages[0].price <= 5000000))
+            && (!('originalPrice' in data.galleryImages[0]) || (data.galleryImages[0].originalPrice is number && data.galleryImages[0].originalPrice >= 0 && data.galleryImages[0].originalPrice <= 5000000))
+          ))
+        ))
         && (!('videoUrl' in data) || isValidVideoUrl(data.videoUrl))
         && data.shortDesc is string && data.shortDesc.size() >= 1 && data.shortDesc.size() <= 600
         && data.specs is list && data.specs.size() <= 12
@@ -412,7 +430,7 @@ service cloud.firestore {
         && incoming().diff(existing()).affectedKeys().hasOnly([
           'sku', 'name', 'category', 'categoryLabel', 'price', 'originalPrice',
           'rating', 'reviews', 'stock', 'displayOrder', 'tag', 'isBestSeller', 'isJustArrived',
-          'artwork', 'imageUrl', 'videoUrl', 'shortDesc', 'specs', 'variants', 'updatedAt'
+          'artwork', 'imageUrl', 'galleryImages', 'imageSelectionEnabled', 'videoUrl', 'shortDesc', 'specs', 'variants', 'updatedAt'
         ]);
       allow delete: if isAdmin() && isValidId(productId);
     }
@@ -1040,6 +1058,95 @@ service cloud.firestore {
           )
         );
       allow delete: if isAdmin() && isValidId(code);
+    }
+
+    function isValidProductReview(data) {
+      return data.keys().hasAll([
+          'id', 'productId', 'userId', 'authorName', 'rating', 'title', 'comment', 'verifiedPurchase', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'productId', 'userId', 'authorName', 'rating', 'title', 'comment',
+          'buildPhotoUrl', 'verifiedPurchase', 'createdAt'
+        ])
+        && isValidId(data.id) && data.id.size() <= 64
+        && isValidId(data.productId) && data.productId.size() <= 64
+        && isValidId(data.userId)
+        && data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 80
+        && data.rating is number && data.rating >= 1 && data.rating <= 5
+        && data.title is string && data.title.size() >= 2 && data.title.size() <= 120
+        && data.comment is string && data.comment.size() >= 4 && data.comment.size() <= 800
+        && (!('buildPhotoUrl' in data) || isValidImageUrl(data.buildPhotoUrl))
+        && data.verifiedPurchase is bool
+        && data.createdAt is timestamp;
+    }
+
+    // Verified hardware reviews and build photos (public read without PII; author create; owner/admin delete)
+    match /product_reviews/{reviewId} {
+      allow get, list: if true;
+      allow create: if isValidId(reviewId)
+        && isSignedIn()
+        && isValidProductReview(incoming())
+        && incoming().id == reviewId
+        && incoming().userId == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(reviewId) && (
+        isAdmin() || (isSignedIn() && existing().userId == request.auth.uid)
+      );
+    }
+
+    function isValidFabQuote(data) {
+      return data.keys().hasAll([
+          'id', 'quoteType', 'customerName', 'phone', 'specSummary',
+          'estimatedBdt', 'materialOrLayers', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'quoteType', 'userId', 'customerName', 'phone', 'email',
+          'institution', 'specSummary', 'estimatedBdt', 'materialOrLayers',
+          'fileLink', 'notes', 'status', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id) && data.id.size() <= 64
+        && (data.quoteType == '3d-print' || data.quoteType == 'pcb')
+        && (!('userId' in data) || isValidId(data.userId))
+        && data.customerName is string && data.customerName.size() >= 2 && data.customerName.size() <= 120
+        && data.phone is string && data.phone.size() >= 6 && data.phone.size() <= 30
+        && (!('email' in data) || (data.email is string && data.email.size() <= 120))
+        && (!('institution' in data) || (data.institution is string && data.institution.size() <= 120))
+        && data.specSummary is string && data.specSummary.size() >= 4 && data.specSummary.size() <= 300
+        && data.estimatedBdt is number && data.estimatedBdt >= 50 && data.estimatedBdt <= 1000000
+        && data.materialOrLayers is string && data.materialOrLayers.size() >= 1 && data.materialOrLayers.size() <= 80
+        && (!('fileLink' in data) || (data.fileLink is string && data.fileLink.size() <= 400))
+        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 500))
+        && (data.status == 'Pending' || data.status == 'Reviewed' || data.status == 'Quoted' || data.status == 'Completed')
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Custom 3D Print & PCB fabrication quote requests (strict PII isolation)
+    match /fab_quotes/{quoteId} {
+      allow get: if isValidId(quoteId) && (
+        isAdmin() || (isSignedIn() && existing().userId == request.auth.uid)
+      );
+      allow list: if isAdmin() || (isSignedIn() && existing().userId == request.auth.uid);
+      allow create: if isValidId(quoteId)
+        && isValidFabQuote(incoming())
+        && incoming().id == quoteId
+        && incoming().status == 'Pending'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          (!('userId' in incoming()) && !isSignedIn()) ||
+          (isSignedIn() && 'userId' in incoming() && incoming().userId == request.auth.uid)
+        );
+      allow update: if isAdmin()
+        && isValidId(quoteId)
+        && isValidFabQuote(incoming())
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'status', 'estimatedBdt', 'notes', 'updatedAt'
+        ]);
+      allow delete: if isAdmin() && isValidId(quoteId);
     }
   }
 }

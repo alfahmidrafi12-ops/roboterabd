@@ -6,7 +6,6 @@ import {
   Cpu,
   Headphones,
   ShieldCheck,
-  Sparkles,
   Truck,
 } from 'lucide-react';
 import { BRAND_STUDIO_MEDIA } from '../data/brandMedia';
@@ -19,47 +18,24 @@ interface HeroSectionProps {
   products?: Product[];
   onShopNow: () => void;
   onExploreKits: () => void;
-  onOpenAiArchitect?: () => void;
   onSelectProduct?: (product: Product) => void;
 }
 
-const LEGACY_KICKERS = new Set([
-  'Dhaka Robotics & Embedded Supply',
-  'DHAKA ROBOTICS & EMBEDDED SUPPLY',
-  'ENGINEERING THE FUTURE',
-  'ROBOTERA BD — ENGINEERING THE FUTURE',
-]);
-
-const LEGACY_TITLES = new Set([
-  'Precision Robotics & Electronics Built for Makers',
-  'Precision Robotics & Embedded Silicon.',
-  'Build Beyond Imagination.',
-  'BUILD. CREATE. INNOVATE.',
-]);
-
-const LEGACY_SUBTITLES = new Set([
-  'Source bench-tested microcontrollers, SLAM LiDAR scanners, high-torque actuators, and industrial IoT modules with fast nationwide courier across Bangladesh.',
-  'Bench-tested ESP32-S3 boards, Raspberry Pi 5 compute, 360° SLAM LiDAR scanners, and metal-gear actuation stocked locally in Dhaka.',
-  'Discover premium robotics components, advanced microcontrollers, precision sensors, and engineering tools to turn your ideas into reality.',
-  'Your ideas deserve the right technology. Explore premium microcontrollers, robotics components, advanced sensors and engineering tools — all in one place.',
-]);
-
-const LEGACY_IMAGE_URLS = new Set([
-  '',
-  '/assets/aistudio/image_88bf5559.png',
-]);
+const LEGACY_DEAD_IMAGE_URLS = new Set(['', '/assets/aistudio/image_88bf5559.png']);
 
 export const HeroSection: React.FC<HeroSectionProps> = ({
   siteSettings = DEFAULT_SITE_SETTINGS,
   products = [],
   onShopNow,
   onExploreKits,
-  onOpenAiArchitect,
   onSelectProduct,
 }) => {
   const rawHeroUrl = siteSettings.heroImageUrl?.trim() || '';
-  const hasCustomAdminHero = Boolean(rawHeroUrl) && !LEGACY_IMAGE_URLS.has(rawHeroUrl);
-  const resolvedHeroSrc = hasCustomAdminHero ? rawHeroUrl : BRAND_STUDIO_MEDIA.darkRoboticsStage;
+  const hasCustomAdminHero =
+    Boolean(rawHeroUrl) && !LEGACY_DEAD_IMAGE_URLS.has(rawHeroUrl);
+  const resolvedHeroSrc = hasCustomAdminHero
+    ? rawHeroUrl
+    : BRAND_STUDIO_MEDIA.darkRoboticsStage;
 
   const [heroSrc, setHeroSrc] = useState(resolvedHeroSrc);
   const [parallax, setParallax] = useState({ x: 0, y: 0 });
@@ -69,27 +45,21 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
     setHeroSrc(resolvedHeroSrc);
   }, [resolvedHeroSrc]);
 
-  const rawKicker = siteSettings.heroKicker?.trim() || '';
   const displayKicker =
-    !rawKicker || LEGACY_KICKERS.has(rawKicker)
-      ? DEFAULT_SITE_SETTINGS.heroKicker
-      : rawKicker;
-
-  const rawTitle = siteSettings.heroTitle?.trim() || '';
+    siteSettings.heroKicker?.trim() || DEFAULT_SITE_SETTINGS.heroKicker || 'Dhaka Robotics & Embedded Supply';
   const displayTitle =
-    !rawTitle || LEGACY_TITLES.has(rawTitle)
-      ? DEFAULT_SITE_SETTINGS.heroTitle
-      : rawTitle;
-
-  const rawSubtitle = siteSettings.heroSubtitle?.trim() || '';
+    siteSettings.heroTitle?.trim() || DEFAULT_SITE_SETTINGS.heroTitle || 'Precision Robotics. Built for Innovation.';
   const displaySubtitle =
-    !rawSubtitle || LEGACY_SUBTITLES.has(rawSubtitle)
-      ? DEFAULT_SITE_SETTINGS.heroSubtitle
-      : rawSubtitle;
+    siteSettings.heroSubtitle?.trim() ||
+    DEFAULT_SITE_SETTINGS.heroSubtitle ||
+    'Explore premium robotics components, ESP32 development boards, embedded systems, sensors, and innovative electronics — all in one trusted destination.';
+  const displayTagline = siteSettings.heroTagline?.trim() || '';
+  const displayDispatch =
+    siteSettings.heroDispatchText?.trim() || 'Dhaka ৳80 · Outside ৳150';
 
   const isDefaultHeadline = displayTitle === DEFAULT_SITE_SETTINGS.heroTitle;
 
-  const line1Text: string = isDefaultHeadline ? 'Precision Robotics.' : displayTitle || '';
+  const line1Text: string = isDefaultHeadline ? 'Precision Robotics.' : displayTitle;
   const line2Text: string = isDefaultHeadline ? 'Built for Innovation.' : '';
   const totalTypeChars = line1Text.length + line2Text.length;
 
@@ -343,6 +313,12 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
                   {displaySubtitle}
                 </p>
 
+                {displayTagline && (
+                  <p className="animate-hero-rise-delay-2 mt-3 font-mono text-[11.5px] font-medium tracking-[0.06em] text-[#8EC5FF]">
+                    {displayTagline}
+                  </p>
+                )}
+
                 {/* Two Clean, Uncluttered Conversion Buttons */}
                 <div className="animate-hero-rise-delay-2 mt-7 sm:mt-8 flex flex-col sm:flex-row items-stretch sm:items-center justify-center lg:justify-start gap-3">
                   <a
@@ -373,30 +349,6 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
                     <ArrowRight className="w-4 h-4 text-[#A8B6CC] group-hover:text-[#00C8FF] transition-all duration-200 group-hover:translate-x-1" />
                   </a>
                 </div>
-
-                {/* High-Visibility AI Project Architect Spotlight Launcher */}
-                {onOpenAiArchitect && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      playTapSound();
-                      onOpenAiArchitect();
-                    }}
-                    className="animate-hero-rise-delay-2 motion-press group mt-4 w-full sm:w-auto inline-flex items-center justify-between sm:justify-start gap-3 px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#0A1F44] via-[#0B2552] to-[#082040] hover:from-[#0E2B5C] hover:to-[#0A2B54] border border-[#00C8FF]/45 hover:border-[#00C8FF]/80 shadow-[0_10px_28px_-12px_rgba(0,200,255,0.45)] text-left transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00C8FF]"
-                  >
-                    <span className="inline-flex items-center gap-2">
-                      <span className="relative flex h-2.5 w-2.5 shrink-0">
-                        <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#00C8FF] opacity-75" />
-                        <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-[#00C8FF]" />
-                      </span>
-                      <Sparkles className="w-4 h-4 text-[#00C8FF] shrink-0" />
-                      <span className="text-xs sm:text-[13px] font-semibold text-white">
-                        Ask <span className="text-[#00C8FF]">AI Project Architect</span> — Get Parts, Dhaka Stock &amp; Wiring
-                      </span>
-                    </span>
-                    <ArrowRight className="w-3.5 h-3.5 text-[#00C8FF] shrink-0 transition-transform duration-200 group-hover:translate-x-1" />
-                  </button>
-                )}
 
                 {/* Quiet Inline Hardware Index (Zero Cards, Zero Pills — Pure Links & Real DB Prices) */}
                 {featuredLinks.length > 0 && (
@@ -501,7 +453,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
               {
                 icon: Truck,
                 title: 'Nationwide Delivery',
-                desc: 'Dhaka ৳80 · Outside ৳150',
+                desc: displayDispatch,
               },
               {
                 icon: ShieldCheck,

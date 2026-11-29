@@ -15,6 +15,7 @@ export const PromoBanners: React.FC<PromoBannersProps> = ({
   onSelectCategory,
 }) => {
   const [parallax, setParallax] = useState({ x: 0, y: 0 });
+  const [brokenImages, setBrokenImages] = useState<Record<string, boolean>>({});
   const mainStageRef = useRef<HTMLDivElement>(null);
 
   const handleMainPointerMove = (e: React.MouseEvent<HTMLDivElement>) => {
@@ -41,19 +42,19 @@ export const PromoBanners: React.FC<PromoBannersProps> = ({
 
   const customLeftImg = siteSettings?.promoLeftImageUrl?.trim();
   const resolvedLeftImg =
-    customLeftImg && !isWatermarkedUrl(customLeftImg)
+    customLeftImg && !isWatermarkedUrl(customLeftImg) && !brokenImages[customLeftImg]
       ? customLeftImg
       : BRAND_STUDIO_MEDIA.roboticsArm;
 
   const customTopRightImg = siteSettings?.promoTopRightImageUrl?.trim();
   const resolvedTopRightImg =
-    customTopRightImg && !isWatermarkedUrl(customTopRightImg)
+    customTopRightImg && !isWatermarkedUrl(customTopRightImg) && !brokenImages[customTopRightImg]
       ? customTopRightImg
       : BRAND_STUDIO_MEDIA.edgeAiBoards;
 
   const customBottomRightImg = siteSettings?.promoBottomRightImageUrl?.trim();
   const resolvedBottomRightImg =
-    customBottomRightImg && !isWatermarkedUrl(customBottomRightImg)
+    customBottomRightImg && !isWatermarkedUrl(customBottomRightImg) && !brokenImages[customBottomRightImg]
       ? customBottomRightImg
       : BRAND_STUDIO_MEDIA.lidarSensor;
 
@@ -156,6 +157,11 @@ export const PromoBanners: React.FC<PromoBannersProps> = ({
                       alt="6-DOF CNC Aluminum Robotic Arm Studio Showcase"
                       referrerPolicy="no-referrer"
                       decoding="async"
+                      onError={() => {
+                        if (customLeftImg && resolvedLeftImg === customLeftImg) {
+                          setBrokenImages((prev) => ({ ...prev, [customLeftImg]: true }));
+                        }
+                      }}
                       style={{
                         transform: `translate3d(${parallax.x}px, ${parallax.y}px, 0) scale(1.03)`,
                         transition: 'transform 280ms cubic-bezier(0.16, 1, 0.3, 1)',
@@ -260,6 +266,11 @@ export const PromoBanners: React.FC<PromoBannersProps> = ({
                         referrerPolicy="no-referrer"
                         loading="lazy"
                         decoding="async"
+                        onError={() => {
+                          if (customTopRightImg && resolvedTopRightImg === customTopRightImg) {
+                            setBrokenImages((prev) => ({ ...prev, [customTopRightImg]: true }));
+                          }
+                        }}
                         className="w-full h-full object-cover object-center transition-transform duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:scale-[1.05]"
                       />
                       <div
@@ -311,6 +322,11 @@ export const PromoBanners: React.FC<PromoBannersProps> = ({
                         referrerPolicy="no-referrer"
                         loading="lazy"
                         decoding="async"
+                        onError={() => {
+                          if (customBottomRightImg && resolvedBottomRightImg === customBottomRightImg) {
+                            setBrokenImages((prev) => ({ ...prev, [customBottomRightImg]: true }));
+                          }
+                        }}
                         className="w-full h-full object-cover object-center transition-transform duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:scale-[1.05]"
                       />
                       <div

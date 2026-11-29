@@ -1,26 +1,55 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { User } from 'firebase/auth';
 import {
+  AlertTriangle,
   ArrowUpRight,
   Bell,
   BellRing,
+  Camera,
   Check,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   Cpu,
+  Download,
   ExternalLink,
+  FileText,
   Heart,
   Image as ImageIcon,
   Layers,
+  MessageSquare,
   Minus,
   Play,
   Plus,
+  RotateCcw,
   ShieldCheck,
   ShoppingCart,
   Star,
+  Trash2,
   Truck,
   Video,
   X,
   Zap,
+  ZoomIn,
+  ZoomOut,
 } from 'lucide-react';
+import {
+  deleteProductReview,
+  submitProductReview,
+  subscribeProductReviews,
+} from '../lib/firebase';
+import { t } from '../lib/i18n';
+import {
+  BD_DELIVERY_ZONES,
+  BULK_PRICING_TIERS,
+  COURIER_PARTNERS,
+  downloadProductSpecSheet,
+  getBulkDiscountPercent,
+  getBulkUnitPrice,
+  getProductPinoutAndDatasheet,
+  getSmartCompatibleAccessories,
+  getZoneDeliveryQuote,
+} from '../lib/makerTools';
 import {
   playAddToCartSound,
   playErrorSound,
@@ -32,11 +61,23 @@ import {
 } from '../lib/sound';
 import { resolveProductVideo } from '../lib/video';
 import {
+  combineCartVariant,
+  getOptionEffectivePrice,
+  getOptionOriginalPrice,
+  getProductGalleryOptions,
+  getSelectionOptionDisplayLabel,
+  isImageSelectionActive,
+} from '../lib/productMedia';
+import {
   AddToCartResult,
   CartItem,
+  CourierPartner,
   LocalPriceWatch,
   LocalRestockWatch,
   Product,
+  ProductReview,
+  StoreLanguage,
+  StoredOrder,
 } from '../types/store';
 import { HardwareArtwork } from './HardwareArtwork';
 
@@ -49,8 +90,12 @@ interface ProductModalProps {
   defaultEmail?: string | null;
   watchedAlert?: LocalPriceWatch | null;
   watchedRestock?: LocalRestockWatch | null;
+  user?: User | null;
+  userOrders?: StoredOrder[];
+  language?: StoreLanguage;
   zIndexClass?: string;
   onClose: () => void;
+  onOpenAuth?: () => void;
   onToggleWishlist: (productId: string) => void;
   onAddToCart: (
     product: Product,
@@ -113,8 +158,12 @@ export const ProductModal: React.FC<ProductModalProps> = ({
   defaultEmail,
   watchedAlert,
   watchedRestock,
+  user = null,
+  userOrders = [],
+  language = 'en',
   zIndexClass = 'z-50',
   onClose,
+  onOpenAuth,
   onToggleWishlist,
   onAddToCart,
   onBuyNow,
@@ -123,8 +172,25 @@ export const ProductModal: React.FC<ProductModalProps> = ({
   onSubscribeRestock,
 }) => {
   const [qty, setQty] = useState(1);
+  const [selectedImageIndex, setSelectedImageIndex] = useState(0);
   const [selectedVariant, setSelectedVariant] = useState<string | undefined>(undefined);
   const [mediaTab, setMediaTab] = useState<'image' | 'video'>('image');
+  const [isHoverZooming, setIsHoverZooming] = useState(false);
+  const [zoomOrigin, setZoomOrigin] = useState<{ x: number; y: number }>({ x: 50, y: 50 });
+  const [zoomLightboxOpen, setZoomLightboxOpen] = useState(false);
+  const [lightboxScale, setLightboxScale] = useState(1.5);
+  const [lightboxPan, setLightboxPan] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+  const dragStartRef = useRef<{ x: number; y: number; panX: number; panY: number } | null>(null);
+  const [engineeringTab, setEngineeringTab] = useState<'specs' | 'datasheet' | 'reviews'>('specs');
+  const [etaZone, setEtaZone] = useState<string>('Dhaka Metro');
+  const [etaCourier, setEtaCourier] = useState<CourierPartner>('Steadfast');
+  const [reviewsList, setReviewsList] = useState<ProductReview[]>([]);
+  const [reviewRating, setReviewRating] = useState<number>(5);
+  const [reviewTitle, setReviewTitle] = useState<string>('');
+  const [reviewComment, setReviewComment] = useState<string>('');
+  const [reviewPhotoUrl, setReviewPhotoUrl] = useState<string>('');
+  const [reviewBusy, setReviewBusy] = useState<boolean>(false);
+  const [reviewMsg, setReviewMsg] = useState<string>('');
   const [notifyOpen, setNotifyOpen] = useState(false);
   const [alertEmail, setAlertEmail] = useState('');
   const [alertBusy, setAlertBusy] = useState(false);
@@ -162,13 +228,28 @@ export const ProductModal: React.FC<ProductModalProps> = ({
     [product?.videoUrl]
   );
 
+  const galleryOptions = useMemo(
+    () => (product ? getProductGalleryOptions(product) : []),
+    [product]
+  );
+
   useEffect(() => {
     clearScheduledTimers();
     if (product) {
       playModalOpenSound();
       setQty(1);
+      setSelectedImageIndex(0);
       setSelectedVariant(product.variants?.[0]);
       setMediaTab('image');
+      setIsHoverZooming(false);
+      setZoomLightboxOpen(false);
+      setLightboxScale(1.5);
+      setLightboxPan({ x: 0, y: 0 });
+      setEngineeringTab('specs');
+      setReviewMsg('');
+      setReviewTitle('');
+      setReviewComment('');
+      setReviewPhotoUrl('');
       setNotifyOpen(false);
       setAlertError('');
       setAlertSuccess('');
@@ -181,13 +262,68 @@ export const ProductModal: React.FC<ProductModalProps> = ({
   }, [product?.id]);
 
   useEffect(() => {
+    if (selectedImageIndex >= galleryOptions.length && galleryOptions.length > 0) {
+      setSelectedImageIndex(0);
+    }
+  }, [galleryOptions.length, selectedImageIndex]);
+
+  useEffect(() => {
+    if (!zoomLightboxOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        setZoomLightboxOpen(false);
+      } else if (e.key === 'ArrowRight' && galleryOptions.length > 1) {
+        setSelectedImageIndex((prev) => (prev + 1) % galleryOptions.length);
+        setLightboxPan({ x: 0, y: 0 });
+      } else if (e.key === 'ArrowLeft' && galleryOptions.length > 1) {
+        setSelectedImageIndex((prev) => (prev - 1 + galleryOptions.length) % galleryOptions.length);
+        setLightboxPan({ x: 0, y: 0 });
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [zoomLightboxOpen, galleryOptions.length]);
+
+  useEffect(() => {
+    if (!product?.id) {
+      setReviewsList([]);
+      return;
+    }
+    const unsub = subscribeProductReviews(
+      product.id,
+      (list) => setReviewsList(list),
+      () => setReviewsList([])
+    );
+    return () => unsub();
+  }, [product?.id]);
+
+  useEffect(() => {
     if (product) {
       setAlertEmail(watchedAlert?.email || defaultEmail || '');
       setRestockEmail(watchedRestock?.email || defaultEmail || '');
     }
   }, [product?.id, defaultEmail, watchedAlert?.email, watchedRestock?.email]);
 
-  const activeVariant = selectedVariant ?? product?.variants?.[0];
+  const selectionModeActive = Boolean(product && isImageSelectionActive(product));
+  const safeImageIndex =
+    galleryOptions.length > 0 ? Math.min(selectedImageIndex, galleryOptions.length - 1) : 0;
+  const activeImageOption = galleryOptions[safeImageIndex] ?? null;
+  const activeImageUrl = activeImageOption?.imageUrl || product?.imageUrl;
+  const activeBasePrice = product
+    ? getOptionEffectivePrice(product, activeImageOption)
+    : 0;
+  const activeOriginalPrice = product
+    ? getOptionOriginalPrice(product, activeImageOption)
+    : undefined;
+  const activeSelectionLabel =
+    selectionModeActive && activeImageOption
+      ? getSelectionOptionDisplayLabel(activeImageOption, safeImageIndex)
+      : undefined;
+
+  const activeTextVariant = selectedVariant ?? product?.variants?.[0];
+  const activeVariant = combineCartVariant(activeSelectionLabel, activeTextVariant);
+
   const currentVariantInCartQty = useMemo(() => {
     if (!product) return 0;
     return (
@@ -208,30 +344,109 @@ export const ProductModal: React.FC<ProductModalProps> = ({
     }
   }, [product?.stock, maxSelectableModalQty, qty]);
 
+  const smartCompanions = useMemo(() => {
+    if (!product || allProducts.length === 0) return [];
+    return getSmartCompatibleAccessories(product, allProducts);
+  }, [product, allProducts]);
+
   const relatedAndPaired = useMemo(() => {
     if (!product || allProducts.length === 0) return { related: [] as Product[], paired: [] as Product[] };
     const others = allProducts.filter((p) => p.id !== product.id && p.stock > 0);
     const sameCat = others.filter((p) => p.category === product.category).slice(0, 3);
-    const complementary = others
-      .filter((p) => p.category !== product.category)
-      .slice(0, 3);
+    const complementary = smartCompanions.map((c) => c.product).slice(0, 3);
     return {
       related: sameCat.length > 0 ? sameCat : others.slice(0, 3),
-      paired: complementary,
+      paired: complementary.length > 0 ? complementary : others.filter((p) => p.category !== product.category).slice(0, 3),
     };
-  }, [product, allProducts]);
+  }, [product, allProducts, smartCompanions]);
 
   if (!product) return null;
 
   const isOutOfStock = product.stock <= 0;
   const isAtCartLimit = !isOutOfStock && remainingForModal === 0;
-  const hasDiscount = Boolean(product.originalPrice && product.originalPrice > product.price);
+  const hasDiscount = Boolean(activeOriginalPrice && activeOriginalPrice > activeBasePrice);
   const discountPct =
-    hasDiscount && product.originalPrice
-      ? Math.round(((product.originalPrice - product.price) / product.originalPrice) * 100)
+    hasDiscount && activeOriginalPrice
+      ? Math.round(((activeOriginalPrice - activeBasePrice) / activeOriginalPrice) * 100)
       : null;
 
   const compatibilityNotes = getCompatibilitySummary(product);
+  const datasheet = getProductPinoutAndDatasheet(product);
+  const deliveryQuote = getZoneDeliveryQuote(etaZone, etaCourier);
+  const bulkDiscountPct = getBulkDiscountPercent(qty);
+  const activeUnitPrice = getBulkUnitPrice(activeBasePrice, qty);
+  const cartProductPayload: Product = {
+    ...product,
+    price: activeBasePrice,
+    originalPrice: activeOriginalPrice,
+    imageUrl: activeImageUrl || product.imageUrl,
+  };
+  const verifiedBuyerForProduct = Boolean(
+    user &&
+      userOrders.some((ord) =>
+        ord.items.some((item) => item.productId === product.id || item.sku === product.sku)
+      )
+  );
+
+  const handleCompressReviewPhoto = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const maxSide = 720;
+        const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(img.width * scale));
+        canvas.height = Math.max(1, Math.round(img.height * scale));
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return;
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        const compressed = canvas.toDataURL('image/jpeg', 0.72);
+        setReviewPhotoUrl(compressed);
+      };
+      if (typeof reader.result === 'string') img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+    e.target.value = '';
+  };
+
+  const handleReviewSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!user) {
+      onOpenAuth?.();
+      return;
+    }
+    if (reviewTitle.trim().length < 2 || reviewComment.trim().length < 4) {
+      setReviewMsg('Please enter a short review title and feedback.');
+      return;
+    }
+    setReviewBusy(true);
+    setReviewMsg('');
+    try {
+      await submitProductReview({
+        productId: product.id,
+        authorName: user.displayName || user.email?.split('@')[0] || 'Maker',
+        rating: reviewRating,
+        title: reviewTitle,
+        comment: reviewComment,
+        buildPhotoUrl: reviewPhotoUrl || undefined,
+        verifiedPurchase: verifiedBuyerForProduct,
+      });
+      setReviewTitle('');
+      setReviewComment('');
+      setReviewPhotoUrl('');
+      setReviewRating(5);
+      setReviewMsg('Review published with live community feed.');
+      playSuccessSound();
+    } catch (err) {
+      setReviewMsg(err instanceof Error ? err.message : 'Unable to post review.');
+      playErrorSound();
+    } finally {
+      setReviewBusy(false);
+    }
+  };
 
   const pairedTotal = relatedAndPaired.paired.reduce((sum, item) => sum + item.price, 0);
 
@@ -461,32 +676,131 @@ export const ProductModal: React.FC<ProductModalProps> = ({
                 </div>
               ) : (
                 <div
+                  onMouseEnter={() => {
+                    if (activeImageUrl) setIsHoverZooming(true);
+                  }}
+                  onMouseLeave={() => {
+                    setIsHoverZooming(false);
+                    setZoomOrigin({ x: 50, y: 50 });
+                  }}
+                  onMouseMove={(e) => {
+                    if (!activeImageUrl) return;
+                    const rect = e.currentTarget.getBoundingClientRect();
+                    const x = Math.min(100, Math.max(0, ((e.clientX - rect.left) / rect.width) * 100));
+                    const y = Math.min(100, Math.max(0, ((e.clientY - rect.top) / rect.height) * 100));
+                    setZoomOrigin({ x, y });
+                  }}
+                  onClick={() => {
+                    if (activeImageUrl) {
+                      playTapSound();
+                      setLightboxScale(1.6);
+                      setLightboxPan({ x: 0, y: 0 });
+                      setZoomLightboxOpen(true);
+                    }
+                  }}
                   className={`group card-scan bg-[#F1F5F9] rounded-2xl border border-slate-200/80 ${
-                    product.imageUrl?.trim()
-                      ? 'p-3 sm:p-4 min-h-[240px] sm:min-h-[280px]'
+                    activeImageUrl
+                      ? 'p-3 sm:p-4 min-h-[250px] sm:min-h-[300px] cursor-zoom-in'
                       : 'p-6 aspect-square'
                   } flex items-center justify-center relative overflow-hidden`}
                 >
-                  <HardwareArtwork
-                    kind={product.artwork}
-                    imageUrl={product.imageUrl}
-                    alt={product.name}
-                    fit="contain"
-                    className={
-                      product.imageUrl?.trim()
-                        ? 'thumb-hover-zoom w-full h-auto max-h-[360px]'
-                        : 'thumb-hover-zoom w-full h-full'
+                  <div
+                    style={
+                      activeImageUrl && isHoverZooming
+                        ? {
+                            transform: 'scale(2.15)',
+                            transformOrigin: `${zoomOrigin.x}% ${zoomOrigin.y}%`,
+                          }
+                        : undefined
                     }
-                  />
+                    className="w-full h-full flex items-center justify-center transition-transform duration-150 ease-out"
+                  >
+                    <HardwareArtwork
+                      kind={product.artwork}
+                      imageUrl={activeImageUrl}
+                      alt={
+                        activeSelectionLabel
+                          ? `${product.name} — ${activeSelectionLabel}`
+                          : product.name
+                      }
+                      fit="contain"
+                      className={
+                        activeImageUrl
+                          ? 'w-full h-auto max-h-[340px]'
+                          : 'w-full h-full'
+                      }
+                    />
+                  </div>
+
                   {discountPct && discountPct > 0 && !isOutOfStock && (
-                    <span className="absolute top-3 left-3 z-10 text-xs font-mono font-bold text-[#0866F5] bg-white px-2.5 py-0.5 rounded-md border border-blue-100 tabular-nums">
+                    <span className="pointer-events-none absolute top-3 left-3 z-10 text-xs font-mono font-bold text-[#0866F5] bg-white px-2.5 py-0.5 rounded-md border border-blue-100 tabular-nums">
                       Save {discountPct}%
                     </span>
                   )}
+
+                  {activeImageUrl && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        playTapSound();
+                        setLightboxScale(1.75);
+                        setLightboxPan({ x: 0, y: 0 });
+                        setZoomLightboxOpen(true);
+                      }}
+                      aria-label="Open full-screen zoom viewer"
+                      className="motion-press absolute top-3 right-3 z-10 inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white/95 hover:bg-[#071A3B] text-[#071A3B] hover:text-white border border-slate-200/90 text-[11px] font-semibold shadow-sm transition-colors"
+                    >
+                      <ZoomIn className="w-3.5 h-3.5" />
+                      <span>{isHoverZooming ? 'Click Zoom' : 'Zoom'}</span>
+                    </button>
+                  )}
+
+                  {galleryOptions.length > 1 && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          playStepTickSound(false);
+                          setSelectedImageIndex(
+                            (prev) => (prev - 1 + galleryOptions.length) % galleryOptions.length
+                          );
+                        }}
+                        aria-label="Previous product photo"
+                        className="absolute left-2.5 top-1/2 -translate-y-1/2 z-10 w-8 h-8 rounded-full bg-white/90 hover:bg-[#071A3B] text-[#071A3B] hover:text-white border border-slate-200 flex items-center justify-center shadow-sm transition-colors"
+                      >
+                        <ChevronLeft className="w-4 h-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          playStepTickSound(true);
+                          setSelectedImageIndex((prev) => (prev + 1) % galleryOptions.length);
+                        }}
+                        aria-label="Next product photo"
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 z-10 w-8 h-8 rounded-full bg-white/90 hover:bg-[#071A3B] text-[#071A3B] hover:text-white border border-slate-200 flex items-center justify-center shadow-sm transition-colors"
+                      >
+                        <ChevronRight className="w-4 h-4" />
+                      </button>
+                    </>
+                  )}
+
+                  {activeImageUrl && (
+                    <span className="pointer-events-none absolute bottom-3 left-3 z-10 text-[10.5px] font-mono font-semibold text-slate-600 bg-white/90 border border-slate-200/90 px-2 py-0.5 rounded-md tabular-nums">
+                      {galleryOptions.length > 1
+                        ? `${safeImageIndex + 1}/${galleryOptions.length} · `
+                        : ''}
+                      {isHoverZooming ? '2.1x Lens' : 'Hover / Tap to Zoom'}
+                    </span>
+                  )}
+
                   {resolvedVideo && (
                     <button
                       type="button"
-                      onClick={() => {
+                      onClick={(e) => {
+                        e.stopPropagation();
                         playTapSound();
                         setMediaTab('video');
                       }}
@@ -499,84 +813,132 @@ export const ProductModal: React.FC<ProductModalProps> = ({
                 </div>
               )}
 
-              {/* Media Gallery Thumbnail Strip (Shown when Product Demo Video is available) */}
-              {resolvedVideo && (
+              {/* Multi-Image Thumbnail Gallery & Demo Video Strip */}
+              {(galleryOptions.length > 1 || resolvedVideo) && (
                 <div
                   role="tablist"
                   aria-label="Product media gallery"
-                  className="grid grid-cols-2 gap-2.5"
+                  className="flex items-center gap-2 overflow-x-auto pb-1"
                 >
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={mediaTab === 'image'}
-                    onClick={() => {
-                      playTapSound();
-                      setMediaTab('image');
-                    }}
-                    className={`motion-press group flex items-center gap-2.5 p-2 rounded-xl border text-left transition-all ${
-                      mediaTab === 'image'
-                        ? 'bg-white border-[#087BFF] ring-2 ring-[#087BFF]/15'
-                        : 'bg-[#F8FAFC] border-slate-200 hover:border-slate-300'
-                    }`}
-                  >
-                    <div className="w-11 h-11 rounded-lg bg-[#F1F5F9] border border-slate-200/80 p-1 shrink-0 flex items-center justify-center overflow-hidden">
-                      <HardwareArtwork
-                        kind={product.artwork}
-                        imageUrl={product.imageUrl}
-                        alt={product.name}
-                        fit="contain"
-                        className="thumb-hover-zoom w-full h-full"
-                      />
-                    </div>
-                    <div className="min-w-0">
-                      <p className="text-[11px] font-bold text-[#071A3D] truncate">Hardware Photo</p>
-                      <p className="text-[10px] font-mono text-[#64748B] truncate">Studio View</p>
-                    </div>
-                  </button>
+                  {galleryOptions.map((opt, idx) => {
+                    const isThumbSelected = mediaTab === 'image' && idx === safeImageIndex;
+                    const optPrice = getOptionEffectivePrice(product, opt);
+                    const optLabel = getSelectionOptionDisplayLabel(opt, idx);
+                    return (
+                      <button
+                        key={opt.id || idx}
+                        type="button"
+                        role="tab"
+                        aria-selected={isThumbSelected}
+                        onClick={() => {
+                          playTapSound();
+                          setMediaTab('image');
+                          setSelectedImageIndex(idx);
+                        }}
+                        className={`motion-press group shrink-0 w-[68px] p-1.5 rounded-xl border text-center transition-all ${
+                          isThumbSelected
+                            ? 'bg-white border-[#087BFF] ring-2 ring-[#087BFF]/15'
+                            : 'bg-[#F8FAFC] border-slate-200 hover:border-slate-300'
+                        }`}
+                      >
+                        <div className="w-full aspect-square rounded-lg bg-[#F1F5F9] border border-slate-200/70 p-1 flex items-center justify-center overflow-hidden">
+                          <img
+                            src={opt.imageUrl}
+                            alt={`${product.name} ${optLabel}`}
+                            referrerPolicy="no-referrer"
+                            className="w-full h-full object-contain"
+                          />
+                        </div>
+                        {selectionModeActive ? (
+                          <p className="mt-1 font-mono text-[10px] font-bold text-[#071A3D] truncate tabular-nums">
+                            ৳{optPrice.toLocaleString('en-IN')}
+                          </p>
+                        ) : (
+                          <p className="mt-1 font-mono text-[9.5px] font-medium text-slate-500 truncate">
+                            Photo {idx + 1}
+                          </p>
+                        )}
+                      </button>
+                    );
+                  })}
 
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={mediaTab === 'video'}
-                    onClick={() => {
-                      playTapSound();
-                      setMediaTab('video');
-                    }}
-                    className={`motion-press group flex items-center gap-2.5 p-2 rounded-xl border text-left transition-all ${
-                      mediaTab === 'video'
-                        ? 'bg-[#071A3B] border-[#087BFF] ring-2 ring-[#087BFF]/20 text-white'
-                        : 'bg-[#071A3B]/95 border-[#071A3B] hover:border-[#087BFF] text-white/90'
-                    }`}
-                  >
-                    <div className="w-11 h-11 rounded-lg bg-[#0F2754] border border-white/15 shrink-0 flex items-center justify-center text-[#00CFFF]">
-                      <Play className="motion-icon-tilt w-4 h-4 fill-current ml-0.5" />
-                    </div>
-                    <div className="min-w-0">
-                      <p className="text-[11px] font-bold text-white truncate">Demo Video</p>
-                      <p className="text-[10px] font-mono text-[#00CFFF] truncate">
-                        {resolvedVideo.kind === 'external' ? 'External Video' : resolvedVideo.provider}
+                  {resolvedVideo && (
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={mediaTab === 'video'}
+                      onClick={() => {
+                        playTapSound();
+                        setMediaTab('video');
+                      }}
+                      className={`motion-press group shrink-0 w-[76px] p-1.5 rounded-xl border text-center transition-all ${
+                        mediaTab === 'video'
+                          ? 'bg-[#071A3B] border-[#087BFF] ring-2 ring-[#087BFF]/20 text-white'
+                          : 'bg-[#071A3B]/95 border-[#071A3B] hover:border-[#087BFF] text-white/90'
+                      }`}
+                    >
+                      <div className="w-full aspect-square rounded-lg bg-[#0F2754] border border-white/15 flex items-center justify-center text-[#00CFFF]">
+                        <Play className="motion-icon-tilt w-5 h-5 fill-current ml-0.5" />
+                      </div>
+                      <p className="mt-1 font-mono text-[10px] font-bold text-white truncate">
+                        Demo
                       </p>
-                    </div>
-                  </button>
+                    </button>
+                  )}
                 </div>
               )}
 
-              {/* Shipping & Quality Assurance Box */}
-              <div className="bg-[#F1F5F9] rounded-xl border border-slate-200/80 p-3.5 space-y-2 text-xs text-[#64748B]">
-                <div className="group flex items-start gap-2">
-                  <Truck className="motion-icon-tilt w-4 h-4 text-[#0866F5] shrink-0 mt-0.5" />
-                  <span>
-                    <strong className="text-[#101828]">Delivery:</strong> Inside Dhaka 2–3 days (৳80) ·
-                    Outside Dhaka 2–4 days (৳150)
+              {/* Interactive District/Courier ETA Estimator & Lab QC Breakdown */}
+              <div className="bg-[#F1F5F9] rounded-xl border border-slate-200/80 p-3.5 space-y-2.5 text-xs text-[#64748B]">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-bold text-[#071A3D] flex items-center gap-1.5">
+                    <Truck className="w-4 h-4 text-[#0866F5]" />
+                    <span>Delivery &amp; Courier ETA</span>
+                  </span>
+                  <span className="font-mono font-bold text-[#0866F5] tabular-nums">
+                    ৳{deliveryQuote.fee} · {deliveryQuote.etaWindowLabel}
                   </span>
                 </div>
-                <div className="group flex items-start gap-2">
-                  <ShieldCheck className="motion-icon-tilt w-4 h-4 text-[#0D9488] shrink-0 mt-0.5" />
-                  <span>
-                    <strong className="text-[#101828]">Assurance:</strong> ESD-packed &amp; bench-tested
-                    prior to dispatch · 7-day replacement
-                  </span>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <select
+                    value={etaZone}
+                    onChange={(e) => setEtaZone(e.target.value)}
+                    aria-label="Select Bangladesh District"
+                    className="bg-white border border-slate-200 rounded-lg px-2 py-1.5 text-[11px] font-medium text-[#071A3D]"
+                  >
+                    {BD_DELIVERY_ZONES.map((z) => (
+                      <option key={z.id} value={z.name}>
+                        {z.name} (৳{z.fee})
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    value={etaCourier}
+                    onChange={(e) => setEtaCourier(e.target.value as CourierPartner)}
+                    aria-label="Select Courier Partner"
+                    className="bg-white border border-slate-200 rounded-lg px-2 py-1.5 text-[11px] font-medium text-[#071A3D]"
+                  >
+                    {COURIER_PARTNERS.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <p className="text-[11px] text-slate-500">{deliveryQuote.dispatchNote}</p>
+
+                <div className="pt-2 border-t border-slate-200/90 space-y-1">
+                  <div className="flex items-start gap-2">
+                    <ShieldCheck className="w-4 h-4 text-[#0D9488] shrink-0 mt-0.5" />
+                    <span className="text-[11px] text-[#071A3D] font-medium">
+                      {t(language, 'product.warrantyBadge')}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-slate-500 pl-6">
+                    Pins, regulator output &amp; continuity bench-checked in Dhaka before sealing.
+                  </p>
                 </div>
               </div>
             </div>
@@ -607,21 +969,129 @@ export const ProductModal: React.FC<ProductModalProps> = ({
 
               <div className="mt-4 flex items-baseline gap-3 flex-wrap">
                 <span className="font-mono text-2xl sm:text-3xl font-bold text-[#071A3B] tabular-nums">
-                  ৳{product.price.toLocaleString('en-IN')}
+                  ৳{activeUnitPrice.toLocaleString('en-IN')}
                 </span>
-                {hasDiscount && product.originalPrice && (
+                {(hasDiscount && activeOriginalPrice) || bulkDiscountPct > 0 ? (
                   <span className="font-mono text-sm text-slate-400 line-through tabular-nums">
-                    ৳{product.originalPrice.toLocaleString('en-IN')}
+                    ৳{(bulkDiscountPct > 0 ? activeBasePrice : activeOriginalPrice ?? activeBasePrice).toLocaleString('en-IN')}
                   </span>
-                )}
-                {discountPct && discountPct > 0 && (
+                ) : null}
+                {bulkDiscountPct > 0 ? (
+                  <span className="text-xs font-mono font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded">
+                    BULK -{bulkDiscountPct}% APPLIED
+                  </span>
+                ) : discountPct && discountPct > 0 ? (
                   <span className="text-xs font-mono font-bold text-[#0866F5] bg-[#EFF6FF] px-2 py-0.5 rounded">
                     -{discountPct}% OFF
+                  </span>
+                ) : null}
+                {activeSelectionLabel && (
+                  <span className="text-xs font-semibold text-[#0866F5]">
+                    · {activeSelectionLabel}
                   </span>
                 )}
               </div>
 
+              {/* University & Bulk Tier Pricing Table */}
+              {!isOutOfStock && (
+                <div className="mt-3 grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                  {BULK_PRICING_TIERS.map((tier) => {
+                    const tierUnit = getBulkUnitPrice(activeBasePrice, tier.minQty);
+                    const isActiveTier =
+                      qty >= tier.minQty && (tier.maxQty === null || qty <= tier.maxQty);
+                    return (
+                      <button
+                        key={tier.minQty}
+                        type="button"
+                        onClick={() => {
+                          if (tier.minQty <= maxSelectableModalQty) {
+                            playStepTickSound(true);
+                            setQty(tier.minQty);
+                          }
+                        }}
+                        className={`p-2 rounded-lg border text-left transition-colors cursor-pointer ${
+                          isActiveTier
+                            ? 'bg-[#071A3B] border-[#071A3B] text-white'
+                            : 'bg-slate-50 border-slate-200 text-slate-700 hover:border-[#0866F5]'
+                        }`}
+                      >
+                        <p className={`text-[10px] font-semibold ${isActiveTier ? 'text-blue-200' : 'text-slate-500'}`}>
+                          {tier.maxQty ? `${tier.minQty}–${tier.maxQty} pcs` : `${tier.minQty}+ pcs`}
+                        </p>
+                        <p className="font-mono text-xs font-bold tabular-nums mt-0.5">
+                          ৳{tierUnit.toLocaleString('en-IN')}
+                          {tier.discountPercent > 0 && (
+                            <span className={`ml-1 text-[10px] ${isActiveTier ? 'text-emerald-300' : 'text-emerald-700'}`}>
+                              -{tier.discountPercent}%
+                            </span>
+                          )}
+                        </p>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
               <p className="mt-4 text-sm text-[#64748B] leading-relaxed">{product.shortDesc}</p>
+
+              {/* Selectable Image Options (Selection Mode ON in Admin) */}
+              {selectionModeActive && (
+                <div className="mt-5">
+                  <div className="flex items-center justify-between gap-2 mb-2">
+                    <p className="text-xs font-semibold text-[#101828]">
+                      Select Image Option
+                    </p>
+                    <span className="font-mono text-[11px] font-bold text-[#0866F5] tabular-nums">
+                      {activeSelectionLabel} · ৳{activeBasePrice.toLocaleString('en-IN')}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {galleryOptions.map((opt, idx) => {
+                      const isChosen = idx === safeImageIndex;
+                      const optPrice = getOptionEffectivePrice(product, opt);
+                      const optLabel = getSelectionOptionDisplayLabel(opt, idx);
+                      return (
+                        <button
+                          key={opt.id || idx}
+                          type="button"
+                          onClick={() => {
+                            playTapSound();
+                            setMediaTab('image');
+                            setSelectedImageIndex(idx);
+                          }}
+                          className={`flex items-center gap-2.5 p-2 rounded-xl border text-left transition-all ${
+                            isChosen
+                              ? 'bg-[#071A3B] border-[#071A3B] text-white shadow-sm'
+                              : 'bg-white border-slate-200 text-[#101828] hover:border-[#0866F5]/60'
+                          }`}
+                        >
+                          <div className="w-10 h-10 rounded-lg bg-[#F1F5F9] border border-slate-200/80 p-0.5 shrink-0 flex items-center justify-center overflow-hidden">
+                            <img
+                              src={opt.imageUrl}
+                              alt={optLabel}
+                              referrerPolicy="no-referrer"
+                              className="w-full h-full object-contain"
+                            />
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <p className="text-xs font-bold truncate">{optLabel}</p>
+                            <p
+                              className={`font-mono text-[11px] font-bold tabular-nums mt-0.5 ${
+                                isChosen ? 'text-[#00CFFF]' : 'text-[#0866F5]'
+                              }`}
+                            >
+                              ৳{optPrice.toLocaleString('en-IN')}
+                            </p>
+                          </div>
+                          {isChosen && (
+                            <Check className="w-4 h-4 shrink-0 text-[#00CFFF]" />
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
 
               {/* Variant Picker */}
               {product.variants && product.variants.length > 0 && (
@@ -696,7 +1166,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
                       const requested = isAtCartLimit
                         ? 1
                         : Math.min(qty, maxSelectableModalQty);
-                      const res = onAddToCart(product, requested, selectedVariant);
+                      const res = onAddToCart(cartProductPayload, requested, activeVariant);
                       if (!res || res.addedQty > 0) {
                         onClose();
                       }
@@ -756,7 +1226,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
                       const requested = isAtCartLimit
                         ? 1
                         : Math.min(qty, maxSelectableModalQty);
-                      onBuyNow(product, requested, selectedVariant);
+                      onBuyNow(cartProductPayload, requested, activeVariant);
                     }}
                     className="motion-press cta-sheen w-full h-11 rounded-xl bg-[#071A3B] hover:bg-[#071A3B]/90 border border-[#071A3B] hover:border-[#EA580C]/65 text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 transition-all"
                   >
@@ -958,31 +1428,155 @@ export const ProductModal: React.FC<ProductModalProps> = ({
             </div>
           </div>
 
-          {/* Engineering Specifications Table & Compatibility Info */}
-          <div className="grid grid-cols-1 md:grid-cols-12 gap-6 pt-6 border-t border-slate-200">
-            {product.specs.length > 0 && (
-              <div className="md:col-span-7">
-                <h3 className="font-display text-sm font-bold text-[#071A3B] mb-3 flex items-center gap-2">
-                  <Cpu className="w-4 h-4 text-[#0866F5]" />
-                  <span>Technical Specifications</span>
-                </h3>
-                <div className="rounded-xl border border-slate-200 overflow-hidden">
-                  <table className="w-full text-xs">
-                    <tbody className="divide-y divide-slate-200">
-                      {product.specs.map((spec, idx) => (
-                        <tr
-                          key={spec.label}
-                          className={`spec-row-hover ${idx % 2 === 0 ? 'bg-[#F5F8FC]' : 'bg-white'}`}
-                        >
-                          <th
-                            scope="row"
-                            className="px-4 py-2.5 text-left font-medium text-[#64748B] w-2/5"
-                          >
-                            {spec.label}
-                          </th>
-                          <td className="px-4 py-2.5 font-mono font-semibold text-[#101828] break-words">
-                            {spec.value}
-                          </td>
+          {/* Tabbed Engineering Details: Specs, Datasheet/Pinout Viewer & Verified Reviews */}
+          <div className="pt-6 border-t border-slate-200">
+            <div className="flex flex-wrap gap-2 mb-5 border-b border-slate-200 pb-3">
+              <button
+                type="button"
+                onClick={() => setEngineeringTab('specs')}
+                className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold border transition-colors cursor-pointer ${
+                  engineeringTab === 'specs'
+                    ? 'bg-[#071A3B] text-white border-[#071A3B]'
+                    : 'bg-slate-50 text-slate-700 border-slate-200 hover:border-[#0866F5]'
+                }`}
+              >
+                <Cpu className="w-3.5 h-3.5" />
+                <span>Specs &amp; Compatibility</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setEngineeringTab('datasheet')}
+                className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold border transition-colors cursor-pointer ${
+                  engineeringTab === 'datasheet'
+                    ? 'bg-[#071A3B] text-white border-[#071A3B]'
+                    : 'bg-slate-50 text-slate-700 border-slate-200 hover:border-[#0866F5]'
+                }`}
+              >
+                <FileText className="w-3.5 h-3.5" />
+                <span>Pinout &amp; Datasheet</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setEngineeringTab('reviews')}
+                className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold border transition-colors cursor-pointer ${
+                  engineeringTab === 'reviews'
+                    ? 'bg-[#071A3B] text-white border-[#071A3B]'
+                    : 'bg-slate-50 text-slate-700 border-slate-200 hover:border-[#0866F5]'
+                }`}
+              >
+                <MessageSquare className="w-3.5 h-3.5" />
+                <span>Maker Reviews ({reviewsList.length})</span>
+              </button>
+            </div>
+
+            {engineeringTab === 'specs' && (
+              <div className="grid grid-cols-1 md:grid-cols-12 gap-6">
+                {product.specs.length > 0 && (
+                  <div className="md:col-span-7">
+                    <h3 className="font-display text-sm font-bold text-[#071A3B] mb-3 flex items-center gap-2">
+                      <Cpu className="w-4 h-4 text-[#0866F5]" />
+                      <span>Technical Specifications</span>
+                    </h3>
+                    <div className="rounded-xl border border-slate-200 overflow-hidden">
+                      <table className="w-full text-xs">
+                        <tbody className="divide-y divide-slate-200">
+                          {product.specs.map((spec, idx) => (
+                            <tr
+                              key={spec.label}
+                              className={`spec-row-hover ${idx % 2 === 0 ? 'bg-[#F5F8FC]' : 'bg-white'}`}
+                            >
+                              <th
+                                scope="row"
+                                className="px-4 py-2.5 text-left font-medium text-[#64748B] w-2/5"
+                              >
+                                {spec.label}
+                              </th>
+                              <td className="px-4 py-2.5 font-mono font-semibold text-[#101828] break-words">
+                                {spec.value}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                )}
+
+                <div className={product.specs.length > 0 ? 'md:col-span-5' : 'md:col-span-12'}>
+                  <h3 className="font-display text-sm font-bold text-[#071A3B] mb-3 flex items-center gap-2">
+                    <Layers className="w-4 h-4 text-[#0866F5]" />
+                    <span>Compatibility &amp; Integration</span>
+                  </h3>
+                  <ul className="bg-[#F5F8FC] rounded-xl border border-slate-200 p-4 space-y-2.5 text-xs text-[#64748B]">
+                    {compatibilityNotes.map((note, idx) => (
+                      <li key={idx} className="motion-row rounded-lg px-1.5 py-1 flex items-start gap-2">
+                        <CheckCircle2 className="w-3.5 h-3.5 text-[#0866F5] shrink-0 mt-0.5" />
+                        <span className="leading-relaxed">{note}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              </div>
+            )}
+
+            {engineeringTab === 'datasheet' && (
+              <div className="space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h3 className="font-display text-sm font-bold text-[#071A3B]">
+                      {product.sku} Interactive Pinout &amp; Electrical Limits
+                    </h3>
+                    <p className="text-xs text-slate-600 mt-0.5">{datasheet.summary}</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => downloadProductSpecSheet(product)}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#071A3B] hover:bg-[#0866F5] text-white text-xs font-semibold cursor-pointer transition-colors"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>Download Spec Sheet (.txt)</span>
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+                  <div className="p-3 rounded-lg bg-[#F5F8FC] border border-slate-200">
+                    <span className="text-[10px] uppercase font-bold text-slate-500">Supply Voltage</span>
+                    <p className="font-mono font-bold text-[#071A3B] mt-0.5">{datasheet.supplyVoltage}</p>
+                  </div>
+                  <div className="p-3 rounded-lg bg-[#F5F8FC] border border-slate-200">
+                    <span className="text-[10px] uppercase font-bold text-slate-500">Logic Level</span>
+                    <p className="font-mono font-bold text-[#071A3B] mt-0.5">{datasheet.logicLevel}</p>
+                  </div>
+                  <div className="p-3 rounded-lg bg-[#F5F8FC] border border-slate-200">
+                    <span className="text-[10px] uppercase font-bold text-slate-500">Current Draw</span>
+                    <p className="font-mono font-bold text-[#071A3B] mt-0.5">{datasheet.typicalCurrent}</p>
+                  </div>
+                </div>
+
+                <div className="p-3 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-900 flex items-start gap-2">
+                  <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                  <span>{datasheet.safetyWarning}</span>
+                </div>
+
+                <div className="rounded-xl border border-slate-200 overflow-x-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead className="bg-slate-100 text-[10px] uppercase text-slate-600">
+                      <tr>
+                        <th className="px-3 py-2">Pin</th>
+                        <th className="px-3 py-2">Signal Name</th>
+                        <th className="px-3 py-2">Function</th>
+                        <th className="px-3 py-2">Voltage / Bus</th>
+                        <th className="px-3 py-2">Wiring Note</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {datasheet.pins.map((p) => (
+                        <tr key={`${p.pin}-${p.name}`} className="hover:bg-slate-50">
+                          <td className="px-3 py-2 font-mono font-bold text-[#0866F5] whitespace-nowrap">{p.pin}</td>
+                          <td className="px-3 py-2 font-semibold text-[#071A3B]">{p.name}</td>
+                          <td className="px-3 py-2 text-slate-700">{p.functionName}</td>
+                          <td className="px-3 py-2 font-mono text-slate-700 whitespace-nowrap">{p.voltage}</td>
+                          <td className="px-3 py-2 text-slate-600">{p.note}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -991,20 +1585,129 @@ export const ProductModal: React.FC<ProductModalProps> = ({
               </div>
             )}
 
-            <div className={product.specs.length > 0 ? 'md:col-span-5' : 'md:col-span-12'}>
-              <h3 className="font-display text-sm font-bold text-[#071A3B] mb-3 flex items-center gap-2">
-                <Layers className="w-4 h-4 text-[#0866F5]" />
-                <span>Compatibility &amp; Integration</span>
-              </h3>
-              <ul className="bg-[#F5F8FC] rounded-xl border border-slate-200 p-4 space-y-2.5 text-xs text-[#64748B]">
-                {compatibilityNotes.map((note, idx) => (
-                  <li key={idx} className="motion-row rounded-lg px-1.5 py-1 flex items-start gap-2">
-                    <CheckCircle2 className="w-3.5 h-3.5 text-[#0866F5] shrink-0 mt-0.5" />
-                    <span className="leading-relaxed">{note}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
+            {engineeringTab === 'reviews' && (
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                <div className="lg:col-span-7 space-y-3">
+                  {reviewsList.length === 0 ? (
+                    <div className="p-5 rounded-xl bg-[#F5F8FC] border border-slate-200 text-xs text-slate-600">
+                      No community build reviews posted yet for {product.sku}. Share your wiring feedback or project build photo!
+                    </div>
+                  ) : (
+                    reviewsList.map((rev) => (
+                      <div key={rev.id} className="p-4 rounded-xl border border-slate-200 bg-white space-y-2">
+                        <div className="flex items-start justify-between gap-2">
+                          <div>
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="font-bold text-xs text-[#071A3B]">{rev.authorName}</span>
+                              {rev.verifiedPurchase && (
+                                <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded">
+                                  Verified Buyer
+                                </span>
+                              )}
+                              <span className="inline-flex items-center text-amber-500">
+                                {Array.from({ length: rev.rating }).map((_, idx) => (
+                                  <Star key={idx} className="w-3 h-3 fill-amber-500" />
+                                ))}
+                              </span>
+                            </div>
+                            <p className="text-xs font-bold text-[#071A3B] mt-1">{rev.title}</p>
+                          </div>
+                          {user && user.uid === rev.userId && (
+                            <button
+                              type="button"
+                              onClick={() => deleteProductReview(rev.id)}
+                              aria-label="Delete review"
+                              className="text-slate-400 hover:text-rose-600 p-1 cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
+                        <p className="text-xs text-slate-600 leading-relaxed">{rev.comment}</p>
+                        {rev.buildPhotoUrl && (
+                          <img
+                            src={rev.buildPhotoUrl}
+                            alt={rev.title}
+                            referrerPolicy="no-referrer"
+                            className="h-32 w-auto rounded-lg border border-slate-200 object-cover mt-2"
+                          />
+                        )}
+                      </div>
+                    ))
+                  )}
+                </div>
+
+                <div className="lg:col-span-5">
+                  <form onSubmit={handleReviewSubmit} className="p-4 rounded-xl bg-[#F5F8FC] border border-slate-200 space-y-3">
+                    <h4 className="text-xs font-bold uppercase tracking-wider text-[#071A3B]">
+                      Write a Build Review
+                    </h4>
+                    <div className="flex items-center gap-1">
+                      {[1, 2, 3, 4, 5].map((starVal) => (
+                        <button
+                          key={starVal}
+                          type="button"
+                          onClick={() => setReviewRating(starVal)}
+                          className="p-0.5 cursor-pointer"
+                          aria-label={`Rate ${starVal} stars`}
+                        >
+                          <Star
+                            className={`w-5 h-5 ${
+                              starVal <= reviewRating ? 'text-amber-500 fill-amber-500' : 'text-slate-300'
+                            }`}
+                          />
+                        </button>
+                      ))}
+                    </div>
+                    <input
+                      type="text"
+                      value={reviewTitle}
+                      onChange={(e) => setReviewTitle(e.target.value)}
+                      placeholder="Headline (e.g. Stable 3.3V PWM on SoccerBot)"
+                      className="w-full border border-slate-200 rounded-lg px-3 py-2 text-xs bg-white"
+                    />
+                    <textarea
+                      value={reviewComment}
+                      onChange={(e) => setReviewComment(e.target.value)}
+                      rows={3}
+                      placeholder="Share wiring notes, bench results, or reliability..."
+                      className="w-full border border-slate-200 rounded-lg px-3 py-2 text-xs bg-white"
+                    />
+                    <div className="flex items-center justify-between gap-2">
+                      <label className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-[11px] font-semibold text-[#071A3B] cursor-pointer">
+                        <Camera className="w-3.5 h-3.5 text-[#0866F5]" />
+                        <span>{reviewPhotoUrl ? 'Photo Attached' : 'Attach Build Photo'}</span>
+                        <input
+                          type="file"
+                          accept="image/*"
+                          onChange={handleCompressReviewPhoto}
+                          className="hidden"
+                        />
+                      </label>
+                      {reviewPhotoUrl && (
+                        <button
+                          type="button"
+                          onClick={() => setReviewPhotoUrl('')}
+                          className="text-[11px] text-rose-600 hover:underline cursor-pointer"
+                        >
+                          Remove
+                        </button>
+                      )}
+                    </div>
+
+                    {reviewMsg && <p className="text-[11px] font-medium text-[#0866F5]">{reviewMsg}</p>}
+
+                    <button
+                      type="submit"
+                      disabled={reviewBusy}
+                      className="w-full py-2 rounded-lg bg-[#071A3B] hover:bg-[#0866F5] text-white text-xs font-semibold cursor-pointer transition-colors"
+                    >
+                      {user ? (reviewBusy ? 'Publishing...' : 'Post Verified Review') : 'Sign In to Post Review'}
+                    </button>
+                  </form>
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Frequently Bought Together & Related Hardware */}
@@ -1015,10 +1718,10 @@ export const ProductModal: React.FC<ProductModalProps> = ({
                   <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
                     <div>
                       <h3 className="font-display text-[15px] font-bold text-[#071A3B] tracking-tight">
-                        Frequently Bought Together
+                        Works With This · Compatible Accessories
                       </h3>
                       <p className="text-xs text-[#64748B] mt-0.5">
-                        Verified build companions ready in Dhaka warehouse
+                        Matched by voltage rail, serial protocol &amp; bench build compatibility
                       </p>
                     </div>
                     {relatedAndPaired.paired.length > 1 && (
@@ -1059,6 +1762,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
                               ((item.originalPrice - item.price) / item.originalPrice) * 100
                             )
                           : null;
+                      const matchReason = smartCompanions.find((c) => c.product.id === item.id)?.reason;
                       const pairSpec = item.specs[0]
                         ? `${item.specs[0].label}: ${item.specs[0].value}`
                         : item.sku;
@@ -1088,7 +1792,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
                             <div className="min-w-0 flex-1">
                               <div className="flex items-center gap-1.5 text-[11px] leading-none">
                                 <span className="font-semibold text-[#0866F5] truncate">
-                                  {formatShortCategory(item.category)}
+                                  {matchReason || formatShortCategory(item.category)}
                                 </span>
                                 <span className="text-slate-300" aria-hidden="true">
                                   ·
@@ -1209,6 +1913,196 @@ export const ProductModal: React.FC<ProductModalProps> = ({
           )}
         </div>
       </div>
+
+      {/* High-Resolution Product Zoom Lightbox */}
+      {zoomLightboxOpen && activeImageUrl && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Product image zoom viewer"
+          className="fixed inset-0 z-[80] bg-[#040B1A]/95 backdrop-blur-md flex flex-col"
+        >
+          <div className="px-4 sm:px-6 py-3 border-b border-white/10 flex items-center justify-between gap-3 text-white shrink-0">
+            <div className="min-w-0">
+              <p className="text-sm font-bold truncate">{product.name}</p>
+              <p className="font-mono text-[11px] text-slate-300 tabular-nums truncate">
+                {galleryOptions.length > 1
+                  ? `Photo ${safeImageIndex + 1} of ${galleryOptions.length}`
+                  : 'Studio View'}
+                {activeSelectionLabel ? ` · ${activeSelectionLabel} (৳${activeBasePrice.toLocaleString('en-IN')})` : ''}
+              </p>
+            </div>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  setLightboxScale((s) => Math.max(1, Number((s - 0.5).toFixed(2))));
+                  if (lightboxScale - 0.5 <= 1) setLightboxPan({ x: 0, y: 0 });
+                }}
+                aria-label="Zoom out"
+                className="w-9 h-9 rounded-lg bg-white/10 hover:bg-white/20 flex items-center justify-center transition-colors"
+              >
+                <ZoomOut className="w-4 h-4" />
+              </button>
+              <span className="font-mono text-xs font-bold w-12 text-center tabular-nums">
+                {Math.round(lightboxScale * 100)}%
+              </span>
+              <button
+                type="button"
+                onClick={() => setLightboxScale((s) => Math.min(3.5, Number((s + 0.5).toFixed(2))))}
+                aria-label="Zoom in"
+                className="w-9 h-9 rounded-lg bg-white/10 hover:bg-white/20 flex items-center justify-center transition-colors"
+              >
+                <ZoomIn className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setLightboxScale(1);
+                  setLightboxPan({ x: 0, y: 0 });
+                }}
+                aria-label="Reset zoom"
+                className="w-9 h-9 rounded-lg bg-white/10 hover:bg-white/20 flex items-center justify-center transition-colors"
+              >
+                <RotateCcw className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setZoomLightboxOpen(false)}
+                aria-label="Close zoom viewer"
+                className="ml-1 w-9 h-9 rounded-lg bg-white text-[#071A3B] hover:bg-slate-200 flex items-center justify-center transition-colors"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+
+          <div
+            onWheel={(e) => {
+              e.preventDefault();
+              const delta = e.deltaY < 0 ? 0.25 : -0.25;
+              setLightboxScale((prev) => {
+                const next = Math.min(3.5, Math.max(1, Number((prev + delta).toFixed(2))));
+                if (next <= 1) setLightboxPan({ x: 0, y: 0 });
+                return next;
+              });
+            }}
+            onPointerDown={(e) => {
+              if (lightboxScale <= 1) return;
+              dragStartRef.current = {
+                x: e.clientX,
+                y: e.clientY,
+                panX: lightboxPan.x,
+                panY: lightboxPan.y,
+              };
+            }}
+            onPointerMove={(e) => {
+              if (!dragStartRef.current || lightboxScale <= 1) return;
+              const dx = e.clientX - dragStartRef.current.x;
+              const dy = e.clientY - dragStartRef.current.y;
+              setLightboxPan({
+                x: dragStartRef.current.panX + dx,
+                y: dragStartRef.current.panY + dy,
+              });
+            }}
+            onPointerUp={() => {
+              dragStartRef.current = null;
+            }}
+            onPointerLeave={() => {
+              dragStartRef.current = null;
+            }}
+            className={`relative flex-1 overflow-hidden flex items-center justify-center p-4 sm:p-8 select-none ${
+              lightboxScale > 1 ? 'cursor-grab active:cursor-grabbing' : 'cursor-zoom-in'
+            }`}
+          >
+            {galleryOptions.length > 1 && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedImageIndex(
+                      (prev) => (prev - 1 + galleryOptions.length) % galleryOptions.length
+                    );
+                    setLightboxPan({ x: 0, y: 0 });
+                  }}
+                  aria-label="Previous zoomed photo"
+                  className="absolute left-4 top-1/2 -translate-y-1/2 z-20 w-10 h-10 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center transition-colors"
+                >
+                  <ChevronLeft className="w-5 h-5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedImageIndex((prev) => (prev + 1) % galleryOptions.length);
+                    setLightboxPan({ x: 0, y: 0 });
+                  }}
+                  aria-label="Next zoomed photo"
+                  className="absolute right-4 top-1/2 -translate-y-1/2 z-20 w-10 h-10 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center transition-colors"
+                >
+                  <ChevronRight className="w-5 h-5" />
+                </button>
+              </>
+            )}
+
+            <img
+              src={activeImageUrl}
+              alt={product.name}
+              referrerPolicy="no-referrer"
+              draggable={false}
+              onClick={() => {
+                if (!dragStartRef.current) {
+                  setLightboxScale((s) => (s < 2 ? 2 : 1));
+                  if (lightboxScale >= 2) setLightboxPan({ x: 0, y: 0 });
+                }
+              }}
+              style={{
+                transform: `translate(${lightboxPan.x}px, ${lightboxPan.y}px) scale(${lightboxScale})`,
+              }}
+              className="max-w-full max-h-full object-contain rounded-xl bg-white p-2 shadow-2xl transition-transform duration-150 ease-out"
+            />
+          </div>
+
+          {galleryOptions.length > 1 && (
+            <div className="px-4 py-3 border-t border-white/10 flex items-center justify-center gap-2 overflow-x-auto shrink-0">
+              {galleryOptions.map((opt, idx) => {
+                const isSelected = idx === safeImageIndex;
+                const optLabel = getSelectionOptionDisplayLabel(opt, idx);
+                const optPrice = getOptionEffectivePrice(product, opt);
+                return (
+                  <button
+                    key={opt.id || idx}
+                    type="button"
+                    onClick={() => {
+                      setSelectedImageIndex(idx);
+                      setLightboxPan({ x: 0, y: 0 });
+                    }}
+                    className={`flex items-center gap-2 px-2 py-1.5 rounded-xl border text-left transition-all shrink-0 ${
+                      isSelected
+                        ? 'bg-[#0866F5] border-[#00CFFF] text-white'
+                        : 'bg-white/10 border-white/15 text-slate-200 hover:bg-white/20'
+                    }`}
+                  >
+                    <img
+                      src={opt.imageUrl}
+                      alt={optLabel}
+                      referrerPolicy="no-referrer"
+                      className="w-9 h-9 rounded-md object-contain bg-white p-0.5 shrink-0"
+                    />
+                    {selectionModeActive && (
+                      <div className="pr-1">
+                        <p className="text-[11px] font-bold leading-tight">{optLabel}</p>
+                        <p className="font-mono text-[10px] font-bold tabular-nums opacity-90">
+                          ৳{optPrice.toLocaleString('en-IN')}
+                        </p>
+                      </div>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 };

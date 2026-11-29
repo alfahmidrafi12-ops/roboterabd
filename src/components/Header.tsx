@@ -8,20 +8,29 @@ import {
   Radio,
   RotateCcw,
   Search,
-  Sparkles,
   User as UserIcon,
   X,
 } from 'lucide-react';
 import { DEFAULT_SITE_SETTINGS } from '../data/catalog';
+import { t } from '../lib/i18n';
+import { MCU_COMPATIBILITY_PLATFORMS } from '../lib/makerTools';
 import { playTapSound } from '../lib/sound';
-import { AvailabilityFilter, CategoryId, CategoryItem, Product } from '../types/store';
+import {
+  AvailabilityFilter,
+  CategoryId,
+  CategoryItem,
+  McuCompatibilityId,
+  Product,
+  StoreLanguage,
+} from '../types/store';
 import { AnimatedCartIcon } from './AnimatedCartIcon';
 import { BrandLogo } from './BrandLogo';
 import { HardwareArtwork } from './HardwareArtwork';
 import { PWAInstallButton } from './PWAInstallButton';
 
 interface HeaderProps {
-  activePage?: 'shop' | 'track' | 'ai';
+  activePage?: 'shop' | 'track';
+  language?: StoreLanguage;
   categories?: CategoryItem[];
   cartCount: number;
   cartPulseKey?: number;
@@ -31,6 +40,7 @@ interface HeaderProps {
   minPrice: string;
   maxPrice: string;
   availabilityFilter: AvailabilityFilter;
+  compatibleMcus?: McuCompatibilityId[];
   liveResults: Product[];
   categoryLabels?: Record<string, string>;
   newsTickerEnabled?: boolean;
@@ -39,6 +49,7 @@ interface HeaderProps {
   onMinPriceChange: (value: string) => void;
   onMaxPriceChange: (value: string) => void;
   onAvailabilityChange: (value: AvailabilityFilter) => void;
+  onToggleCompatibleMcu?: (id: McuCompatibilityId) => void;
   onClearFilters: () => void;
   onSelectCategory?: (categoryId: CategoryId) => void;
   onSelectProduct: (product: Product) => void;
@@ -49,13 +60,13 @@ interface HeaderProps {
   onNavigateSection: (sectionId: string) => void;
   onGoHome: () => void;
   onOpenTracking: () => void;
-  onOpenAiBuilder?: () => void;
 }
 
 const TECH_KEYWORD_CHIPS = ['3.3V', '5V', 'USB-C', 'UART', 'I2C', 'SPI', 'LiDAR', 'Brushless', 'XT60'];
 
 export const Header: React.FC<HeaderProps> = ({
   activePage = 'shop',
+  language = 'en',
   categories = [],
   cartCount,
   cartPulseKey = 0,
@@ -65,6 +76,7 @@ export const Header: React.FC<HeaderProps> = ({
   minPrice,
   maxPrice,
   availabilityFilter,
+  compatibleMcus = [],
   liveResults,
   categoryLabels,
   newsTickerEnabled = true,
@@ -73,6 +85,7 @@ export const Header: React.FC<HeaderProps> = ({
   onMinPriceChange,
   onMaxPriceChange,
   onAvailabilityChange,
+  onToggleCompatibleMcu,
   onClearFilters,
   onSelectCategory,
   onSelectProduct,
@@ -83,7 +96,6 @@ export const Header: React.FC<HeaderProps> = ({
   onNavigateSection,
   onGoHome,
   onOpenTracking,
-  onOpenAiBuilder,
 }) => {
   const [searchOpen, setSearchOpen] = useState(false);
   const [categoriesOpen, setCategoriesOpen] = useState(false);
@@ -218,7 +230,11 @@ export const Header: React.FC<HeaderProps> = ({
   };
 
   const hasActiveSearchFilters = Boolean(
-    searchQuery.trim() || minPrice.trim() || maxPrice.trim() || availabilityFilter !== 'all'
+    searchQuery.trim() ||
+      minPrice.trim() ||
+      maxPrice.trim() ||
+      availabilityFilter !== 'all' ||
+      compatibleMcus.length > 0
   );
 
   const handleKeywordChip = (keyword: string) => {
@@ -303,7 +319,7 @@ export const Header: React.FC<HeaderProps> = ({
                 categoriesOpen ? 'text-[#087BFF]' : 'hover:text-[#071A3D]'
               }`}
             >
-              <span>Categories</span>
+              <span>{t(language, 'nav.categories')}</span>
               <ChevronDown
                 className={`w-3.5 h-3.5 transition-transform duration-200 ${
                   categoriesOpen ? 'rotate-180 text-[#087BFF]' : ''
@@ -375,38 +391,26 @@ export const Header: React.FC<HeaderProps> = ({
           </div>
 
           {[
-            { label: 'Shop Hardware', href: '/shop', action: () => onNavigateSection('best-selling'), active: false, featured: false },
-            { label: 'New Arrivals', href: '/just-arrived', action: () => onNavigateSection('just-arrived'), active: false, featured: false },
-            { label: 'Robotics Kits', href: '/bundles', action: () => onNavigateSection('bundles'), active: false, featured: false },
-            { label: 'AI Builder', href: '/ai-builder', action: () => (onOpenAiBuilder ? onOpenAiBuilder() : onNavigateSection('ai-architect')), active: activePage === 'ai', featured: true },
-            { label: 'Guides', href: '/guides', action: () => onNavigateSection('lab-guides'), active: false, featured: false },
-            { label: 'Track Order', href: '/track-order', action: onOpenTracking, active: activePage === 'track', featured: false },
+            { label: t(language, 'nav.shop'), href: '/shop', action: () => onNavigateSection('best-selling'), active: false },
+            { label: t(language, 'nav.newArrivals'), href: '/just-arrived', action: () => onNavigateSection('just-arrived'), active: false },
+            { label: t(language, 'nav.makerHub'), href: '/#maker-hub', action: () => onNavigateSection('maker-hub'), active: false },
+            { label: t(language, 'nav.guides'), href: '/guides', action: () => onNavigateSection('lab-guides'), active: false },
+            { label: t(language, 'nav.trackOrder'), href: '/track-order', action: onOpenTracking, active: activePage === 'track' },
           ].map((navItem) => (
             <a
-              key={navItem.label}
+              key={navItem.href}
               href={navItem.href}
               onClick={(e) => {
                 if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
                 e.preventDefault();
                 navItem.action();
               }}
-              className={
-                navItem.featured
-                  ? `motion-press inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border font-bold whitespace-nowrap shrink-0 transition-all ${
-                      navItem.active
-                        ? 'bg-[#0866F5] border-[#0866F5] text-white shadow-[0_6px_18px_-6px_rgba(8,102,245,0.65)]'
-                        : 'bg-[#EFF6FF] hover:bg-[#DBEAFE] border-[#0866F5]/35 text-[#0866F5] shadow-[0_4px_14px_-6px_rgba(8,102,245,0.45)]'
-                    }`
-                  : `relative py-1.5 whitespace-nowrap shrink-0 transition-colors after:content-[''] after:absolute after:left-0 after:bottom-0 after:h-[2px] after:w-full after:rounded-full after:bg-[#087BFF] after:origin-left after:transition-transform after:duration-200 ${
-                      navItem.active
-                        ? 'text-[#087BFF] font-semibold after:scale-x-100'
-                        : 'hover:text-[#071A3D] after:scale-x-0 hover:after:scale-x-100'
-                    }`
-              }
+              className={`relative py-1.5 whitespace-nowrap shrink-0 transition-colors after:content-[''] after:absolute after:left-0 after:bottom-0 after:h-[2px] after:w-full after:rounded-full after:bg-[#087BFF] after:origin-left after:transition-transform after:duration-200 ${
+                navItem.active
+                  ? 'text-[#087BFF] font-semibold after:scale-x-100'
+                  : 'hover:text-[#071A3D] after:scale-x-0 hover:after:scale-x-100'
+              }`}
             >
-              {navItem.featured && (
-                <Sparkles className={`w-3.5 h-3.5 ${navItem.active ? 'text-[#00C8FF]' : 'text-[#0866F5]'}`} />
-              )}
               <span>{navItem.label}</span>
             </a>
           ))}
@@ -432,7 +436,7 @@ export const Header: React.FC<HeaderProps> = ({
           >
             {searchOpen ? <X className="w-4 h-4 sm:w-[18px] sm:h-[18px]" /> : <Search className="motion-icon-tilt w-4 h-4 sm:w-[18px] sm:h-[18px]" />}
             <span className="hidden xl:inline 2xl:hidden text-xs font-medium text-[#475569]">
-              Search
+              {t(language, 'nav.search')}
             </span>
             <span className="hidden 2xl:inline text-xs font-medium text-[#475569]">
               Search ESP32, LiDAR...
@@ -502,7 +506,7 @@ export const Header: React.FC<HeaderProps> = ({
                 accentColor="#00CFFF"
               />
             </span>
-            <span className="hidden sm:inline tracking-tight">Cart</span>
+            <span className="hidden sm:inline tracking-tight">{t(language, 'nav.cart')}</span>
             <span className="relative inline-flex items-center justify-center">
               {cartCount > 0 && (
                 <span
@@ -608,7 +612,7 @@ export const Header: React.FC<HeaderProps> = ({
                   type="text"
                   value={searchQuery}
                   onChange={(e) => onSearchChange(e.target.value)}
-                  placeholder="Search hardware model, SKU, or specs (3.3V UART, LiDAR)..."
+                  placeholder={t(language, 'nav.searchPlaceholder')}
                   autoFocus
                   className="w-full bg-transparent text-base sm:text-sm text-[#071A3D] placeholder:text-slate-400 focus:outline-none"
                 />
@@ -711,6 +715,34 @@ export const Header: React.FC<HeaderProps> = ({
                 </button>
               )}
             </div>
+
+            {onToggleCompatibleMcu && (
+              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5">
+                <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#64748B] whitespace-nowrap shrink-0 mr-1">
+                  {t(language, 'filter.compatibility')}:
+                </span>
+                {MCU_COMPATIBILITY_PLATFORMS.map((platform) => {
+                  const active = compatibleMcus.includes(platform.id);
+                  return (
+                    <button
+                      key={platform.id}
+                      type="button"
+                      onClick={() => {
+                        playTapSound();
+                        onToggleCompatibleMcu(platform.id);
+                      }}
+                      className={`motion-pill px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors whitespace-nowrap shrink-0 ${
+                        active
+                          ? 'bg-[#071A3D] border-[#071A3D] text-white'
+                          : 'bg-[#F5F8FC] border-slate-200 text-[#071A3D] hover:border-[#087BFF]/60'
+                      }`}
+                    >
+                      {platform.shortLabel}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
 
             {/* Real-Time Instant Search Suggestions */}
             {hasActiveSearchFilters && (

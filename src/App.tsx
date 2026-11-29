@@ -13,18 +13,15 @@ import { FooterSection } from './components/FooterSection';
 import { FuturisticBootLoader } from './components/FuturisticBootLoader';
 import { Header } from './components/Header';
 import { HeroSection } from './components/HeroSection';
+import { MakerDealsStrip } from './components/MakerDealsStrip';
 import { MobileBottomNav } from './components/MobileBottomNav';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { PromoBanners } from './components/PromoBanners';
+import { RecentlyViewedStrip } from './components/RecentlyViewedStrip';
 import { ScrollingBannerSection } from './components/ScrollingBannerSection';
 import { SectionDivider } from './components/SectionDivider';
 import { WhatsAppButton } from './components/WhatsAppButton';
 
-const AIProjectArchitectSection = lazy(() =>
-  import('./components/AIProjectArchitectSection').then((m) => ({
-    default: m.AIProjectArchitectSection,
-  }))
-);
 const AdminPanel = lazy(() =>
   import('./components/AdminPanel').then((m) => ({ default: m.AdminPanel }))
 );
@@ -39,6 +36,9 @@ const CompareDock = lazy(() =>
 );
 const CompareModal = lazy(() =>
   import('./components/CompareModal').then((m) => ({ default: m.CompareModal }))
+);
+const MakerHubSection = lazy(() =>
+  import('./components/MakerHubSection').then((m) => ({ default: m.MakerHubSection }))
 );
 const OrderTrackingSection = lazy(() =>
   import('./components/OrderTrackingSection').then((m) => ({
@@ -82,6 +82,18 @@ import {
   markGiftCardRedeemed,
   saveGiftCard,
 } from './lib/giftCard';
+
+import {
+  decodeSharedCartParam,
+  matchesCompatibilityFilter,
+  matchesSmartHardwareSearch,
+} from './lib/makerTools';
+import {
+  combineCartVariant,
+  getProductGalleryOptions,
+  getSelectionOptionDisplayLabel,
+  isImageSelectionActive,
+} from './lib/productMedia';
 import {
   applyDocumentSeo,
   buildCategorySeo,
@@ -116,6 +128,7 @@ import {
   GiftCardReward,
   LocalPriceWatch,
   LocalRestockWatch,
+  McuCompatibilityId,
   Product,
   PromoCode,
   SiteImagesConfig,
@@ -130,6 +143,7 @@ const STORAGE_RECENT_ORDERS_KEY = 'robotera_bd_recent_orders_v1';
 const STORAGE_PRICE_WATCHES_KEY = 'robotera_bd_price_watches_v1';
 const STORAGE_RESTOCK_WATCHES_KEY = 'robotera_bd_restock_watches_v1';
 const STORAGE_KNOWN_OOS_KEY = 'robotera_bd_known_oos_v1';
+const STORAGE_RECENTLY_VIEWED_KEY = 'robotera_bd_recently_viewed_v1';
 
 function parseTrackingHash(): { isTrack: boolean; orderId: string | null } {
   if (typeof window === 'undefined') return { isTrack: false, orderId: null };
@@ -144,7 +158,6 @@ function parseTrackingHash(): { isTrack: boolean; orderId: string | null } {
 type PublicRouteTarget =
   | { type: 'home' }
   | { type: 'track' }
-  | { type: 'ai' }
   | { type: 'section'; sectionId: string }
   | { type: 'category'; categoryId: string }
   | { type: 'product'; productId: string }
@@ -154,7 +167,6 @@ function parsePublicPathname(): PublicRouteTarget {
   if (typeof window === 'undefined') return { type: 'home' };
   const path = window.location.pathname.replace(/\/+$/, '') || '/';
   if (path === '/track-order') return { type: 'track' };
-  if (path === '/ai-builder') return { type: 'ai' };
   if (path === '/shop') return { type: 'section', sectionId: 'best-selling' };
   if (path === '/just-arrived') return { type: 'section', sectionId: 'just-arrived' };
   if (path === '/bundles') return { type: 'section', sectionId: 'bundles' };
@@ -182,12 +194,8 @@ function getInitialSearchQueryParam(): string {
 export default function App() {
   const initialTrack = parseTrackingHash();
   const initialPathRoute = parsePublicPathname();
-  const [activePage, setActivePage] = useState<'shop' | 'track' | 'ai'>(
-    initialTrack.isTrack || initialPathRoute.type === 'track'
-      ? 'track'
-      : initialPathRoute.type === 'ai'
-      ? 'ai'
-      : 'shop'
+  const [activePage, setActivePage] = useState<'shop' | 'track'>(
+    initialTrack.isTrack || initialPathRoute.type === 'track' ? 'track' : 'shop'
   );
   const [activeCategory, setActiveCategory] = useState<CategoryId>(
     initialPathRoute.type === 'category' ? (initialPathRoute.categoryId as CategoryId) : 'all'
@@ -196,6 +204,7 @@ export default function App() {
   const [minPrice, setMinPrice] = useState('');
   const [maxPrice, setMaxPrice] = useState('');
   const [availabilityFilter, setAvailabilityFilter] = useState<AvailabilityFilter>('all');
+  const [compatibleMcus, setCompatibleMcus] = useState<McuCompatibilityId[]>([]);
   const [sortBy, setSortBy] = useState<SortOption>('featured');
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [cartOpen, setCartOpen] = useState(false);
@@ -214,6 +223,23 @@ export default function App() {
   const [deepLinkGuideId, setDeepLinkGuideId] = useState<string | null>(
     initialPathRoute.type === 'guide' ? initialPathRoute.guideId : null
   );
+  const language = 'en' as const;
+  const [recentlyViewedIds, setRecentlyViewedIds] = useState<string[]>(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_RECENTLY_VIEWED_KEY);
+      if (!saved) return [];
+      const parsed = JSON.parse(saved) as string[];
+      return Array.isArray(parsed) ? parsed.slice(0, 8) : [];
+    } catch {
+      return [];
+    }
+  });
+  const sharedCartLoadedRef = useRef(false);
+  const cloudSiteInitializedRef = useRef(false);
+  const hasSeenCloudProductsRef = useRef(false);
+  const hasSeenCloudCategoriesRef = useRef(false);
+  const hasSeenCloudBannersRef = useRef(false);
+  const hasSeenCloudPromosRef = useRef(false);
   const [appliedCoupon, setAppliedCoupon] = useState<string | null>(null);
 
   // Live Firestore Data + Store Admin State
@@ -250,7 +276,7 @@ export default function App() {
   const [toastProduct, setToastProduct] = useState<{
     name: string;
     qty: number;
-    status: 'added' | 'capped' | 'max-stock';
+    status: 'added' | 'capped' | 'max-stock' | 'info';
     stockLimit?: number;
   } | null>(null);
   const [cartPulseTick, setCartPulseTick] = useState(0);
@@ -360,7 +386,10 @@ export default function App() {
     const unsubProducts = subscribeProducts(
       (cloudProducts) => {
         if (cloudProducts.length > 0) {
+          hasSeenCloudProductsRef.current = true;
           setProducts(cloudProducts);
+        } else if (hasSeenCloudProductsRef.current) {
+          setProducts([]);
         }
       },
       (err) => console.error('Products sync error:', err)
@@ -368,7 +397,10 @@ export default function App() {
     const unsubCategories = subscribeCategories(
       (cloudCategories) => {
         if (cloudCategories.length > 0) {
+          hasSeenCloudCategoriesRef.current = true;
           setCategories(cloudCategories);
+        } else if (hasSeenCloudCategoriesRef.current) {
+          setCategories([]);
         }
       },
       (err) => console.error('Categories sync error:', err)
@@ -376,7 +408,10 @@ export default function App() {
     const unsubBanners = subscribeBanners(
       (cloudBanners) => {
         if (cloudBanners.length > 0) {
+          hasSeenCloudBannersRef.current = true;
           setBanners(cloudBanners);
+        } else if (hasSeenCloudBannersRef.current || cloudSiteInitializedRef.current) {
+          setBanners([]);
         }
       },
       (err) => console.error('Banners sync error:', err)
@@ -384,6 +419,7 @@ export default function App() {
     const unsubSite = subscribeSiteSettings(
       (cloudSite) => {
         if (cloudSite) {
+          cloudSiteInitializedRef.current = true;
           setSiteSettings({ ...DEFAULT_SITE_SETTINGS, ...cloudSite });
         }
       },
@@ -392,7 +428,10 @@ export default function App() {
     const unsubPromos = subscribePromoCodes(
       (cloudPromos) => {
         if (cloudPromos.length > 0) {
+          hasSeenCloudPromosRef.current = true;
           setPromoCodes(cloudPromos);
+        } else if (hasSeenCloudPromosRef.current || cloudSiteInitializedRef.current) {
+          setPromoCodes([]);
         }
       },
       (err) => console.error('Promo codes sync error:', err)
@@ -632,12 +671,6 @@ export default function App() {
         return;
       }
 
-      if (pathRoute.type === 'ai') {
-        setSelectedProduct(null);
-        setActivePage('ai');
-        return;
-      }
-
       if (!hashIsAdmin) {
         setActivePage('shop');
       }
@@ -695,9 +728,49 @@ export default function App() {
     const match = products.find((p) => p.id === deepLinkProductId);
     if (match) {
       setSelectedProduct(match);
+      setRecentlyViewedIds((prev) => [match.id, ...prev.filter((id) => id !== match.id)].slice(0, 8));
       setDeepLinkProductId(null);
     }
   }, [deepLinkProductId, products]);
+
+  // Load shared cart URL parameter (?cart=sku:qty:varIdx,...) once catalog is available
+  useEffect(() => {
+    if (typeof window === 'undefined' || products.length === 0 || sharedCartLoadedRef.current) return;
+    const params = new URLSearchParams(window.location.search);
+    const cartParam = params.get('cart');
+    if (!cartParam) return;
+
+    sharedCartLoadedRef.current = true;
+    const decodedItems = decodeSharedCartParam(cartParam, products);
+    if (decodedItems.length > 0) {
+      setCartItems((prev) => {
+        const next = [...prev];
+        for (const incoming of decodedItems) {
+          const idx = next.findIndex(
+            (x) => x.product.id === incoming.product.id && x.variant === incoming.variant
+          );
+          if (idx >= 0) {
+            const combined = Math.min(
+              Math.max(1, incoming.product.stock),
+              next[idx].quantity + incoming.quantity
+            );
+            next[idx] = { ...next[idx], quantity: combined };
+          } else {
+            next.push(incoming);
+          }
+        }
+        cartItemsRef.current = next;
+        return next;
+      });
+      setCartPulseTick((prev) => prev + 1);
+      setStartInCheckout(false);
+      setCartOpen(true);
+    }
+    params.delete('cart');
+    const qs = params.toString();
+    const cleanedUrl = `${window.location.pathname}${qs ? `?${qs}` : ''}${window.location.hash}`;
+    window.history.replaceState(null, '', cleanedUrl);
+  }, [products]);
 
   // Global Escape key + body scroll lock when any overlay/modal is open
   const hasAnyOverlayOpen = Boolean(
@@ -813,6 +886,14 @@ export default function App() {
     }
   }, [knownOosIds]);
 
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_RECENTLY_VIEWED_KEY, JSON.stringify(recentlyViewedIds));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [recentlyViewedIds]);
+
   const syncPublicUrl = (targetPath: string) => {
     if (typeof window === 'undefined') return;
     const normalized = targetPath.startsWith('/') ? targetPath : `/${targetPath}`;
@@ -824,15 +905,14 @@ export default function App() {
 
   const openProductDetail = (product: Product) => {
     setSelectedProduct(product);
+    setRecentlyViewedIds((prev) => [product.id, ...prev.filter((id) => id !== product.id)].slice(0, 8));
     syncPublicUrl(`/product/${encodeURIComponent(product.id)}`);
   };
 
   const closeProductDetail = () => {
     setSelectedProduct(null);
     if (typeof window !== 'undefined' && window.location.pathname.startsWith('/product/')) {
-      if (activePage === 'ai') {
-        syncPublicUrl('/ai-builder');
-      } else if (activePage === 'track') {
+      if (activePage === 'track') {
         syncPublicUrl('/track-order');
       } else if (activeCategory !== 'all') {
         syncPublicUrl(`/category/${encodeURIComponent(activeCategory)}`);
@@ -861,20 +941,9 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const openAiBuilderPage = () => {
-    playTapSound();
-    setActivePage('ai');
-    syncPublicUrl('/ai-builder');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
-
   const scrollToSection = (sectionId?: string) => {
     if (sectionId === 'order-tracking') {
       openTrackingPage();
-      return;
-    }
-    if (sectionId === 'ai-architect') {
-      openAiBuilderPage();
       return;
     }
     const sectionRouteMap: Record<string, string> = {
@@ -958,12 +1027,19 @@ export default function App() {
     }
   };
 
+  const handleToggleCompatibleMcu = (id: McuCompatibilityId) => {
+    setCompatibleMcus((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
+  };
+
   const handleClearFilters = () => {
     setActiveCategory('all');
     setSearchQuery('');
     setMinPrice('');
     setMaxPrice('');
     setAvailabilityFilter('all');
+    setCompatibleMcus([]);
     setSortBy('featured');
     if (
       typeof window !== 'undefined' &&
@@ -976,7 +1052,7 @@ export default function App() {
   const showAddedToast = (
     name: string,
     qty: number,
-    status: 'added' | 'capped' | 'max-stock' = 'added',
+    status: 'added' | 'capped' | 'max-stock' | 'info' = 'added',
     stockLimit?: number
   ) => {
     setToastProduct({ name, qty, status, stockLimit });
@@ -1171,7 +1247,7 @@ export default function App() {
 
   const matchesSearchAndFilters = (
     product: Product,
-    tokens: string[],
+    rawQuery: string,
     parsedMin: number | null,
     parsedMax: number | null
   ): boolean => {
@@ -1183,42 +1259,26 @@ export default function App() {
       return false;
     }
     if (availabilityFilter === 'out-of-stock' && product.stock > 0) return false;
+    if (!matchesCompatibilityFilter(product, compatibleMcus)) return false;
 
-    if (tokens.length === 0) return true;
+    if (!rawQuery.trim()) return true;
 
-    const liveCatLabel = categoryLabels[product.category] || product.categoryLabel;
-    const specsCorpus = product.specs.map((s) => `${s.label} ${s.value}`).join(' ');
-    const variantsCorpus = (product.variants || []).join(' ');
-    const searchableCorpus = [
-      product.name,
-      product.sku,
-      liveCatLabel,
-      product.shortDesc,
-      product.tag || '',
-      specsCorpus,
-      variantsCorpus,
-    ]
-      .join(' ')
-      .toLowerCase();
-
-    return tokens.every((token) => searchableCorpus.includes(token));
+    return matchesSmartHardwareSearch(product, rawQuery);
   };
 
   const liveSearchResults = useMemo(() => {
-    const tokens = searchQuery.trim().toLowerCase().split(/\s+/).filter(Boolean);
     const parsedMin = minPrice.trim() !== '' && !Number.isNaN(Number(minPrice)) ? Number(minPrice) : null;
     const parsedMax = maxPrice.trim() !== '' && !Number.isNaN(Number(maxPrice)) ? Number(maxPrice) : null;
-    return products.filter((p) => matchesSearchAndFilters(p, tokens, parsedMin, parsedMax));
-  }, [products, categoryLabels, searchQuery, minPrice, maxPrice, availabilityFilter]);
+    return products.filter((p) => matchesSearchAndFilters(p, searchQuery, parsedMin, parsedMax));
+  }, [products, categoryLabels, searchQuery, minPrice, maxPrice, availabilityFilter, compatibleMcus]);
 
   const filteredCatalog = useMemo(() => {
-    const tokens = searchQuery.trim().toLowerCase().split(/\s+/).filter(Boolean);
     const parsedMin = minPrice.trim() !== '' && !Number.isNaN(Number(minPrice)) ? Number(minPrice) : null;
     const parsedMax = maxPrice.trim() !== '' && !Number.isNaN(Number(maxPrice)) ? Number(maxPrice) : null;
 
     const filtered = products.filter((product) => {
       const matchesCategory = activeCategory === 'all' || product.category === activeCategory;
-      return matchesCategory && matchesSearchAndFilters(product, tokens, parsedMin, parsedMax);
+      return matchesCategory && matchesSearchAndFilters(product, searchQuery, parsedMin, parsedMax);
     });
 
     const sorted = [...filtered];
@@ -1244,6 +1304,7 @@ export default function App() {
     products,
     categoryLabels,
     activeCategory,
+    compatibleMcus,
     searchQuery,
     minPrice,
     maxPrice,
@@ -1261,6 +1322,14 @@ export default function App() {
     [products, wishlistIds]
   );
 
+  const recentlyViewedProducts = useMemo(
+    () =>
+      recentlyViewedIds
+        .map((id) => products.find((p) => p.id === id))
+        .filter((p): p is Product => Boolean(p)),
+    [products, recentlyViewedIds]
+  );
+
   const comparedProducts = useMemo(
     () =>
       compareIds
@@ -1272,13 +1341,19 @@ export default function App() {
   const defaultVariantCartQtyByProductId = useMemo(() => {
     const map: Record<string, number> = {};
     cartItems.forEach((item) => {
-      const defaultVariant = item.product.variants?.[0];
-      if (item.variant === defaultVariant) {
+      const liveProd = products.find((p) => p.id === item.product.id) ?? item.product;
+      const galleryOpts = getProductGalleryOptions(liveProd);
+      const firstOptLabel =
+        isImageSelectionActive(liveProd) && galleryOpts[0]
+          ? getSelectionOptionDisplayLabel(galleryOpts[0], 0)
+          : undefined;
+      const defaultVariant = combineCartVariant(firstOptLabel, liveProd.variants?.[0]);
+      if (item.variant === defaultVariant || item.variant === liveProd.variants?.[0]) {
         map[item.product.id] = (map[item.product.id] ?? 0) + item.quantity;
       }
     });
     return map;
-  }, [cartItems]);
+  }, [cartItems, products]);
 
   const totalCartCount = cartItems.reduce((sum, item) => sum + item.quantity, 0);
 
@@ -1333,18 +1408,6 @@ export default function App() {
       return;
     }
 
-    if (activePage === 'ai') {
-      applyDocumentSeo({
-        ...HOME_SEO,
-        title: 'AI Project Architect — Build Planner & Stock Matcher | Robotera BD',
-        description:
-          'Describe your robotics or electronics project in English or Banglish to get a complete parts list, live Dhaka warehouse stock matches, pin-to-pin wiring steps, and starter code.',
-        canonicalPath: '/ai-builder',
-        jsonLd: null,
-      });
-      return;
-    }
-
     if (activeCategory !== 'all') {
       const catName = categoryLabels[activeCategory] || activeCategory;
       const count = products.filter((p) => p.category === activeCategory).length;
@@ -1386,6 +1449,7 @@ export default function App() {
 
       <Header
         activePage={activePage}
+        language={language}
         categories={categories}
         cartCount={totalCartCount}
         cartPulseKey={cartPulseTick}
@@ -1395,6 +1459,7 @@ export default function App() {
         minPrice={minPrice}
         maxPrice={maxPrice}
         availabilityFilter={availabilityFilter}
+        compatibleMcus={compatibleMcus}
         liveResults={liveSearchResults}
         categoryLabels={categoryLabels}
         newsTickerEnabled={siteSettings.newsTickerEnabled ?? true}
@@ -1403,6 +1468,7 @@ export default function App() {
         onMinPriceChange={setMinPrice}
         onMaxPriceChange={setMaxPrice}
         onAvailabilityChange={setAvailabilityFilter}
+        onToggleCompatibleMcu={handleToggleCompatibleMcu}
         onClearFilters={handleClearFilters}
         onSelectCategory={handleSelectCategory}
         onSelectProduct={openProductDetail}
@@ -1416,7 +1482,6 @@ export default function App() {
         onNavigateSection={scrollToSection}
         onGoHome={() => scrollToSection()}
         onOpenTracking={() => openTrackingPage()}
-        onOpenAiBuilder={() => openAiBuilderPage()}
       />
 
       <main className="flex-1">
@@ -1437,21 +1502,6 @@ export default function App() {
               onBackToStore={() => scrollToSection()}
             />
           </Suspense>
-        ) : activePage === 'ai' ? (
-          <Suspense
-            fallback={
-              <div className="min-h-[70vh] bg-[#050B18] flex items-center justify-center text-xs font-mono uppercase tracking-[0.16em] text-[#00C8FF]">
-                Loading AI Project Architect...
-              </div>
-            }
-          >
-            <AIProjectArchitectSection
-              products={products}
-              onAddToCart={handleAddToCart}
-              onSelectProduct={openProductDetail}
-              onBackToStore={() => scrollToSection()}
-            />
-          </Suspense>
         ) : (
           <>
             <HeroSection
@@ -1462,7 +1512,6 @@ export default function App() {
                 const hasKits = categories.some((c) => c.id === 'robotics-kits');
                 handleSelectCategory(hasKits ? 'robotics-kits' : 'all');
               }}
-              onOpenAiArchitect={() => openAiBuilderPage()}
               onSelectProduct={openProductDetail}
             />
 
@@ -1562,8 +1611,10 @@ export default function App() {
             <BestSellingSection
               products={filteredCatalog}
               allProducts={products}
+              language={language}
               categories={categories}
               activeCategory={activeCategory}
+              compatibleMcus={compatibleMcus}
               searchQuery={searchQuery}
               minPrice={minPrice}
               maxPrice={maxPrice}
@@ -1574,6 +1625,8 @@ export default function App() {
               cartQtyByProductId={defaultVariantCartQtyByProductId}
               restockWatchedIds={restockWatches.map((w) => w.productId)}
               onSelectCategory={(catId) => handleSelectCategory(catId, false)}
+              onToggleCompatibleMcu={handleToggleCompatibleMcu}
+              onClearCompatibleMcus={() => setCompatibleMcus([])}
               onSearchChange={setSearchQuery}
               onMinPriceChange={setMinPrice}
               onMaxPriceChange={setMaxPrice}
@@ -1598,6 +1651,7 @@ export default function App() {
             <FeaturedCarousel
               products={justArrivedProducts}
               allProducts={products}
+              language={language}
               categoryLabels={categoryLabels}
               wishlistIds={wishlistIds}
               compareIds={compareIds}
@@ -1611,6 +1665,13 @@ export default function App() {
             />
 
             <BrandPartnersStrip onSelectBrand={handleQuickSearch} />
+
+            <MakerDealsStrip
+              products={products}
+              language={language}
+              onSelectProduct={openProductDetail}
+              onAddToCart={(product, qty = 1) => handleAddToCart(product, qty)}
+            />
 
             <SectionDivider
               indexCode="05"
@@ -1644,6 +1705,30 @@ export default function App() {
               onApplyCoupon={(code) => setAppliedCoupon(code)}
             />
 
+            <Suspense
+              fallback={
+                <div className="py-12 text-center text-xs font-mono text-slate-500">
+                  Loading Maker Engineering Hub...
+                </div>
+              }
+            >
+              <MakerHubSection
+                products={products}
+                user={authUser}
+                language={language}
+                onAddToCart={handleAddToCart}
+                onSelectProduct={openProductDetail}
+                onNotify={(msg) => showAddedToast(msg, 1, 'info')}
+              />
+            </Suspense>
+
+            <RecentlyViewedStrip
+              products={recentlyViewedProducts}
+              language={language}
+              onSelectProduct={openProductDetail}
+              onAddToCart={(product, qty = 1) => handleAddToCart(product, qty)}
+            />
+
             <SectionDivider
               indexCode="07"
               label="Knowledge Center"
@@ -1670,6 +1755,7 @@ export default function App() {
 
       <FooterSection
         categories={categories}
+        language={language}
         onQuickSearch={handleQuickSearch}
         onSelectCategory={handleSelectCategory}
         onNavigateSection={scrollToSection}
@@ -1693,6 +1779,7 @@ export default function App() {
         {sidebarOpen && (
           <SidebarMenu
             isOpen={sidebarOpen}
+            language={language}
             categories={categories}
             activeCategory={activeCategory}
             isSignedIn={Boolean(authUser)}
@@ -1703,47 +1790,53 @@ export default function App() {
             onOpenAuth={() => setAuthModalOpen(true)}
             onOpenAdmin={() => setAdminOpen(true)}
             onOpenTracking={() => openTrackingPage()}
-            onOpenAiBuilder={() => openAiBuilderPage()}
+            onOpenMakerHub={() => scrollToSection('maker-hub')}
           />
         )}
 
-        {selectedProduct && (
-          <ProductModal
-            product={selectedProduct}
-            allProducts={products}
-            cartItems={cartItems}
-            categoryDisplayName={
-              selectedProduct
-                ? categoryLabels[selectedProduct.category] || selectedProduct.categoryLabel
-                : undefined
-            }
-            isWishlisted={selectedProduct ? wishlistIds.includes(selectedProduct.id) : false}
-            defaultEmail={authUser?.email}
-            watchedAlert={
-              selectedProduct
-                ? priceWatches.find((w) => w.productId === selectedProduct.id) ?? null
-                : null
-            }
-            watchedRestock={
-              selectedProduct
-                ? restockWatches.find((w) => w.productId === selectedProduct.id) ?? null
-                : null
-            }
-            zIndexClass={compareModalOpen ? 'z-[60]' : 'z-50'}
-            onClose={closeProductDetail}
-            onToggleWishlist={handleToggleWishlist}
-            onAddToCart={handleAddToCart}
-            onBuyNow={handleBuyNow}
-            onSelectProduct={openProductDetail}
-            onSubscribePriceDrop={handleSubscribePriceDrop}
-            onSubscribeRestock={handleSubscribeRestock}
-          />
-        )}
+        {(() => {
+          const activeSelectedProduct = selectedProduct
+            ? products.find((p) => p.id === selectedProduct.id) ?? selectedProduct
+            : null;
+          if (!activeSelectedProduct) return null;
+          return (
+            <ProductModal
+              product={activeSelectedProduct}
+              allProducts={products}
+              cartItems={cartItems}
+              user={authUser}
+              userOrders={userOrders}
+              language={language}
+              categoryDisplayName={
+                categoryLabels[activeSelectedProduct.category] ||
+                activeSelectedProduct.categoryLabel
+              }
+              isWishlisted={wishlistIds.includes(activeSelectedProduct.id)}
+              defaultEmail={authUser?.email}
+              watchedAlert={
+                priceWatches.find((w) => w.productId === activeSelectedProduct.id) ?? null
+              }
+              watchedRestock={
+                restockWatches.find((w) => w.productId === activeSelectedProduct.id) ?? null
+              }
+              zIndexClass={compareModalOpen ? 'z-[60]' : 'z-50'}
+              onClose={closeProductDetail}
+              onToggleWishlist={handleToggleWishlist}
+              onAddToCart={handleAddToCart}
+              onBuyNow={handleBuyNow}
+              onSelectProduct={openProductDetail}
+              onSubscribePriceDrop={handleSubscribePriceDrop}
+              onSubscribeRestock={handleSubscribeRestock}
+              onOpenAuth={() => setAuthModalOpen(true)}
+            />
+          );
+        })()}
 
         {cartEverOpened && (
           <CartDrawer
             isOpen={cartOpen}
             items={cartItems}
+            language={language}
             cartPulseKey={cartPulseTick}
             recommendedProducts={products}
             promoCodes={promoCodes}
@@ -1867,6 +1960,20 @@ export default function App() {
             banners={banners}
             promoCodes={promoCodes}
             siteSettings={siteSettings}
+            onViewStorefront={(sectionId?: string) => {
+              setAdminOpen(false);
+              if (window.location.hash === '#admin') {
+                window.history.replaceState(null, '', window.location.pathname + window.location.search);
+              }
+              if (sectionId === 'top') {
+                if (activePage !== 'shop') setActivePage('shop');
+                window.setTimeout(() => {
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }, 40);
+              } else {
+                scrollToSection(sectionId);
+              }
+            }}
             onClose={() => {
               setAdminOpen(false);
               if (window.location.hash === '#admin') {
@@ -2016,7 +2123,7 @@ export default function App() {
               className="pointer-events-auto animate-toast-slide bg-[#071A3B] text-white rounded-xl shadow-2xl border border-white/15 p-3.5 flex items-center justify-between gap-3"
             >
               <div className="flex items-center gap-2.5 min-w-0">
-                {toastProduct.status === 'added' ? (
+                {toastProduct.status === 'added' || toastProduct.status === 'info' ? (
                   <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0" />
                 ) : (
                   <AlertTriangle className="w-5 h-5 text-amber-400 shrink-0" />
@@ -2024,7 +2131,9 @@ export default function App() {
                 <div className="min-w-0">
                   <p className="text-xs font-bold truncate">{toastProduct.name}</p>
                   <p className="text-[11px] text-slate-300">
-                    {toastProduct.status === 'max-stock'
+                    {toastProduct.status === 'info'
+                      ? 'Robotera BD Maker Hub'
+                      : toastProduct.status === 'max-stock'
                       ? `Max available stock (${toastProduct.stockLimit ?? 0}) already in cart`
                       : toastProduct.status === 'capped'
                       ? `Added ${toastProduct.qty} ${toastProduct.qty === 1 ? 'unit' : 'units'} (max stock reached)`

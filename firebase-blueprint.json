@@ -37,6 +37,8 @@
         "isJustArrived": { "type": "boolean" },
         "artwork": { "type": "string", "minLength": 1, "maxLength": 40 },
         "imageUrl": { "type": "string", "maxLength": 300000 },
+        "galleryImages": { "type": "array" },
+        "imageSelectionEnabled": { "type": "boolean" },
         "videoUrl": { "type": "string", "maxLength": 500 },
         "shortDesc": { "type": "string", "minLength": 1, "maxLength": 600 },
         "specs": { "type": "array" },
@@ -361,6 +363,47 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["code", "userId", "value", "orderId", "recipientName", "issuedAt", "tierLabel", "redeemed", "createdAt"]
+    },
+    "ProductReview": {
+      "title": "ProductReview",
+      "description": "Verified hardware review and optional project build photo submitted by signed-in shoppers.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "productId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "rating": { "type": "number" },
+        "title": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "comment": { "type": "string", "minLength": 4, "maxLength": 800 },
+        "buildPhotoUrl": { "type": "string", "maxLength": 300000 },
+        "verifiedPurchase": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "productId", "userId", "authorName", "rating", "title", "comment", "verifiedPurchase", "createdAt"]
+    },
+    "FabQuote": {
+      "title": "FabQuote",
+      "description": "Custom 3D printing and PCB fabrication quote request submitted by makers or university labs.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "quoteType": { "type": "string", "enum": ["3d-print", "pcb"] },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "customerName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "phone": { "type": "string", "minLength": 6, "maxLength": 30 },
+        "email": { "type": "string", "maxLength": 120 },
+        "institution": { "type": "string", "maxLength": 120 },
+        "specSummary": { "type": "string", "minLength": 4, "maxLength": 300 },
+        "estimatedBdt": { "type": "number" },
+        "materialOrLayers": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "fileLink": { "type": "string", "maxLength": 400 },
+        "notes": { "type": "string", "maxLength": 500 },
+        "status": { "type": "string", "enum": ["Pending", "Reviewed", "Quoted", "Completed"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "quoteType", "customerName", "phone", "specSummary", "estimatedBdt", "materialOrLayers", "status", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -431,6 +474,14 @@
     "/gift_cards/{code}": {
       "schema": { "$ref": "#/entities/GiftCard" },
       "description": "Per-user isolated digital gift cards earned from orders; readable/creatable/redeemable strictly by owning user or admins."
+    },
+    "/product_reviews/{reviewId}": {
+      "schema": { "$ref": "#/entities/ProductReview" },
+      "description": "Publicly readable customer hardware reviews and project photos; creatable by signed-in shoppers, deletable by author or admin."
+    },
+    "/fab_quotes/{quoteId}": {
+      "schema": { "$ref": "#/entities/FabQuote" },
+      "description": "Custom 3D print and PCB fabrication quote requests containing PII; readable and manageable strictly by owning customer or admins."
     }
   }
 }

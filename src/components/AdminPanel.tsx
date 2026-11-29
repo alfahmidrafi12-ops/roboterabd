@@ -2,7 +2,9 @@ import React, { useEffect, useState } from 'react';
 import { User } from 'firebase/auth';
 import {
   Activity,
+  ArrowDown,
   ArrowRight,
+  ArrowUp,
   Bell,
   BellRing,
   Check,
@@ -18,13 +20,16 @@ import {
   FolderTree,
   Globe,
   Image as ImageIcon,
+  ImagePlus,
   KeyRound,
+  Layers,
   LayoutDashboard,
   LayoutTemplate,
   Link2,
   LogOut,
   Mail,
   MapPin,
+  MessageSquareQuote,
   Monitor,
   Package,
   Plus,
@@ -36,13 +41,16 @@ import {
   ShieldAlert,
   ShieldCheck,
   ShoppingBag,
+  SlidersHorizontal,
   Smartphone,
+  Star,
   Ticket,
   Trash2,
   UserPlus,
   Video,
   X,
 } from 'lucide-react';
+import { BRAND_STUDIO_MEDIA, isWatermarkedUrl } from '../data/brandMedia';
 import { BLOG_POSTS, DEFAULT_SITE_SETTINGS } from '../data/catalog';
 import { BrandLogo } from './BrandLogo';
 import {
@@ -52,12 +60,15 @@ import {
   trackVisitorVisit,
 } from '../lib/visitorTracker';
 import { isValidHttpUrl, resolveProductVideo } from '../lib/video';
+import { getProductGalleryOptions, MAX_PRODUCT_GALLERY_IMAGES } from '../lib/productMedia';
 import {
   ADMIN_EMAIL,
   clearVisitorLogs,
   createDelegatedAdminAccess,
+  deleteFabQuote,
   deleteOrderInFirestore,
   deletePriceAlert,
+  deleteProductReview,
   deleteRestockAlert,
   deleteVisitorLog,
   isPrimaryAdminUser,
@@ -85,11 +96,14 @@ import {
   signOutAdmin,
   subscribeAdminInvites,
   subscribeAdmins,
+  subscribeAllProductReviews,
+  subscribeFabQuotes,
   subscribeMyAdminRecord,
   subscribeOrders,
   subscribePriceAlerts,
   subscribeRestockAlerts,
   subscribeVisitorLogs,
+  updateFabQuoteStatus,
   updateOrderInFirestore,
 } from '../lib/firebase';
 import {
@@ -100,9 +114,13 @@ import {
   BannerTheme,
   CategoryId,
   CategoryItem,
+  FabQuoteRequest,
+  FabQuoteStatus,
   OrderStatus,
   PriceAlert,
   Product,
+  ProductImageOption,
+  ProductReview,
   PromoCode,
   PromoDiscountType,
   RestockAlert,
@@ -122,6 +140,7 @@ interface AdminPanelProps {
   banners: BannerItem[];
   promoCodes: PromoCode[];
   siteSettings: SiteImagesConfig;
+  onViewStorefront?: (sectionId?: string) => void;
   onClose: () => void;
 }
 
@@ -164,6 +183,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   banners,
   promoCodes,
   siteSettings,
+  onViewStorefront,
   onClose,
 }) => {
   const [activeTab, setActiveTab] = useState<
@@ -177,11 +197,15 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     | 'updates'
     | 'site-images'
     | 'alerts'
+    | 'quotes-reviews'
     | 'admins'
   >('dashboard');
   const [orders, setOrders] = useState<StoredOrder[]>([]);
   const [priceAlerts, setPriceAlerts] = useState<PriceAlert[]>([]);
   const [restockAlerts, setRestockAlerts] = useState<RestockAlert[]>([]);
+  const [fabQuotes, setFabQuotes] = useState<FabQuoteRequest[]>([]);
+  const [allReviews, setAllReviews] = useState<ProductReview[]>([]);
+  const [quotesSubTab, setQuotesSubTab] = useState<'quotes' | 'reviews'>('quotes');
   const [visitorLogs, setVisitorLogs] = useState<VisitorLog[]>([]);
   const [adminsList, setAdminsList] = useState<AdminUser[]>([]);
   const [adminInvites, setAdminInvites] = useState<AdminInvite[]>([]);
@@ -204,6 +228,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const [orderStatusFilter, setOrderStatusFilter] = useState<OrderStatus | 'All'>('All');
   const [orderSearch, setOrderSearch] = useState('');
   const [productSearch, setProductSearch] = useState('');
+  const [productCategoryFilter, setProductCategoryFilter] = useState<string>('all');
+  const [productStockFilter, setProductStockFilter] = useState<'all' | 'in-stock' | 'low' | 'oos'>('all');
 
   const [authError, setAuthError] = useState('');
   const [authInfo, setAuthInfo] = useState('');
@@ -214,10 +240,12 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const [adminError, setAdminError] = useState('');
   const [confirmKey, setConfirmKey] = useState<string | null>(null);
   const [seedingDone, setSeedingDone] = useState(false);
+  const [syncStatus, setSyncStatus] = useState<'idle' | 'syncing' | 'synced' | 'error'>('idle');
 
   // Editing States
   const [editingOrder, setEditingOrder] = useState<StoredOrder | null>(null);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
+  const [editingGallery, setEditingGallery] = useState<ProductImageOption[]>([]);
   const [isCreatingProduct, setIsCreatingProduct] = useState(false);
   const [variantsText, setVariantsText] = useState('');
   const [specsText, setSpecsText] = useState('');
@@ -232,14 +260,22 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const [isCreatingPromo, setIsCreatingPromo] = useState(false);
 
   const [draftSiteSettings, setDraftSiteSettings] = useState<SiteImagesConfig>(siteSettings);
+  const [siteSettingsDirty, setSiteSettingsDirty] = useState(false);
   const [newUpdateText, setNewUpdateText] = useState('');
   const [editingUpdateIndex, setEditingUpdateIndex] = useState<number | null>(null);
   const [editingUpdateText, setEditingUpdateText] = useState('');
   const [savingUpdates, setSavingUpdates] = useState(false);
 
+  const updateDraftSiteSettings = (patch: Partial<SiteImagesConfig>) => {
+    setDraftSiteSettings((prev) => ({ ...prev, ...patch }));
+    setSiteSettingsDirty(true);
+  };
+
   useEffect(() => {
-    setDraftSiteSettings(siteSettings);
-  }, [siteSettings]);
+    if (!siteSettingsDirty) {
+      setDraftSiteSettings(siteSettings);
+    }
+  }, [siteSettings, siteSettingsDirty]);
 
   useEffect(() => {
     return subscribeBrowserGpsSnapshot(setGpsSnapshot);
@@ -277,6 +313,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       setOrders([]);
       setPriceAlerts([]);
       setRestockAlerts([]);
+      setFabQuotes([]);
+      setAllReviews([]);
       setVisitorLogs([]);
       setAdminsList([]);
       setAdminInvites([]);
@@ -304,6 +342,20 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       }
     );
 
+    const unsubFabQuotes = subscribeFabQuotes(
+      (list) => setFabQuotes(list),
+      (err) => {
+        console.error('Failed to load fab quotes:', err);
+      }
+    );
+
+    const unsubReviews = subscribeAllProductReviews(
+      (list) => setAllReviews(list),
+      (err) => {
+        console.error('Failed to load product reviews:', err);
+      }
+    );
+
     const unsubVisitors = subscribeVisitorLogs(
       (list) => setVisitorLogs(list),
       (err) => {
@@ -328,15 +380,31 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       : () => {};
 
     if (!seedingDone) {
+      setSyncStatus('syncing');
       seedCatalogIfEmpty()
-        .then(() => setSeedingDone(true))
-        .catch(() => {});
+        .then(() => {
+          setSeedingDone(true);
+          setSyncStatus('synced');
+        })
+        .catch((err) => {
+          setSyncStatus('error');
+          setAdminError(
+            formatAdminErr(
+              err,
+              'Initial Firestore catalog sync failed. Click "Sync Defaults" in the header to initialize cloud data.'
+            )
+          );
+        });
+    } else {
+      setSyncStatus('synced');
     }
 
     return () => {
       unsubOrders();
       unsubAlerts();
       unsubRestockAlerts();
+      unsubFabQuotes();
+      unsubReviews();
       unsubVisitors();
       unsubAdmins();
       unsubInvites();
@@ -448,15 +516,19 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
 
   const handleSyncDefaults = async () => {
     setAdminError('');
+    setSyncStatus('syncing');
     setBusyMessage('Syncing catalog...');
     try {
       const res = await seedCatalogIfEmpty();
+      setSeedingDone(true);
+      setSyncStatus('synced');
       showBusyToast(
         res.productsSeeded > 0 || res.bannersSeeded > 0 || res.categoriesSeeded > 0
           ? `Synced ${res.categoriesSeeded} categories, ${res.productsSeeded} products, and ${res.bannersSeeded} banners.`
-          : 'Catalog already present in Firestore.'
+          : 'Catalog synced cleanly with Firestore.'
       );
     } catch (err) {
+      setSyncStatus('error');
       setBusyMessage('');
       setAdminError(formatAdminErr(err, 'Failed to sync default catalog.'));
     }
@@ -479,17 +551,27 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       rating: 4.9,
       reviews: 0,
       stock: 20,
-      displayOrder: undefined,
+      displayOrder: 1,
       tag: '',
       isBestSeller: true,
       isJustArrived: true,
       artwork: firstCat?.artwork && firstCat.artwork !== 'none' ? firstCat.artwork : 'esp32',
       imageUrl: undefined,
+      galleryImages: undefined,
+      imageSelectionEnabled: false,
       videoUrl: undefined,
       shortDesc: '',
       specs: [{ label: 'Voltage', value: '5V DC' }],
       variants: [],
     });
+    setEditingGallery([
+      {
+        id: 'opt-1',
+        imageUrl: '',
+        label: 'Option 1',
+        price: 500,
+      },
+    ]);
     setVariantsText('');
     setSpecsText('Voltage: 5V DC');
   };
@@ -498,8 +580,90 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     setAdminError('');
     setIsCreatingProduct(false);
     setEditingProduct({ ...product });
+    const existingGallery = getProductGalleryOptions(product);
+    setEditingGallery(
+      existingGallery.length > 0
+        ? existingGallery.map((item, idx) => ({
+            ...item,
+            label: item.label || `Option ${idx + 1}`,
+            price: item.price !== undefined ? item.price : product.price,
+          }))
+        : [
+            {
+              id: 'opt-1',
+              imageUrl: '',
+              label: 'Option 1',
+              price: product.price,
+            },
+          ]
+    );
     setVariantsText((product.variants || []).join(', '));
     setSpecsText(product.specs.map((s) => `${s.label}: ${s.value}`).join('\n'));
+  };
+
+  const handleAddGallerySlot = () => {
+    if (editingGallery.length >= MAX_PRODUCT_GALLERY_IMAGES) return;
+    const basePrice = Number(editingProduct?.price) || 0;
+    const nextIdx = editingGallery.length + 1;
+    setEditingGallery((prev) => [
+      ...prev,
+      {
+        id: `opt-${Date.now().toString(36).slice(-4)}-${nextIdx}`,
+        imageUrl: '',
+        label: `Option ${nextIdx}`,
+        price: basePrice,
+      },
+    ]);
+  };
+
+  const handleUpdateGallerySlot = (index: number, patch: Partial<ProductImageOption>) => {
+    setEditingGallery((prev) => {
+      const next = prev.map((item, idx) => (idx === index ? { ...item, ...patch } : item));
+      if (index === 0 && patch.imageUrl !== undefined) {
+        setEditingProduct((prod) =>
+          prod ? { ...prod, imageUrl: patch.imageUrl || undefined } : prod
+        );
+      }
+      return next;
+    });
+  };
+
+  const handleRemoveGallerySlot = (index: number) => {
+    setEditingGallery((prev) => {
+      if (prev.length <= 1) {
+        setEditingProduct((prod) =>
+          prod ? { ...prod, imageUrl: undefined, imageSelectionEnabled: false } : prod
+        );
+        return [{ id: 'opt-1', imageUrl: '', label: 'Option 1', price: Number(editingProduct?.price) || 0 }];
+      }
+      const next = prev.filter((_, idx) => idx !== index);
+      const nextPrimary = next[0]?.imageUrl?.trim() || undefined;
+      const validRemainingCount = next.filter((g) => g.imageUrl.trim().length > 0).length;
+      setEditingProduct((prod) =>
+        prod
+          ? {
+              ...prod,
+              imageUrl: nextPrimary,
+              imageSelectionEnabled:
+                validRemainingCount > 1 ? Boolean(prod.imageSelectionEnabled) : false,
+            }
+          : prod
+      );
+      return next;
+    });
+  };
+
+  const handleMoveGallerySlot = (index: number, delta: -1 | 1) => {
+    const target = index + delta;
+    if (target < 0 || target >= editingGallery.length) return;
+    setEditingGallery((prev) => {
+      const copy = [...prev];
+      const [moved] = copy.splice(index, 1);
+      copy.splice(target, 0, moved);
+      const nextPrimary = copy[0]?.imageUrl?.trim() || undefined;
+      setEditingProduct((prod) => (prod ? { ...prod, imageUrl: nextPrimary } : prod));
+      return copy;
+    });
   };
 
   const handleSaveProduct = async (e: React.FormEvent) => {
@@ -533,6 +697,55 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       return;
     }
 
+    const basePrice = Number(editingProduct.price) || 0;
+    const rawFilledGallery = editingGallery
+      .map((item, idx): ProductImageOption | null => {
+        const url = item.imageUrl.trim();
+        if (!url) return null;
+        const parsedPrice =
+          item.price !== undefined && String(item.price).trim() !== '' && Number.isFinite(Number(item.price))
+            ? Math.max(0, Number(item.price))
+            : basePrice;
+        const parsedOriginalPrice =
+          item.originalPrice !== undefined &&
+          String(item.originalPrice).trim() !== '' &&
+          Number(item.originalPrice) > parsedPrice
+            ? Number(item.originalPrice)
+            : undefined;
+        return {
+          id: (item.id || `opt-${idx + 1}`).replace(/[^a-zA-Z0-9_-]/g, '-').slice(0, 40) || `opt-${idx + 1}`,
+          imageUrl: url,
+          label: item.label?.trim().slice(0, 80) || `Option ${idx + 1}`,
+          price: parsedPrice,
+          ...(parsedOriginalPrice !== undefined ? { originalPrice: parsedOriginalPrice } : {}),
+        };
+      })
+      .filter((entry): entry is ProductImageOption => entry !== null)
+      .slice(0, MAX_PRODUCT_GALLERY_IMAGES);
+
+    const estimatedGalleryBytes = JSON.stringify(rawFilledGallery).length;
+    if (estimatedGalleryBytes > 820000) {
+      setAdminError(
+        'Combined uploaded gallery images exceed Firestore safety size (~820KB). Use direct image URLs or fewer compressed uploads.'
+      );
+      return;
+    }
+
+    const selectionActive = Boolean(
+      editingProduct.imageSelectionEnabled && rawFilledGallery.length > 1
+    );
+
+    const finalGallery: ProductImageOption[] | undefined =
+      rawFilledGallery.length > 0
+        ? rawFilledGallery.map((entry, idx) => ({
+            id: entry.id,
+            imageUrl: entry.imageUrl,
+            ...(selectionActive || entry.label ? { label: entry.label || `Option ${idx + 1}` } : {}),
+            ...(selectionActive ? { price: entry.price ?? basePrice } : {}),
+            ...(selectionActive && entry.originalPrice ? { originalPrice: entry.originalPrice } : {}),
+          }))
+        : undefined;
+
     const rawOrder = editingProduct.displayOrder;
     const parsedDisplayOrder =
       typeof rawOrder === 'number' && Number.isFinite(rawOrder)
@@ -543,7 +756,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       ...editingProduct,
       id: sanitizedId,
       categoryLabel,
-      price: Number(editingProduct.price) || 0,
+      price: basePrice,
       originalPrice:
         editingProduct.originalPrice && Number(editingProduct.originalPrice) > 0
           ? Number(editingProduct.originalPrice)
@@ -553,6 +766,9 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       rating: Number(editingProduct.rating) || 4.8,
       reviews: Number(editingProduct.reviews) || 0,
       tag: editingProduct.tag?.trim() ? editingProduct.tag.trim() : undefined,
+      imageUrl: finalGallery?.[0]?.imageUrl || editingProduct.imageUrl?.trim() || undefined,
+      galleryImages: finalGallery,
+      imageSelectionEnabled: selectionActive,
       videoUrl: trimmedVideoUrl ? trimmedVideoUrl.slice(0, 500) : undefined,
       variants: parsedVariants.length > 0 ? parsedVariants : undefined,
       specs: parsedSpecs,
@@ -725,47 +941,94 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     }
   };
 
+  const handleQuickProductFlag = async (
+    product: Product,
+    field: 'isBestSeller' | 'isJustArrived'
+  ) => {
+    setAdminError('');
+    setBusyMessage(`Updating ${product.sku}...`);
+    try {
+      await saveProduct({
+        ...product,
+        [field]: !product[field],
+      });
+      showBusyToast(`Updated ${product.sku} storefront badge.`, 2000);
+    } catch (err) {
+      setBusyMessage('');
+      setAdminError(formatAdminErr(err, 'Could not update product badge.'));
+    }
+  };
+
   // --- Site Images Helpers ---
   const handleSaveSiteSettings = async (e: React.FormEvent) => {
     e.preventDefault();
     setAdminError('');
-    setBusyMessage('Saving website images & hero...');
+    setSyncStatus('syncing');
+    setBusyMessage('Publishing hero & site images...');
     try {
       await saveSiteSettings(draftSiteSettings);
-      showBusyToast('Website images updated live.', 2500);
+      setSiteSettingsDirty(false);
+      setSyncStatus('synced');
+      showBusyToast('Storefront hero & site images published live.', 2800);
     } catch (err) {
+      setSyncStatus('error');
       setBusyMessage('');
       setAdminError(formatAdminErr(err, 'Could not save site images.'));
     }
   };
 
+  const handleDiscardSiteSettings = () => {
+    setDraftSiteSettings(siteSettings);
+    setSiteSettingsDirty(false);
+    setConfirmKey(null);
+  };
+
   const handleResetSiteSettings = async () => {
     setAdminError('');
+    setSyncStatus('syncing');
     setBusyMessage('Resetting site images...');
     setConfirmKey(null);
     try {
       setDraftSiteSettings(DEFAULT_SITE_SETTINGS);
       await saveSiteSettings(DEFAULT_SITE_SETTINGS);
-      showBusyToast('Site images reset.', 2500);
+      setSiteSettingsDirty(false);
+      setSyncStatus('synced');
+      showBusyToast('Site images reset & published.', 2500);
     } catch (err) {
+      setSyncStatus('error');
       setBusyMessage('');
       setAdminError(formatAdminErr(err, 'Could not reset site images.'));
     }
   };
 
-  // --- Navbar Updates / Bangla News Ticker Helpers ---
+  // --- Navbar Updates / Scrolling Ticker Helpers ---
   const currentTickerItems =
-    draftSiteSettings.newsTickerItems ?? DEFAULT_SITE_SETTINGS.newsTickerItems ?? [];
+    (siteSettingsDirty ? draftSiteSettings.newsTickerItems : siteSettings.newsTickerItems) ??
+    DEFAULT_SITE_SETTINGS.newsTickerItems ??
+    [];
 
-  const persistTickerSettings = async (nextSettings: SiteImagesConfig, toastMsg: string) => {
+  const persistTickerSettings = async (
+    nextTickerFields: { newsTickerEnabled?: boolean; newsTickerItems?: string[] },
+    toastMsg: string
+  ) => {
     setAdminError('');
     setSavingUpdates(true);
+    setSyncStatus('syncing');
     setBusyMessage('Saving updates...');
     try {
-      await saveSiteSettings(nextSettings);
-      setDraftSiteSettings(nextSettings);
+      const payload: SiteImagesConfig = {
+        ...siteSettings,
+        ...nextTickerFields,
+      };
+      await saveSiteSettings(payload);
+      setDraftSiteSettings((prev) => ({
+        ...prev,
+        ...nextTickerFields,
+      }));
+      setSyncStatus('synced');
       showBusyToast(toastMsg, 2500);
     } catch (err) {
+      setSyncStatus('error');
       setBusyMessage('');
       setAdminError(formatAdminErr(err, 'Could not save updates.'));
     } finally {
@@ -774,12 +1037,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   };
 
   const handleToggleTickerEnabled = async (enabled: boolean) => {
-    const nextSettings: SiteImagesConfig = {
-      ...draftSiteSettings,
-      newsTickerEnabled: enabled,
-    };
     await persistTickerSettings(
-      nextSettings,
+      { newsTickerEnabled: enabled },
       enabled ? 'Updates bar enabled live.' : 'Updates bar hidden from navbar.'
     );
   };
@@ -801,8 +1060,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     setEditingUpdateText('');
     await persistTickerSettings(
       {
-        ...draftSiteSettings,
-        newsTickerEnabled: draftSiteSettings.newsTickerEnabled ?? true,
+        newsTickerEnabled: siteSettings.newsTickerEnabled ?? true,
         newsTickerItems: nextItems,
       },
       'New update added & published live.'
@@ -829,7 +1087,6 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     setEditingUpdateText('');
     await persistTickerSettings(
       {
-        ...draftSiteSettings,
         newsTickerItems: nextItems,
       },
       'Update saved & published live.'
@@ -850,7 +1107,6 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     }
     await persistTickerSettings(
       {
-        ...draftSiteSettings,
         newsTickerItems: nextItems,
       },
       'Update deleted.'
@@ -863,7 +1119,6 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     setEditingUpdateText('');
     await persistTickerSettings(
       {
-        ...draftSiteSettings,
         newsTickerEnabled: true,
         newsTickerItems: [...(DEFAULT_SITE_SETTINGS.newsTickerItems || [])],
       },
@@ -880,8 +1135,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     setEditingUpdateText('');
     await persistTickerSettings(
       {
-        ...draftSiteSettings,
-        newsTickerEnabled: draftSiteSettings.newsTickerEnabled ?? true,
+        newsTickerEnabled: siteSettings.newsTickerEnabled ?? true,
         newsTickerItems: nextItems,
       },
       'All updates saved & published live.'
@@ -1107,6 +1361,13 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
 
   const filteredProducts = products
     .filter((p) => {
+      if (productCategoryFilter !== 'all' && p.category !== productCategoryFilter) {
+        return false;
+      }
+      if (productStockFilter === 'in-stock' && p.stock <= 0) return false;
+      if (productStockFilter === 'low' && (p.stock <= 0 || p.stock > 5)) return false;
+      if (productStockFilter === 'oos' && p.stock > 0) return false;
+
       const q = productSearch.trim().toLowerCase();
       return (
         !q ||
@@ -1545,29 +1806,150 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     }
   };
 
+  const storefrontSectionTarget: Record<typeof activeTab, string> = {
+    dashboard: 'top',
+    visitors: 'top',
+    orders: 'best-selling',
+    products: 'best-selling',
+    categories: 'categories',
+    banners: 'campaigns',
+    'promo-codes': 'first-order',
+    updates: 'top',
+    'site-images': 'top',
+    alerts: 'best-selling',
+    'quotes-reviews': 'maker-hub',
+    admins: 'top',
+  };
+
+  const navGroups: Array<{
+    label: string;
+    items: Array<{
+      id: typeof activeTab;
+      label: string;
+      icon: React.ComponentType<{ className?: string }>;
+      count?: number;
+      dot?: boolean;
+    }>;
+  }> = [
+    {
+      label: 'Overview',
+      items: [
+        { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
+        { id: 'visitors', label: 'Visitor IPs', icon: Globe, count: dedupedVisitorLogs.length },
+      ],
+    },
+    {
+      label: 'Commerce',
+      items: [
+        { id: 'orders', label: 'Orders', icon: ShoppingBag, count: orders.length },
+        {
+          id: 'alerts',
+          label: 'Stock & Price Alerts',
+          icon: Bell,
+          count: priceAlerts.length + restockAlerts.length,
+        },
+        {
+          id: 'quotes-reviews',
+          label: 'Quotes & Reviews',
+          icon: MessageSquareQuote,
+          count: fabQuotes.length + allReviews.length,
+        },
+      ],
+    },
+    {
+      label: 'Storefront & Catalog',
+      items: [
+        { id: 'products', label: 'Products', icon: Package, count: products.length },
+        { id: 'categories', label: 'Categories', icon: FolderTree, count: categories.length },
+        { id: 'banners', label: 'Banners', icon: ImageIcon, count: banners.length },
+        { id: 'promo-codes', label: 'Promo Codes', icon: Ticket, count: promoCodes.length },
+        {
+          id: 'updates',
+          label: 'Updates Bar',
+          icon: Radio,
+          count: currentTickerItems.filter((item) => item.trim()).length,
+        },
+        {
+          id: 'site-images',
+          label: 'Hero & Site Images',
+          icon: LayoutTemplate,
+          dot: siteSettingsDirty,
+        },
+      ],
+    },
+    {
+      label: 'Administration',
+      items: [
+        {
+          id: 'admins',
+          label: 'Admin Team',
+          icon: Shield,
+          count: 1 + adminsList.length + unclaimedInvites.length,
+        },
+      ],
+    },
+  ];
+
+  const allNavItems = navGroups.flatMap((g) => g.items);
+  const currentTabMeta = allNavItems.find((i) => i.id === activeTab) || allNavItems[0];
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-1.5 sm:p-5">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-1 sm:p-4">
       <div
         className="fixed inset-0 bg-[#06142E]/75 backdrop-blur-sm"
         onClick={onClose}
         aria-hidden="true"
       />
-      <div className="relative z-10 w-full max-w-6xl h-[94dvh] bg-white rounded-xl sm:rounded-2xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col">
-        {/* Top Admin Bar */}
-        <div className="px-3.5 sm:px-7 py-3 sm:py-4 bg-[#06142E] text-white flex items-center justify-between gap-2 sm:gap-4 shrink-0">
-          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+      <div className="relative z-10 w-full max-w-[1340px] h-[95dvh] bg-[#F6F8FB] rounded-xl sm:rounded-2xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col">
+        {/* Top Admin Console Bar */}
+        <div className="px-3.5 sm:px-6 py-3 bg-[#06142E] text-white flex items-center justify-between gap-2 sm:gap-4 shrink-0 border-b border-white/10">
+          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
             <BrandLogo size="xs" className="border-white/20" />
-            <span className="font-display text-sm sm:text-lg font-bold tracking-tight truncate">
-              Robotera BD Admin Console
-            </span>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <span className="font-display text-sm sm:text-base font-bold tracking-tight truncate">
+                  Robotera BD Console
+                </span>
+                {isAdmin && (
+                  <span
+                    className={`hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-mono font-semibold border ${
+                      syncStatus === 'error'
+                        ? 'bg-red-500/20 text-red-200 border-red-400/40'
+                        : syncStatus === 'syncing'
+                        ? 'bg-amber-500/20 text-amber-200 border-amber-400/40'
+                        : 'bg-emerald-500/15 text-emerald-300 border-emerald-400/30'
+                    }`}
+                  >
+                    {syncStatus === 'error'
+                      ? 'Sync Error'
+                      : syncStatus === 'syncing'
+                      ? 'Syncing...'
+                      : 'Cloud Synced'}
+                  </span>
+                )}
+              </div>
+            </div>
             {busyMessage && (
-              <span className="text-[11px] sm:text-xs font-mono text-emerald-300 truncate">{busyMessage}</span>
+              <span className="hidden md:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-emerald-500/15 border border-emerald-400/30 text-xs font-mono text-emerald-300 truncate">
+                <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                <span>{busyMessage}</span>
+              </span>
             )}
           </div>
 
-          <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
             {isAdmin && (
               <>
+                {onViewStorefront && (
+                  <button
+                    type="button"
+                    onClick={() => onViewStorefront(storefrontSectionTarget[activeTab])}
+                    className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg bg-[#0057E7] hover:bg-[#1677FF] text-white text-xs font-semibold transition-colors"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5" />
+                    <span className="hidden sm:inline">View Storefront</span>
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={handleSyncDefaults}
@@ -1575,7 +1957,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                   className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-medium transition-colors"
                 >
                   <Database className="w-3.5 h-3.5" />
-                  <span className="hidden sm:inline">Sync Defaults</span>
+                  <span className="hidden md:inline">Sync Defaults</span>
                 </button>
                 <button
                   type="button"
@@ -1583,7 +1965,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                   className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-medium transition-colors"
                 >
                   <LogOut className="w-3.5 h-3.5" />
-                  <span className="hidden xs:inline sm:inline">Sign Out</span>
+                  <span className="hidden sm:inline">Sign Out</span>
                 </button>
               </>
             )}
@@ -1778,173 +2160,163 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
             </div>
           </div>
         ) : (
-          /* Authenticated Admin Workspace */
-          <>
-            {/* Summary Strip + Tabs */}
-            <div className="px-4 sm:px-7 py-3 bg-[#F6F8FB] border-b border-slate-200 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
-              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5 lg:pb-0 flex-nowrap lg:flex-wrap">
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('dashboard')}
-                  className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
-                    activeTab === 'dashboard'
-                      ? 'bg-[#06142E] text-white'
-                      : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-100'
-                  }`}
-                >
-                  <LayoutDashboard className="w-3.5 h-3.5" />
-                  <span>Dashboard</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('visitors')}
-                  className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
-                    activeTab === 'visitors'
-                      ? 'bg-[#0057E7] text-white'
-                      : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-100'
-                  }`}
-                >
-                  <Globe className="w-3.5 h-3.5" />
-                  <span>Visitor IPs ({dedupedVisitorLogs.length})</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('orders')}
-                  className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
-                    activeTab === 'orders'
-                      ? 'bg-[#0057E7] text-white'
-                      : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-100'
-                  }`}
-                >
-                  <ShoppingBag className="w-3.5 h-3.5" />
-                  <span>Orders ({orders.length})</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('products')}
-                  className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
-                    activeTab === 'products'
-                      ? 'bg-[#0057E7] text-white'
-                      : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-100'
-                  }`}
-                >
-                  <Package className="w-3.5 h-3.5" />
-                  <span>Products ({products.length})</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('categories')}
-                  className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
-                    activeTab === 'categories'
-                      ? 'bg-[#0057E7] text-white'
-                      : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-100'
-                  }`}
-                >
-                  <FolderTree className="w-3.5 h-3.5" />
-                  <span>Categories ({categories.length})</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('banners')}
-                  className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
-                    activeTab === 'banners'
-                      ? 'bg-[#0057E7] text-white'
-                      : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-100'
-                  }`}
-                >
-                  <ImageIcon className="w-3.5 h-3.5" />
-                  <span>Banners ({banners.length})</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('promo-codes')}
-                  className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
-                    activeTab === 'promo-codes'
-                      ? 'bg-[#0057E7] text-white'
-                      : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-100'
-                  }`}
-                >
-                  <Ticket className="w-3.5 h-3.5" />
-                  <span>Promo Codes ({promoCodes.length})</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('updates')}
-                  className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
-                    activeTab === 'updates'
-                      ? 'bg-[#0057E7] text-white'
-                      : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-100'
-                  }`}
-                >
-                  <Radio className="w-3.5 h-3.5" />
-                  <span>
-                    Updates ({currentTickerItems.filter((item) => item.trim()).length})
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('site-images')}
-                  className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
-                    activeTab === 'site-images'
-                      ? 'bg-[#0057E7] text-white'
-                      : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-100'
-                  }`}
-                >
-                  <LayoutTemplate className="w-3.5 h-3.5" />
-                  <span>Site Images</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('alerts')}
-                  className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
-                    activeTab === 'alerts'
-                      ? 'bg-[#0057E7] text-white'
-                      : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-100'
-                  }`}
-                >
-                  <Bell className="w-3.5 h-3.5" />
-                  <span>Alerts ({priceAlerts.length + restockAlerts.length})</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('admins')}
-                  className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
-                    activeTab === 'admins'
-                      ? 'bg-[#0057E7] text-white'
-                      : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-100'
-                  }`}
-                >
-                  <Shield className="w-3.5 h-3.5" />
-                  <span>Admin Team ({1 + adminsList.length + unclaimedInvites.length})</span>
-                </button>
+          /* Authenticated Admin Workspace (Sidebar + Main Canvas) */
+          <div className="flex-1 min-h-0 flex flex-col lg:flex-row overflow-hidden">
+            {/* Desktop Left Sidebar Navigation */}
+            <aside className="hidden lg:flex w-60 shrink-0 flex-col bg-white border-r border-slate-200 overflow-y-auto">
+              <div className="p-3.5 space-y-5 flex-1">
+                {navGroups.map((group) => (
+                  <div key={group.label}>
+                    <p className="px-2.5 mb-1.5 text-[10px] font-mono font-bold uppercase tracking-[0.14em] text-slate-400">
+                      {group.label}
+                    </p>
+                    <div className="space-y-0.5">
+                      {group.items.map((item) => {
+                        const Icon = item.icon;
+                        const active = activeTab === item.id;
+                        return (
+                          <button
+                            key={item.id}
+                            type="button"
+                            onClick={() => setActiveTab(item.id)}
+                            className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg text-xs font-semibold transition-colors ${
+                              active
+                                ? 'bg-[#06142E] text-white'
+                                : 'text-slate-600 hover:bg-slate-100 hover:text-[#06142E]'
+                            }`}
+                          >
+                            <span className="flex items-center gap-2.5 min-w-0">
+                              <Icon
+                                className={`w-4 h-4 shrink-0 ${
+                                  active ? 'text-[#00CFFF]' : 'text-slate-400'
+                                }`}
+                              />
+                              <span className="truncate">{item.label}</span>
+                            </span>
+                            {typeof item.count === 'number' ? (
+                              <span
+                                className={`font-mono text-[10px] tabular-nums px-1.5 py-0.5 rounded ${
+                                  active
+                                    ? 'bg-white/15 text-white'
+                                    : 'bg-slate-100 text-slate-500'
+                                }`}
+                              >
+                                {item.count}
+                              </span>
+                            ) : item.dot ? (
+                              <span className="text-[10px] font-mono font-bold text-amber-500">
+                                Unsaved
+                              </span>
+                            ) : null}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ))}
               </div>
 
-              <div className="flex items-center gap-4 text-xs text-slate-600 shrink-0">
-                <span>
-                  Revenue:{' '}
+              <div className="p-3.5 border-t border-slate-200 bg-[#F6F8FB] space-y-1.5 text-xs">
+                <div className="flex items-center justify-between">
+                  <span className="text-slate-500">Revenue</span>
                   <strong className="font-mono text-[#06142E] tabular-nums">
                     ৳{totalRevenue.toLocaleString('en-IN')}
                   </strong>
-                </span>
-                <span className="hidden xl:inline font-mono text-slate-400">{user.email}</span>
-              </div>
-            </div>
-
-            {/* Tab Workspace Content */}
-            <div className="flex-1 overflow-y-auto p-5 sm:p-7 space-y-6">
-              {adminError && (
-                <div className="flex items-center justify-between gap-3 rounded-xl bg-red-50 border border-red-200 px-4 py-3 text-xs text-red-700">
-                  <span>{adminError}</span>
-                  <button
-                    type="button"
-                    onClick={() => setAdminError('')}
-                    aria-label="Dismiss error"
-                    className="p-1 text-red-500 hover:text-red-800"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
                 </div>
-              )}
+                <p className="font-mono text-[11px] text-slate-400 truncate" title={user.email || ''}>
+                  {user.email}
+                </p>
+              </div>
+            </aside>
+
+            {/* Right Main Column */}
+            <div className="flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden">
+              {/* Mobile Tab Strip */}
+              <div className="lg:hidden px-3 py-2.5 bg-white border-b border-slate-200 flex items-center gap-1.5 overflow-x-auto no-scrollbar shrink-0">
+                {allNavItems.map((item) => {
+                  const Icon = item.icon;
+                  const active = activeTab === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => setActiveTab(item.id)}
+                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
+                        active
+                          ? 'bg-[#06142E] text-white'
+                          : 'bg-[#F6F8FB] text-slate-700 border border-slate-200'
+                      }`}
+                    >
+                      <Icon className="w-3.5 h-3.5" />
+                      <span>{item.label}</span>
+                      {typeof item.count === 'number' && (
+                        <span className="font-mono text-[10px] opacity-80 tabular-nums">
+                          ({item.count})
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Contextual Breadcrumb Sub-Header */}
+              <div className="px-4 sm:px-7 py-3 bg-white border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 shrink-0">
+                <div className="flex items-center gap-2 text-xs">
+                  <span className="text-slate-400 font-medium">Admin</span>
+                  <span className="text-slate-300">/</span>
+                  <span className="font-display font-bold text-[#06142E] text-sm">
+                    {currentTabMeta.label}
+                  </span>
+                </div>
+
+                <div className="flex items-center gap-3 text-xs">
+                  {busyMessage && (
+                    <span className="md:hidden inline-flex items-center gap-1 text-[11px] font-mono font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded">
+                      {busyMessage}
+                    </span>
+                  )}
+                  <span className="lg:hidden font-mono text-slate-600 tabular-nums">
+                    Rev: <strong className="text-[#06142E]">৳{totalRevenue.toLocaleString('en-IN')}</strong>
+                  </span>
+                  {onViewStorefront && (
+                    <button
+                      type="button"
+                      onClick={() => onViewStorefront(storefrontSectionTarget[activeTab])}
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-[#0057E7] hover:underline"
+                    >
+                      <span>Open matching storefront section</span>
+                      <ArrowRight className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {/* Tab Workspace Content */}
+              <div className="flex-1 overflow-y-auto p-4 sm:p-7 space-y-6">
+                {adminError && (
+                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-red-50 border border-red-200 px-4 py-3 text-xs text-red-700">
+                    <span>{adminError}</span>
+                    <div className="flex items-center gap-2">
+                      {syncStatus === 'error' && (
+                        <button
+                          type="button"
+                          onClick={handleSyncDefaults}
+                          className="px-2.5 py-1 rounded-md bg-red-600 hover:bg-red-700 text-white font-semibold"
+                        >
+                          Retry Sync
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setAdminError('')}
+                        aria-label="Dismiss error"
+                        className="p-1 text-red-500 hover:text-red-800"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </div>
+                )}
 
               {/* TAB 0: ADMIN OVERVIEW & LIVE VISITOR IP DASHBOARD */}
               {activeTab === 'dashboard' && (
@@ -2566,35 +2938,67 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               {/* TAB 2: PRODUCTS */}
               {activeTab === 'products' && (
                 <div className="space-y-5">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                    <div className="relative w-full sm:w-72">
-                      <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                      <input
-                        type="text"
-                        value={productSearch}
-                        onChange={(e) => setProductSearch(e.target.value)}
-                        placeholder="Search products or SKU..."
-                        className="w-full h-9 pl-8 pr-3 rounded-lg border border-slate-200 text-xs focus:outline-none focus:ring-2 focus:ring-blue-600"
-                      />
+                  <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                    <div className="flex flex-wrap items-center gap-2.5 flex-1">
+                      <div className="relative w-full sm:w-64">
+                        <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                        <input
+                          type="text"
+                          value={productSearch}
+                          onChange={(e) => setProductSearch(e.target.value)}
+                          placeholder="Search products or SKU..."
+                          className="w-full h-9 pl-8 pr-3 rounded-lg border border-slate-200 bg-white text-xs focus:outline-none focus:ring-2 focus:ring-blue-600"
+                        />
+                      </div>
+
+                      <select
+                        value={productCategoryFilter}
+                        onChange={(e) => setProductCategoryFilter(e.target.value)}
+                        aria-label="Filter by category"
+                        className="h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs font-medium text-slate-700"
+                      >
+                        <option value="all">All Categories ({products.length})</option>
+                        {categories.map((cat) => (
+                          <option key={cat.id} value={cat.id}>
+                            {cat.name}
+                          </option>
+                        ))}
+                      </select>
+
+                      <select
+                        value={productStockFilter}
+                        onChange={(e) =>
+                          setProductStockFilter(
+                            e.target.value as 'all' | 'in-stock' | 'low' | 'oos'
+                          )
+                        }
+                        aria-label="Filter by stock status"
+                        className="h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs font-medium text-slate-700"
+                      >
+                        <option value="all">All Stock</option>
+                        <option value="in-stock">In Stock</option>
+                        <option value="low">Low Stock (1–5)</option>
+                        <option value="oos">Out of Stock (0)</option>
+                      </select>
                     </div>
 
                     <button
                       type="button"
                       onClick={openNewProduct}
-                      className="inline-flex items-center justify-center gap-1.5 h-9 px-4 rounded-lg bg-[#0057E7] hover:bg-[#0044BB] text-white text-xs font-semibold transition-colors whitespace-nowrap"
+                      className="inline-flex items-center justify-center gap-1.5 h-9 px-4 rounded-lg bg-[#0057E7] hover:bg-[#0044BB] text-white text-xs font-semibold transition-colors whitespace-nowrap shrink-0"
                     >
                       <Plus className="w-4 h-4" />
                       <span>Add Product</span>
                     </button>
                   </div>
 
-                  <div className="border border-slate-200 rounded-xl overflow-x-auto">
+                  <div className="bg-white border border-slate-200 rounded-xl overflow-x-auto">
                     <table className="w-full text-left border-collapse text-xs">
                       <thead>
                         <tr className="bg-[#F6F8FB] border-b border-slate-200 text-slate-500 font-semibold">
                           <th className="py-3 px-3">Show #</th>
                           <th className="py-3 px-4">Product</th>
-                          <th className="py-3 px-3">SKU</th>
+                          <th className="py-3 px-3">Storefront Tags</th>
                           <th className="py-3 px-3">Category</th>
                           <th className="py-3 px-3 text-right">Price</th>
                           <th className="py-3 px-3 text-right">Stock</th>
@@ -2627,17 +3031,43 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                   <span className="font-semibold text-[#06142E] line-clamp-1 max-w-xs block">
                                     {product.name}
                                   </span>
+                                  <span className="font-mono text-[10px] text-slate-400">
+                                    {product.sku}
+                                  </span>
                                   {product.videoUrl && (
-                                    <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#0057E7] mt-0.5">
+                                    <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#0057E7] ml-2">
                                       <Video className="w-3 h-3" />
-                                      Demo video
+                                      Video
                                     </span>
                                   )}
                                 </div>
                               </div>
                             </td>
-                            <td className="py-3 px-3 font-mono text-slate-600 whitespace-nowrap">
-                              {product.sku}
+                            <td className="py-3 px-3 whitespace-nowrap">
+                              <div className="inline-flex items-center gap-1">
+                                <button
+                                  type="button"
+                                  onClick={() => handleQuickProductFlag(product, 'isBestSeller')}
+                                  className={`px-2 py-0.5 rounded text-[10px] font-semibold border transition-colors ${
+                                    product.isBestSeller
+                                      ? 'bg-blue-50 text-[#0057E7] border-blue-200'
+                                      : 'bg-white text-slate-400 border-slate-200 hover:text-slate-700'
+                                  }`}
+                                >
+                                  Best Seller
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleQuickProductFlag(product, 'isJustArrived')}
+                                  className={`px-2 py-0.5 rounded text-[10px] font-semibold border transition-colors ${
+                                    product.isJustArrived
+                                      ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                      : 'bg-white text-slate-400 border-slate-200 hover:text-slate-700'
+                                  }`}
+                                >
+                                  New Arrival
+                                </button>
+                              </div>
                             </td>
                             <td className="py-3 px-3 text-slate-600 whitespace-nowrap">
                               {product.categoryLabel}
@@ -3342,14 +3772,14 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
 
               {/* TAB 6: SITE IMAGES & HERO */}
               {activeTab === 'site-images' && (
-                <form onSubmit={handleSaveSiteSettings} className="space-y-6 max-w-4xl">
+                <form onSubmit={handleSaveSiteSettings} className="space-y-6 max-w-4xl pb-16">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
                       <h3 className="font-display text-base font-bold text-[#06142E]">
-                        Website Images &amp; Homepage Sections
+                        Hero Banner &amp; Homepage Appearance
                       </h3>
                       <p className="text-xs text-slate-500 mt-0.5">
-                        Upload files or paste image links for the hero banner, promo grids, discount section, and lab guides.
+                        Edit the homepage hero headline, tagline, dispatch notice, promo banners, and lab guide thumbnails. Click Save &amp; Publish to update the main page live.
                       </p>
                     </div>
                     <div className="flex items-center gap-2">
@@ -3365,7 +3795,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                           <button
                             type="button"
                             onClick={() => setConfirmKey(null)}
-                            className="h-9 px-3 rounded-lg border border-slate-200 text-xs font-semibold text-slate-600"
+                            className="h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-600"
                           >
                             Cancel
                           </button>
@@ -3374,7 +3804,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                         <button
                           type="button"
                           onClick={() => setConfirmKey('reset-site')}
-                          className="h-9 px-3.5 rounded-lg border border-slate-200 hover:bg-slate-100 text-xs font-semibold text-slate-700"
+                          className="h-9 px-3.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-xs font-semibold text-slate-700"
                         >
                           Reset Defaults
                         </button>
@@ -3384,72 +3814,57 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                         className="h-9 px-5 rounded-lg bg-[#0057E7] hover:bg-[#0044BB] text-white text-xs font-semibold inline-flex items-center gap-1.5"
                       >
                         <CheckCircle2 className="w-3.5 h-3.5" />
-                        <span>Save All Site Images</span>
+                        <span>Save &amp; Publish Live</span>
                       </button>
                     </div>
                   </div>
 
-                  {/* Quick-Reference Size & Ratio Cheat Sheet */}
-                  <div className="bg-white border border-blue-200/80 rounded-xl p-4 space-y-2.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <h4 className="font-display text-xs font-bold uppercase tracking-wider text-[#06142E]">
-                        Admin Image Size &amp; Aspect Ratio Guide
+                  {/* Live Storefront Hero Preview */}
+                  <div className="rounded-xl bg-[#050B18] border border-slate-800 p-4 sm:p-5 text-white grid grid-cols-1 md:grid-cols-12 gap-4 items-center">
+                    <div className="md:col-span-7 space-y-2 min-w-0">
+                      <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-[#00C8FF] truncate">
+                        {draftSiteSettings.heroKicker?.trim() || DEFAULT_SITE_SETTINGS.heroKicker}
+                      </p>
+                      <h4 className="font-hero text-lg sm:text-xl font-extrabold leading-tight truncate">
+                        {draftSiteSettings.heroTitle?.trim() || DEFAULT_SITE_SETTINGS.heroTitle}
                       </h4>
-                      <span className="font-mono text-[11px] font-medium text-[#0057E7]">
-                        Auto-optimized on upload (PNG / WebP / JPG)
-                      </span>
+                      <p className="text-xs text-slate-300 line-clamp-2 leading-relaxed">
+                        {draftSiteSettings.heroSubtitle?.trim() || DEFAULT_SITE_SETTINGS.heroSubtitle}
+                      </p>
+                      {draftSiteSettings.heroTagline?.trim() && (
+                        <p className="font-mono text-[11px] text-[#8EC5FF] truncate">
+                          {draftSiteSettings.heroTagline}
+                        </p>
+                      )}
+                      <p className="font-mono text-[10px] text-slate-400 pt-1 border-t border-white/10 truncate">
+                        Dispatch: {draftSiteSettings.heroDispatchText?.trim() || DEFAULT_SITE_SETTINGS.heroDispatchText}
+                      </p>
                     </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 text-[11px]">
-                      <div className="rounded-lg bg-[#F6F8FB] border border-slate-200/80 px-3 py-2">
-                        <p className="font-semibold text-[#06142E]">Main Hero Showcase</p>
-                        <p className="font-mono text-[#0057E7] font-semibold">1280 × 800 px · Ratio 16:10</p>
-                        <p className="text-slate-500">Cover fit (crops excess edges)</p>
-                      </div>
-                      <div className="rounded-lg bg-[#F6F8FB] border border-slate-200/80 px-3 py-2">
-                        <p className="font-semibold text-[#06142E]">Promo Left Banner</p>
-                        <p className="font-mono text-[#0057E7] font-semibold">1200 × 600 px · Ratio 2:1</p>
-                        <p className="text-slate-500">Wide landscape · Cover on desktop</p>
-                      </div>
-                      <div className="rounded-lg bg-[#F6F8FB] border border-slate-200/80 px-3 py-2">
-                        <p className="font-semibold text-[#06142E]">Promo Right Cards (Top / Bottom)</p>
-                        <p className="font-mono text-[#0057E7] font-semibold">800 × 800 px · Ratio 1:1 (or 6:5)</p>
-                        <p className="text-slate-500">Square side panel · Cover fit</p>
-                      </div>
-                      <div className="rounded-lg bg-[#F6F8FB] border border-slate-200/80 px-3 py-2">
-                        <p className="font-semibold text-[#06142E]">Discount Full Banner</p>
-                        <p className="font-mono text-[#0057E7] font-semibold">1280 × 360 px · Ratio ~16:5</p>
-                        <p className="text-slate-500">Contain fit (zero crop, max height 360 px)</p>
-                      </div>
-                      <div className="rounded-lg bg-[#F6F8FB] border border-slate-200/80 px-3 py-2">
-                        <p className="font-semibold text-[#06142E]">Lab Guides &amp; Scrolling Banners</p>
-                        <p className="font-mono text-[#0057E7] font-semibold">Guides 16:10 · Banners 16:9</p>
-                        <p className="text-slate-500">800 × 500 px / 1280 × 720 px · Zero crop</p>
-                      </div>
-                      <div className="rounded-lg bg-[#F6F8FB] border border-slate-200/80 px-3 py-2">
-                        <p className="font-semibold text-[#06142E]">Products &amp; Categories</p>
-                        <p className="font-mono text-[#0057E7] font-semibold">Products 1:1 · Categories 4:3</p>
-                        <p className="text-slate-500">800 × 800 px / 800 × 600 px · Zero crop</p>
-                      </div>
+                    <div className="md:col-span-5 aspect-[16/10] rounded-lg overflow-hidden bg-[#0A1428] border border-white/15">
+                      <img
+                        src={draftSiteSettings.heroImageUrl?.trim() || BRAND_STUDIO_MEDIA.darkRoboticsStage}
+                        alt="Live hero preview"
+                        className="w-full h-full object-cover"
+                      />
                     </div>
                   </div>
 
                   {/* Hero Section Card */}
-                  <div className="bg-[#F6F8FB] border border-slate-200 rounded-xl p-5 space-y-4">
+                  <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
                     <h4 className="font-display text-sm font-bold text-[#06142E]">
                       1. Main Hero Banner &amp; Text
                     </h4>
                     <ImageSourceField
                       label="Main Hero Showcase Image"
                       sizeSpec="1280 × 800 px (or 1600 × 1000 px) · Aspect Ratio 16:10 (Landscape)"
-                      helperText="Displayed inside a 16:10 full-bleed showcase stage (cover fit). Keep key hardware centered."
+                      helperText="Displayed inside a 16:10 full-bleed showcase stage (cover fit). Leave blank to use the default studio showcase."
                       value={draftSiteSettings.heroImageUrl}
-                      defaultValue={DEFAULT_SITE_SETTINGS.heroImageUrl}
+                      defaultValue=""
                       maxDimension={1280}
                       maxChars={160000}
                       onChange={(url) =>
-                        setDraftSiteSettings({
-                          ...draftSiteSettings,
-                          heroImageUrl: url || DEFAULT_SITE_SETTINGS.heroImageUrl,
+                        updateDraftSiteSettings({
+                          heroImageUrl: url || '',
                         })
                       }
                     />
@@ -3460,7 +3875,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                           type="text"
                           value={draftSiteSettings.heroKicker ?? ''}
                           onChange={(e) =>
-                            setDraftSiteSettings({ ...draftSiteSettings, heroKicker: e.target.value })
+                            updateDraftSiteSettings({ heroKicker: e.target.value })
                           }
                           className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white"
                         />
@@ -3471,7 +3886,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                           type="text"
                           value={draftSiteSettings.heroTagline ?? ''}
                           onChange={(e) =>
-                            setDraftSiteSettings({ ...draftSiteSettings, heroTagline: e.target.value })
+                            updateDraftSiteSettings({ heroTagline: e.target.value })
                           }
                           className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white font-mono"
                         />
@@ -3482,7 +3897,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                           type="text"
                           value={draftSiteSettings.heroTitle ?? ''}
                           onChange={(e) =>
-                            setDraftSiteSettings({ ...draftSiteSettings, heroTitle: e.target.value })
+                            updateDraftSiteSettings({ heroTitle: e.target.value })
                           }
                           className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white"
                         />
@@ -3493,18 +3908,20 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                           rows={2}
                           value={draftSiteSettings.heroSubtitle ?? ''}
                           onChange={(e) =>
-                            setDraftSiteSettings({ ...draftSiteSettings, heroSubtitle: e.target.value })
+                            updateDraftSiteSettings({ heroSubtitle: e.target.value })
                           }
                           className="w-full p-2.5 rounded-lg border border-slate-200 bg-white"
                         />
                       </div>
                       <div className="sm:col-span-2">
-                        <label className="block font-semibold text-slate-700 mb-1">Hero Dispatch Notice</label>
+                        <label className="block font-semibold text-slate-700 mb-1">
+                          Hero Dispatch Notice (Trust Strip)
+                        </label>
                         <input
                           type="text"
                           value={draftSiteSettings.heroDispatchText ?? ''}
                           onChange={(e) =>
-                            setDraftSiteSettings({ ...draftSiteSettings, heroDispatchText: e.target.value })
+                            updateDraftSiteSettings({ heroDispatchText: e.target.value })
                           }
                           className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white"
                         />
@@ -3513,17 +3930,17 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                   </div>
 
                   {/* Top Scrolling Updates Shortcut Card */}
-                  <div className="bg-[#F6F8FB] border border-slate-200 rounded-xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="bg-white border border-slate-200 rounded-xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div className="space-y-1">
                       <div className="flex items-center gap-2">
                         <Radio className="w-4 h-4 text-[#0057E7]" />
                         <h4 className="font-display text-sm font-bold text-[#06142E]">
-                          2. Top Header Scrolling Updates (English / বাংলা)
+                          2. Top Header Scrolling Updates
                         </h4>
                       </div>
                       <p className="text-xs text-slate-600">
                         {currentTickerItems.filter((item) => item.trim()).length} update line(s) configured · Bar is{' '}
-                        <strong>{(draftSiteSettings.newsTickerEnabled ?? true) ? 'Visible' : 'Hidden'}</strong>. Use the Updates tab to edit, save, or write announcements in Bangla.
+                        <strong>{(siteSettings.newsTickerEnabled ?? true) ? 'Visible' : 'Hidden'}</strong>.
                       </p>
                     </div>
                     <button
@@ -3537,10 +3954,19 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                   </div>
 
                   {/* Promo Grid & Discount Banner Images */}
-                  <div className="bg-[#F6F8FB] border border-slate-200 rounded-xl p-5 space-y-4">
+                  <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
                     <h4 className="font-display text-sm font-bold text-[#06142E]">
                       3. Promo Bundles Grid &amp; Discount Section Images
                     </h4>
+                    {[
+                      draftSiteSettings.promoLeftImageUrl,
+                      draftSiteSettings.promoTopRightImageUrl,
+                      draftSiteSettings.promoBottomRightImageUrl,
+                    ].some((u) => Boolean(u && isWatermarkedUrl(u))) && (
+                      <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+                        Stock watermarked URLs are blocked on the storefront. Upload a clean image or paste a non-watermarked link.
+                      </p>
+                    )}
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                       <ImageSourceField
                         label="Promo Left Banner (Full Image)"
@@ -3550,7 +3976,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                         maxDimension={1200}
                         maxChars={150000}
                         onChange={(url) =>
-                          setDraftSiteSettings({ ...draftSiteSettings, promoLeftImageUrl: url })
+                          updateDraftSiteSettings({ promoLeftImageUrl: url })
                         }
                       />
                       <ImageSourceField
@@ -3561,7 +3987,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                         maxDimension={1000}
                         maxChars={140000}
                         onChange={(url) =>
-                          setDraftSiteSettings({ ...draftSiteSettings, promoTopRightImageUrl: url })
+                          updateDraftSiteSettings({ promoTopRightImageUrl: url })
                         }
                       />
                       <ImageSourceField
@@ -3572,7 +3998,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                         maxDimension={1000}
                         maxChars={140000}
                         onChange={(url) =>
-                          setDraftSiteSettings({ ...draftSiteSettings, promoBottomRightImageUrl: url })
+                          updateDraftSiteSettings({ promoBottomRightImageUrl: url })
                         }
                       />
                       <ImageSourceField
@@ -3583,14 +4009,14 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                         maxDimension={1280}
                         maxChars={150000}
                         onChange={(url) =>
-                          setDraftSiteSettings({ ...draftSiteSettings, discountBannerImageUrl: url })
+                          updateDraftSiteSettings({ discountBannerImageUrl: url })
                         }
                       />
                     </div>
                   </div>
 
                   {/* Lab Guides Blog Images */}
-                  <div className="bg-[#F6F8FB] border border-slate-200 rounded-xl p-5 space-y-4">
+                  <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
                     <h4 className="font-display text-sm font-bold text-[#06142E]">
                       4. Engineering Lab Guide Thumbnails
                     </h4>
@@ -3605,8 +4031,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                           maxDimension={800}
                           maxChars={90000}
                           onChange={(url) =>
-                            setDraftSiteSettings({
-                              ...draftSiteSettings,
+                            updateDraftSiteSettings({
                               blogImages: {
                                 ...(draftSiteSettings.blogImages || {}),
                                 [post.id]: url || '',
@@ -3617,6 +4042,31 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                       ))}
                     </div>
                   </div>
+
+                  {/* Sticky Unsaved Changes Bar */}
+                  {siteSettingsDirty && (
+                    <div className="sticky bottom-2 z-20 rounded-xl bg-[#06142E] text-white border border-[#1E3A6E] px-4 py-3 shadow-lg flex flex-wrap items-center justify-between gap-3">
+                      <span className="text-xs font-medium text-slate-200">
+                        You have unpublished edits to Hero or Site Images.
+                      </span>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={handleDiscardSiteSettings}
+                          className="h-8 px-3 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-semibold text-slate-200"
+                        >
+                          Discard
+                        </button>
+                        <button
+                          type="submit"
+                          className="h-8 px-4 rounded-lg bg-[#0057E7] hover:bg-[#1677FF] text-white text-xs font-semibold inline-flex items-center gap-1.5"
+                        >
+                          <Save className="w-3.5 h-3.5" />
+                          <span>Save &amp; Publish Live</span>
+                        </button>
+                      </div>
+                    </div>
+                  )}
                 </form>
               )}
 
@@ -4659,8 +5109,207 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                   </div>
                 </div>
               )}
+
+              {/* TAB 11: 3D PRINT / PCB QUOTES & PRODUCT REVIEWS */}
+              {activeTab === 'quotes-reviews' && (
+                <div className="space-y-6">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-200">
+                    <div>
+                      <h3 className="font-display text-lg font-bold text-[#06142E]">
+                        Fabrication Quotes &amp; Customer Reviews
+                      </h3>
+                      <p className="text-xs text-slate-500 mt-0.5">
+                        Manage 3D printing &amp; custom PCB quote requests and moderate verified maker hardware reviews.
+                      </p>
+                    </div>
+                    <div className="inline-flex p-1 rounded-xl bg-slate-100 border border-slate-200">
+                      <button
+                        type="button"
+                        onClick={() => setQuotesSubTab('quotes')}
+                        className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                          quotesSubTab === 'quotes'
+                            ? 'bg-white text-[#06142E] shadow-xs'
+                            : 'text-slate-600 hover:text-[#06142E]'
+                        }`}
+                      >
+                        3D &amp; PCB Quotes ({fabQuotes.length})
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setQuotesSubTab('reviews')}
+                        className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                          quotesSubTab === 'reviews'
+                            ? 'bg-white text-[#06142E] shadow-xs'
+                            : 'text-slate-600 hover:text-[#06142E]'
+                        }`}
+                      >
+                        Product Reviews ({allReviews.length})
+                      </button>
+                    </div>
+                  </div>
+
+                  {quotesSubTab === 'quotes' ? (
+                    fabQuotes.length === 0 ? (
+                      <div className="rounded-xl border border-slate-200 bg-white p-8 text-center text-xs text-slate-500">
+                        No 3D printing or PCB fabrication requests received yet.
+                      </div>
+                    ) : (
+                      <div className="space-y-3">
+                        {fabQuotes.map((q) => (
+                          <div
+                            key={q.id}
+                            className="rounded-xl border border-slate-200 bg-white p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4"
+                          >
+                            <div className="space-y-1.5 min-w-0">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#EFF6FF] text-[#0057E7] text-[10px] font-mono font-bold uppercase">
+                                  <Layers className="w-3 h-3" />
+                                  {q.quoteType === '3d-print' ? '3D Print' : 'Custom PCB'}
+                                </span>
+                                <span className="font-semibold text-sm text-[#06142E]">
+                                  {q.customerName}
+                                </span>
+                                <span className="font-mono text-xs text-slate-500">{q.phone}</span>
+                                {q.institution && (
+                                  <span className="text-xs text-slate-500">· {q.institution}</span>
+                                )}
+                              </div>
+                              <p className="text-xs text-slate-700 font-medium">
+                                Material/Layers: <span className="font-mono">{q.materialOrLayers}</span> ·{' '}
+                                <span>{q.specSummary}</span>
+                                {' · '}
+                                Est: <strong className="font-mono text-[#0057E7] tabular-nums">৳{q.estimatedBdt.toLocaleString('en-IN')}</strong>
+                              </p>
+                              {q.fileLink && (
+                                <a
+                                  href={q.fileLink}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="inline-flex items-center gap-1 text-xs text-[#0057E7] hover:underline font-mono break-all"
+                                >
+                                  <ExternalLink className="w-3 h-3 shrink-0" />
+                                  <span>{q.fileLink}</span>
+                                </a>
+                              )}
+                              {q.notes && (
+                                <p className="text-xs text-slate-500 bg-slate-50 rounded-lg px-3 py-2 border border-slate-100">
+                                  {q.notes}
+                                </p>
+                              )}
+                            </div>
+
+                            <div className="flex flex-wrap items-center gap-2 shrink-0">
+                              <select
+                                value={q.status}
+                                onChange={async (e) => {
+                                  const nextStatus = e.target.value as FabQuoteStatus;
+                                  try {
+                                    await updateFabQuoteStatus(q.id, { status: nextStatus });
+                                    showBusyToast(`Quote updated to ${nextStatus}`);
+                                  } catch (err) {
+                                    setAdminError(formatAdminErr(err, 'Failed to update quote status'));
+                                  }
+                                }}
+                                className="h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-[#06142E]"
+                              >
+                                {(['Pending', 'Reviewed', 'Quoted', 'Completed'] as FabQuoteStatus[]).map(
+                                  (st) => (
+                                    <option key={st} value={st}>
+                                      {st}
+                                    </option>
+                                  )
+                                )}
+                              </select>
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  try {
+                                    await deleteFabQuote(q.id);
+                                    showBusyToast('Quote request removed');
+                                  } catch (err) {
+                                    setAdminError(formatAdminErr(err, 'Failed to delete quote'));
+                                  }
+                                }}
+                                className="h-9 px-3 rounded-lg border border-red-200 hover:bg-red-50 text-red-600 text-xs font-semibold inline-flex items-center gap-1"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                                <span>Delete</span>
+                              </button>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )
+                  ) : allReviews.length === 0 ? (
+                    <div className="rounded-xl border border-slate-200 bg-white p-8 text-center text-xs text-slate-500">
+                      No product reviews submitted yet.
+                    </div>
+                  ) : (
+                    <div className="space-y-3">
+                      {allReviews.map((rev) => {
+                        const prod = products.find((p) => p.id === rev.productId);
+                        return (
+                          <div
+                            key={rev.id}
+                            className="rounded-xl border border-slate-200 bg-white p-4 flex flex-col sm:flex-row sm:items-start justify-between gap-4"
+                          >
+                            <div className="space-y-1.5 min-w-0">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="font-semibold text-sm text-[#06142E]">
+                                  {rev.authorName}
+                                </span>
+                                {rev.verifiedPurchase && (
+                                  <span className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-semibold">
+                                    Verified Buyer
+                                  </span>
+                                )}
+                                <span className="inline-flex items-center gap-0.5 text-amber-500 font-mono text-xs font-bold">
+                                  <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
+                                  {rev.rating}/5
+                                </span>
+                                <span className="text-xs text-slate-400 font-mono">
+                                  {prod ? prod.name : rev.productId}
+                                </span>
+                              </div>
+                              {rev.title && (
+                                <p className="text-xs font-semibold text-[#0057E7]">
+                                  {rev.title}
+                                </p>
+                              )}
+                              <p className="text-xs text-slate-700 leading-relaxed">{rev.comment}</p>
+                              {rev.buildPhotoUrl && (
+                                <img
+                                  src={rev.buildPhotoUrl}
+                                  alt="Maker build"
+                                  className="w-20 h-20 object-cover rounded-lg border border-slate-200 mt-1"
+                                />
+                              )}
+                            </div>
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                try {
+                                  await deleteProductReview(rev.id);
+                                  showBusyToast('Review deleted');
+                                } catch (err) {
+                                  setAdminError(formatAdminErr(err, 'Failed to delete review'));
+                                }
+                              }}
+                              className="h-9 px-3 rounded-lg border border-red-200 hover:bg-red-50 text-red-600 text-xs font-semibold inline-flex items-center gap-1 shrink-0"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                              <span>Remove</span>
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              )}
+              </div>
             </div>
-          </>
+          </div>
         )}
       </div>
 
@@ -4947,16 +5596,221 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 </select>
               </div>
 
-              <div className="sm:col-span-2">
-                <ImageSourceField
-                  label="Custom Product Image"
-                  sizeSpec="800 × 800 px (1:1 Square) or 800 × 600 px (4:3)"
-                  helperText="Shows full hardware photo without cropping (contain fit). Transparent PNG/WebP or clean studio background works best."
-                  value={editingProduct.imageUrl}
-                  maxDimension={1000}
-                  maxChars={180000}
-                  onChange={(url) => setEditingProduct({ ...editingProduct, imageUrl: url })}
-                />
+              <div className="sm:col-span-2 bg-[#F8FAFC] border border-slate-200 rounded-xl p-4 space-y-3.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h4 className="font-display text-sm font-bold text-[#06142E] inline-flex items-center gap-1.5">
+                      <ImagePlus className="w-4 h-4 text-[#0057E7]" />
+                      <span>Product Images Gallery ({editingGallery.filter((g) => g.imageUrl.trim()).length}/{MAX_PRODUCT_GALLERY_IMAGES})</span>
+                    </h4>
+                    <p className="text-[11px] text-slate-500 mt-0.5">
+                      Add multiple product photos (1:1 or 4:3 contain fit). Image #1 appears as the primary storefront card image.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={editingGallery.length >= MAX_PRODUCT_GALLERY_IMAGES}
+                    onClick={handleAddGallerySlot}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0057E7] hover:bg-[#0044BB] disabled:bg-slate-200 disabled:text-slate-400 text-white text-[11px] font-semibold transition-colors whitespace-nowrap shrink-0"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Add Another Image</span>
+                  </button>
+                </div>
+
+                {/* Admin Option: Selection Mode when Multiple Images exist */}
+                {(() => {
+                  const filledCount = editingGallery.filter((g) => g.imageUrl.trim().length > 0).length;
+                  const canToggleSelection = filledCount >= 2;
+                  const isSelectionOn = Boolean(editingProduct.imageSelectionEnabled && canToggleSelection);
+                  return (
+                    <div
+                      className={`rounded-xl border p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-colors ${
+                        isSelectionOn
+                          ? 'bg-[#EFF6FF] border-[#0057E7]/40'
+                          : 'bg-white border-slate-200'
+                      }`}
+                    >
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <SlidersHorizontal className="w-3.5 h-3.5 text-[#0057E7] shrink-0" />
+                          <span className="text-xs font-bold text-[#06142E]">
+                            Selection (Per-Image Individual Selection &amp; Price)
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-slate-600 mt-0.5">
+                          {canToggleSelection
+                            ? isSelectionOn
+                              ? 'Enabled: Customers can select any individual image and each option has its own price.'
+                              : 'Enable to let customers select any single image option separately with different prices per image.'
+                            : 'Add at least 2 images below to enable Selection mode with individual pricing per image.'}
+                        </p>
+                      </div>
+                      <label className="inline-flex items-center gap-2 shrink-0 cursor-pointer select-none">
+                        <input
+                          type="checkbox"
+                          disabled={!canToggleSelection}
+                          checked={Boolean(editingProduct.imageSelectionEnabled)}
+                          onChange={(e) => {
+                            const checked = e.target.checked;
+                            setEditingProduct({
+                              ...editingProduct,
+                              imageSelectionEnabled: checked,
+                            });
+                            if (checked) {
+                              setEditingGallery((prev) =>
+                                prev.map((slot, idx) => ({
+                                  ...slot,
+                                  label: slot.label?.trim() || `Option ${idx + 1}`,
+                                  price:
+                                    slot.price !== undefined
+                                      ? slot.price
+                                      : Number(editingProduct.price) || 0,
+                                }))
+                              );
+                            }
+                          }}
+                          className="w-4 h-4 accent-[#0057E7] rounded"
+                        />
+                        <span
+                          className={`text-xs font-bold whitespace-nowrap ${
+                            !canToggleSelection
+                              ? 'text-slate-400'
+                              : editingProduct.imageSelectionEnabled
+                              ? 'text-[#0057E7]'
+                              : 'text-slate-700'
+                          }`}
+                        >
+                          {editingProduct.imageSelectionEnabled && canToggleSelection
+                            ? 'Selection ON'
+                            : 'Enable Selection'}
+                        </span>
+                      </label>
+                    </div>
+                  );
+                })()}
+
+                <div className="space-y-3">
+                  {editingGallery.map((slot, idx) => {
+                    const showSelectionInputs = Boolean(
+                      editingProduct.imageSelectionEnabled &&
+                        editingGallery.filter((g) => g.imageUrl.trim().length > 0).length >= 2
+                    );
+                    return (
+                      <div
+                        key={slot.id}
+                        className="bg-white border border-slate-200 rounded-xl p-3 space-y-2.5"
+                      >
+                        <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-100">
+                          <span className="text-[11px] font-bold text-[#06142E] font-mono">
+                            {idx === 0 ? 'IMAGE #1 (PRIMARY COVER)' : `IMAGE #${idx + 1}`}
+                          </span>
+                          <div className="flex items-center gap-1">
+                            {idx > 0 && (
+                              <button
+                                type="button"
+                                onClick={() => handleMoveGallerySlot(idx, -1)}
+                                title="Move image up"
+                                className="p-1 rounded-md border border-slate-200 text-slate-600 hover:bg-slate-50"
+                              >
+                                <ArrowUp className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                            {idx < editingGallery.length - 1 && (
+                              <button
+                                type="button"
+                                onClick={() => handleMoveGallerySlot(idx, 1)}
+                                title="Move image down"
+                                className="p-1 rounded-md border border-slate-200 text-slate-600 hover:bg-slate-50"
+                              >
+                                <ArrowDown className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveGallerySlot(idx)}
+                              title={idx === 0 && editingGallery.length === 1 ? 'Clear image' : 'Remove image'}
+                              className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-red-200 text-red-600 hover:bg-red-50 text-[10.5px] font-semibold"
+                            >
+                              <Trash2 className="w-3 h-3" />
+                              <span>{idx === 0 && editingGallery.length === 1 ? 'Clear' : 'Remove'}</span>
+                            </button>
+                          </div>
+                        </div>
+
+                        <ImageSourceField
+                          label={idx === 0 ? 'Primary Product Photo' : `Gallery Photo #${idx + 1}`}
+                          sizeSpec={
+                            idx === 0
+                              ? '800 × 800 px (1:1 Square) or 800 × 600 px (4:3)'
+                              : 'Up to 820px compressed upload or https:// image URL'
+                          }
+                          value={slot.imageUrl}
+                          maxDimension={editingGallery.length > 1 ? 820 : 1000}
+                          maxChars={editingGallery.length > 1 ? 105000 : 180000}
+                          onChange={(url) =>
+                            handleUpdateGallerySlot(idx, { imageUrl: url || '' })
+                          }
+                        />
+
+                        {showSelectionInputs && (
+                          <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 pt-2 border-t border-slate-100">
+                            <div className="sm:col-span-6">
+                              <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                                Option Name / Label
+                              </label>
+                              <input
+                                type="text"
+                                maxLength={80}
+                                value={slot.label ?? ''}
+                                onChange={(e) =>
+                                  handleUpdateGallerySlot(idx, { label: e.target.value })
+                                }
+                                placeholder={`e.g. Option ${idx + 1} (USB-C / Red / 5V)`}
+                                className="w-full h-8.5 px-2.5 rounded-lg border border-slate-200 text-xs bg-white"
+                              />
+                            </div>
+                            <div className="sm:col-span-3">
+                              <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                                Option Price (৳)
+                              </label>
+                              <input
+                                type="number"
+                                min={0}
+                                required
+                                value={slot.price ?? editingProduct.price}
+                                onChange={(e) =>
+                                  handleUpdateGallerySlot(idx, {
+                                    price: e.target.value === '' ? 0 : Number(e.target.value),
+                                  })
+                                }
+                                className="w-full h-8.5 px-2.5 rounded-lg border border-slate-200 text-xs font-mono tabular-nums bg-white"
+                              />
+                            </div>
+                            <div className="sm:col-span-3">
+                              <label className="block text-[11px] font-semibold text-slate-500 mb-1">
+                                MRP (Optional)
+                              </label>
+                              <input
+                                type="number"
+                                min={0}
+                                value={slot.originalPrice ?? ''}
+                                onChange={(e) =>
+                                  handleUpdateGallerySlot(idx, {
+                                    originalPrice:
+                                      e.target.value === '' ? undefined : Number(e.target.value),
+                                  })
+                                }
+                                placeholder="Optional"
+                                className="w-full h-8.5 px-2.5 rounded-lg border border-slate-200 text-xs font-mono tabular-nums bg-white"
+                              />
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
 
               <div className="sm:col-span-2 bg-[#F6F8FB] border border-slate-200 rounded-xl p-3.5 space-y-2.5">

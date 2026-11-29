@@ -1,12 +1,13 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
-import { AddToCartResult, Product } from '../types/store';
+import { AddToCartResult, Product, StoreLanguage } from '../types/store';
 import { ProductCard } from './ProductCard';
 import { Reveal } from './Reveal';
 
 interface FeaturedCarouselProps {
   products: Product[];
   allProducts?: Product[];
+  language?: StoreLanguage;
   categoryLabels?: Record<string, string>;
   wishlistIds: string[];
   restockWatchedIds?: string[];
@@ -14,7 +15,7 @@ interface FeaturedCarouselProps {
   cartQtyByProductId?: Record<string, number>;
   onToggleWishlist: (productId: string) => void;
   onToggleCompare?: (productId: string) => void;
-  onAddToCart: (product: Product, quantity: number) => AddToCartResult | void;
+  onAddToCart: (product: Product, quantity: number, variant?: string) => AddToCartResult | void;
   onOpenDetail: (product: Product) => void;
   onRequestRestockAlert?: (product: Product) => void;
 }
@@ -24,6 +25,7 @@ type SpotlightTab = 'new' | 'trending' | 'makers';
 export const FeaturedCarousel: React.FC<FeaturedCarouselProps> = ({
   products,
   allProducts = [],
+  language = 'en',
   categoryLabels,
   wishlistIds,
   restockWatchedIds = [],
@@ -136,6 +138,7 @@ export const FeaturedCarousel: React.FC<FeaturedCarouselProps> = ({
                 <Reveal delayMs={Math.min(idx * 45, 200)} className="h-full">
                   <ProductCard
                     product={product}
+                    language={language}
                     categoryDisplayName={categoryLabels?.[product.category]}
                     isWishlisted={wishlistIds.includes(product.id)}
                     isRestockWatched={restockWatchedIds.includes(product.id)}

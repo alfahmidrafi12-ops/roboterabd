@@ -3,7 +3,7 @@ import { Home, LayoutGrid, PackageSearch, User as UserIcon } from 'lucide-react'
 import { AnimatedCartIcon } from './AnimatedCartIcon';
 
 interface MobileBottomNavProps {
-  activePage?: 'shop' | 'track' | 'ai';
+  activePage?: 'shop' | 'track';
   cartCount: number;
   cartPulseKey?: number;
   isSignedIn: boolean;

@@ -46,6 +46,14 @@ export interface ProductSpec {
   value: string;
 }
 
+export interface ProductImageOption {
+  id: string;
+  imageUrl: string;
+  label?: string;
+  price?: number;
+  originalPrice?: number;
+}
+
 export interface Product {
   id: string;
   sku: string;
@@ -63,6 +71,8 @@ export interface Product {
   isJustArrived?: boolean;
   artwork: ArtworkKind;
   imageUrl?: string;
+  galleryImages?: ProductImageOption[];
+  imageSelectionEnabled?: boolean;
   videoUrl?: string;
   shortDesc: string;
   specs: ProductSpec[];
@@ -385,33 +395,90 @@ export interface RewardTransaction {
   expiresAt?: unknown;
 }
 
-export type AiBlueprintDifficulty = 'Beginner' | 'Intermediate' | 'Advanced';
+export type StoreLanguage = 'en' | 'bn';
 
-export interface AiRequiredPart {
-  partName: string;
-  quantity: number;
-  purpose: string;
-  matchedProductId: string;
-  matchNote: string;
+export interface BulkPricingTier {
+  minQty: number;
+  maxQty: number | null;
+  discountPercent: number;
+  label: string;
 }
 
-export interface AiBuildStep {
-  stepNumber: number;
-  title: string;
-  detail: string;
-  wiringConnections: string[];
+export interface PinoutPin {
+  pin: string;
+  name: string;
+  functionName: string;
+  voltage: string;
+  note: string;
 }
 
-export interface AiProjectBlueprint {
-  projectTitle: string;
+export interface ProductDatasheetInfo {
   summary: string;
-  difficulty: AiBlueprintDifficulty;
-  estimatedBuildTime: string;
-  powerArchitecture: string;
-  requiredParts: AiRequiredPart[];
-  buildSteps: AiBuildStep[];
-  safetyAndProTips: string[];
-  starterCodeLanguage: string;
-  starterCodeSketch: string;
+  supplyVoltage: string;
+  logicLevel: string;
+  typicalCurrent: string;
+  safetyWarning: string;
+  pins: PinoutPin[];
+}
+
+export interface ProductReview {
+  id: string;
+  productId: string;
+  userId: string;
+  authorName: string;
+  rating: number;
+  title: string;
+  comment: string;
+  buildPhotoUrl?: string;
+  verifiedPurchase: boolean;
+  createdAt: unknown;
+}
+
+export type FabQuoteType = '3d-print' | 'pcb';
+export type FabQuoteStatus = 'Pending' | 'Reviewed' | 'Quoted' | 'Completed';
+
+export interface FabQuoteRequest {
+  id: string;
+  quoteType: FabQuoteType;
+  userId?: string;
+  customerName: string;
+  phone: string;
+  email?: string;
+  institution?: string;
+  specSummary: string;
+  estimatedBdt: number;
+  materialOrLayers: string;
+  fileLink?: string;
+  notes?: string;
+  status: FabQuoteStatus;
+  createdAt: unknown;
+  updatedAt: unknown;
+}
+
+export type CourierPartner = 'Steadfast' | 'Pathao' | 'RedX';
+
+export interface BdDeliveryZone {
+  id: string;
+  name: string;
+  fee: number;
+  etaDaysMin: number;
+  etaDaysMax: number;
+  areaType: 'Dhaka Metro' | 'Dhaka Suburbs' | 'Nationwide';
+}
+
+export type McuCompatibilityId =
+  | 'esp32'
+  | 'arduino'
+  | 'raspberry-pi'
+  | 'stm32'
+  | 'jetson';
+
+export interface CampusBuildPreset {
+  id: string;
+  title: string;
+  university: string;
+  competition: string;
+  summary: string;
+  skus: Array<{ sku: string; qty: number; role: string }>;
 }
 

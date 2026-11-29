@@ -16,9 +16,16 @@ import {
   AvailabilityFilter,
   CategoryId,
   CategoryItem,
+  McuCompatibilityId,
   Product,
   SortOption,
+  StoreLanguage,
 } from '../types/store';
+import { t } from '../lib/i18n';
+import {
+  isProductCompatibleWithMcu,
+  MCU_COMPATIBILITY_PLATFORMS,
+} from '../lib/makerTools';
 import { getCategorySeoInfo } from '../lib/seo';
 import { playTapSound } from '../lib/sound';
 import { HighlightMatch } from './HighlightMatch';
@@ -28,8 +35,10 @@ import { Reveal } from './Reveal';
 interface BestSellingSectionProps {
   products: Product[];
   allProducts?: Product[];
+  language?: StoreLanguage;
   categories: CategoryItem[];
   activeCategory: CategoryId;
+  compatibleMcus?: McuCompatibilityId[];
   searchQuery: string;
   minPrice: string;
   maxPrice: string;
@@ -40,6 +49,8 @@ interface BestSellingSectionProps {
   compareIds?: string[];
   cartQtyByProductId?: Record<string, number>;
   onSelectCategory: (id: CategoryId) => void;
+  onToggleCompatibleMcu?: (id: McuCompatibilityId) => void;
+  onClearCompatibleMcus?: () => void;
   onSearchChange: (value: string) => void;
   onMinPriceChange: (value: string) => void;
   onMaxPriceChange: (value: string) => void;
@@ -48,7 +59,7 @@ interface BestSellingSectionProps {
   onClearFilters: () => void;
   onToggleWishlist: (productId: string) => void;
   onToggleCompare?: (productId: string) => void;
-  onAddToCart: (product: Product, quantity: number) => AddToCartResult | void;
+  onAddToCart: (product: Product, quantity: number, variant?: string) => AddToCartResult | void;
   onOpenDetail: (product: Product) => void;
   onRequestRestockAlert?: (product: Product) => void;
 }
@@ -79,16 +90,18 @@ const BRAND_PLATFORMS = [
   'Yahboom',
 ];
 
-const INITIAL_PAGE_SIZE = 24;
-const PAGE_INCREMENT = 12;
+const INITIAL_PAGE_SIZE = 36;
+const PAGE_INCREMENT = 16;
 
 type DiscoveryTab = 'all' | 'best-sellers' | 'new-arrivals' | 'makers';
 
 export const BestSellingSection: React.FC<BestSellingSectionProps> = ({
   products,
   allProducts,
+  language = 'en',
   categories,
   activeCategory,
+  compatibleMcus = [],
   searchQuery,
   minPrice,
   maxPrice,
@@ -99,6 +112,8 @@ export const BestSellingSection: React.FC<BestSellingSectionProps> = ({
   compareIds = [],
   cartQtyByProductId = {},
   onSelectCategory,
+  onToggleCompatibleMcu,
+  onClearCompatibleMcus,
   onSearchChange,
   onMinPriceChange,
   onMaxPriceChange,
@@ -118,6 +133,7 @@ export const BestSellingSection: React.FC<BestSellingSectionProps> = ({
   const [visibleCount, setVisibleCount] = useState<number>(INITIAL_PAGE_SIZE);
   const [openSections, setOpenSections] = useState({
     categories: true,
+    compatibility: true,
     sort: true,
     brand: true,
     price: true,
@@ -152,6 +168,24 @@ export const BestSellingSection: React.FC<BestSellingSectionProps> = ({
     return map;
   }, [sourcePool]);
 
+  const compatibilityCounts = useMemo(() => {
+    const map: Record<McuCompatibilityId, number> = {
+      esp32: 0,
+      arduino: 0,
+      'raspberry-pi': 0,
+      stm32: 0,
+      jetson: 0,
+    };
+    for (const p of sourcePool) {
+      for (const opt of MCU_COMPATIBILITY_PLATFORMS) {
+        if (isProductCompatibleWithMcu(p, opt.id)) {
+          map[opt.id] += 1;
+        }
+      }
+    }
+    return map;
+  }, [sourcePool]);
+
   const availableBrands = useMemo(() => {
     return BRAND_PLATFORMS.filter((brand) =>
       sourcePool.some((p) => {
@@ -182,7 +216,7 @@ export const BestSellingSection: React.FC<BestSellingSectionProps> = ({
 
   useEffect(() => {
     setVisibleCount(INITIAL_PAGE_SIZE);
-  }, [activeCategory, searchQuery, minPrice, maxPrice, availabilityFilter, sortBy, selectedBrand, discoveryTab]);
+  }, [activeCategory, compatibleMcus, searchQuery, minPrice, maxPrice, availabilityFilter, sortBy, selectedBrand, discoveryTab]);
 
   const paginatedProducts = useMemo(
     () => displayedProducts.slice(0, visibleCount),
@@ -200,6 +234,7 @@ export const BestSellingSection: React.FC<BestSellingSectionProps> = ({
   const hasAnyFilter = Boolean(
     searchQuery.trim() ||
       activeCategory !== 'all' ||
+      compatibleMcus.length > 0 ||
       sortBy !== 'featured' ||
       minPrice.trim() ||
       maxPrice.trim() ||
@@ -210,6 +245,7 @@ export const BestSellingSection: React.FC<BestSellingSectionProps> = ({
 
   const activeAdvancedCount =
     (activeCategory !== 'all' ? 1 : 0) +
+    (compatibleMcus.length > 0 ? 1 : 0) +
     (minPrice.trim() || maxPrice.trim() ? 1 : 0) +
     (availabilityFilter !== 'all' ? 1 : 0) +
     (selectedBrand !== 'all' ? 1 : 0);
@@ -218,6 +254,7 @@ export const BestSellingSection: React.FC<BestSellingSectionProps> = ({
     playTapSound();
     setSelectedBrand('all');
     setDiscoveryTab('all');
+    onClearCompatibleMcus?.();
     onClearFilters();
   };
 
@@ -345,6 +382,89 @@ export const BestSellingSection: React.FC<BestSellingSectionProps> = ({
                     {catCount}
                   </span>
                 </a>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      {/* Microcontroller Compatibility */}
+      <div className="pt-4 border-t border-slate-100">
+        {renderSectionToggle(
+          t(language, 'filter.compatibility'),
+          'compatibility',
+          <Cpu className="w-3.5 h-3.5 text-[#087BFF]" />
+        )}
+        {openSections.compatibility && (
+          <div className="animate-accordion-reveal mt-2.5 space-y-1">
+            <button
+              type="button"
+              onClick={() => {
+                playTapSound();
+                onClearCompatibleMcus?.();
+              }}
+              className={`motion-row w-full flex items-center justify-between px-2.5 py-2 rounded-xl text-xs font-medium transition-colors ${
+                compatibleMcus.length === 0
+                  ? 'bg-[#F3F7FC] text-[#087BFF] font-bold'
+                  : 'text-[#334155] hover:bg-[#F8FAFC]'
+              }`}
+            >
+              <span className="flex items-center gap-2.5 min-w-0">
+                <span
+                  className={`w-4 h-4 rounded-md border flex items-center justify-center shrink-0 transition-colors ${
+                    compatibleMcus.length === 0
+                      ? 'bg-[#087BFF] border-[#087BFF] text-white'
+                      : 'bg-white border-slate-300'
+                  }`}
+                >
+                  {compatibleMcus.length === 0 && <Check className="w-2.5 h-2.5" strokeWidth={3} />}
+                </span>
+                <span className="truncate">{t(language, 'filter.allPlatforms')}</span>
+              </span>
+              <span className="font-mono text-[11px] tabular-nums text-[#64748B] ml-2">
+                {sourcePool.length}
+              </span>
+            </button>
+
+            {MCU_COMPATIBILITY_PLATFORMS.map((platform) => {
+              const selected = compatibleMcus.includes(platform.id);
+              const count = compatibilityCounts[platform.id] ?? 0;
+              return (
+                <button
+                  key={platform.id}
+                  type="button"
+                  onClick={() => {
+                    playTapSound();
+                    onToggleCompatibleMcu?.(platform.id);
+                  }}
+                  aria-pressed={selected}
+                  className={`motion-row w-full flex items-center justify-between px-2.5 py-2 rounded-xl text-xs font-medium transition-colors text-left ${
+                    selected
+                      ? 'bg-[#F3F7FC] text-[#087BFF] font-bold'
+                      : 'text-[#334155] hover:bg-[#F8FAFC]'
+                  }`}
+                >
+                  <span className="flex items-center gap-2.5 min-w-0">
+                    <span
+                      className={`w-4 h-4 rounded-md border flex items-center justify-center shrink-0 transition-colors ${
+                        selected
+                          ? 'bg-[#087BFF] border-[#087BFF] text-white'
+                          : 'bg-white border-slate-300'
+                      }`}
+                    >
+                      {selected && <Check className="w-2.5 h-2.5" strokeWidth={3} />}
+                    </span>
+                    <span className="min-w-0">
+                      <span className="block truncate">{platform.label}</span>
+                      <span className="block font-mono text-[10px] font-normal text-[#64748B] truncate">
+                        {platform.voltageHint}
+                      </span>
+                    </span>
+                  </span>
+                  <span className="font-mono text-[11px] tabular-nums text-[#64748B] shrink-0 ml-2">
+                    {count}
+                  </span>
+                </button>
               );
             })}
           </div>
@@ -755,6 +875,22 @@ export const BestSellingSection: React.FC<BestSellingSectionProps> = ({
                   <X className="w-3 h-3 text-[#64748B]" />
                 </button>
               )}
+              {compatibleMcus.map((mcuId) => {
+                const plat = MCU_COMPATIBILITY_PLATFORMS.find((p) => p.id === mcuId);
+                if (!plat) return null;
+                return (
+                  <button
+                    key={mcuId}
+                    type="button"
+                    onClick={() => onToggleCompatibleMcu?.(mcuId)}
+                    className="animate-pop-in motion-pill inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#EFF6FF] border border-[#087BFF]/30 text-[#071A3D] font-medium hover:border-[#087BFF]"
+                  >
+                    <Cpu className="w-3 h-3 text-[#087BFF]" />
+                    <span>Works w/ {plat.shortLabel}</span>
+                    <X className="w-3 h-3 text-[#64748B]" />
+                  </button>
+                );
+              })}
               {selectedBrand !== 'all' && (
                 <button
                   type="button"
@@ -833,6 +969,7 @@ export const BestSellingSection: React.FC<BestSellingSectionProps> = ({
                     <ProductCard
                       product={product}
                       layout="list"
+                      language={language}
                       categoryDisplayName={categoryLabels[product.category]}
                       highlightQuery={searchQuery}
                       isWishlisted={wishlistIds.includes(product.id)}
@@ -863,6 +1000,7 @@ export const BestSellingSection: React.FC<BestSellingSectionProps> = ({
                     <ProductCard
                       product={product}
                       layout="grid"
+                      language={language}
                       categoryDisplayName={categoryLabels[product.category]}
                       highlightQuery={searchQuery}
                       isWishlisted={wishlistIds.includes(product.id)}

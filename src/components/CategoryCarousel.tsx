@@ -12,8 +12,8 @@ interface CategoryCarouselProps {
   onSelectCategory: (id: CategoryId) => void;
 }
 
-const MOBILE_INITIAL_COUNT = 4;
-const DESKTOP_INITIAL_COUNT = 8;
+const MOBILE_INITIAL_COUNT = 6;
+const DESKTOP_INITIAL_COUNT = 12;
 
 const CATEGORY_SUBTITLES: Record<string, string> = {
   microcontrollers: 'ESP32, Arduino & Raspberry Pi boards',

@@ -23,12 +23,23 @@ import {
   Plus,
   Printer,
   Radio,
+  Share2,
   ShieldCheck,
   Star,
   Trash2,
   Truck,
   X,
 } from 'lucide-react';
+import { t } from '../lib/i18n';
+import {
+  BD_DELIVERY_ZONES,
+  COURIER_PARTNERS,
+  calculateCartBulkDiscount,
+  encodeSharedCartUrl,
+  getBulkDiscountPercent,
+  getBulkUnitPrice,
+  getZoneDeliveryQuote,
+} from '../lib/makerTools';
 import { trackVisitorVisit } from '../lib/visitorTracker';
 import {
   calculateOrderRewardPoints,
@@ -51,6 +62,7 @@ import {
 } from '../lib/giftCard';
 import {
   buildOrderReceiptPdf,
+  buildUniversityQuotationPdf,
   formatReceiptDateTime,
   generateOrderTrackingQrDataUrl,
   triggerPdfDownload,
@@ -64,11 +76,13 @@ import {
 } from '../lib/sound';
 import {
   CartItem,
+  CourierPartner,
   CustomerRewardBalance,
   GiftCardReward,
   OrderReceipt,
   Product,
   PromoCode,
+  StoreLanguage,
   StoredOrder,
 } from '../types/store';
 import { AnimatedCartIcon } from './AnimatedCartIcon';
@@ -90,6 +104,7 @@ interface CartDrawerProps {
   startInCheckout?: boolean;
   user: User | null;
   hasPlacedOrderBefore: boolean;
+  language?: StoreLanguage;
   onOpenAuth: () => void;
   onClose: () => void;
   onUpdateQty: (productId: string, variant: string | undefined, delta: number) => void;
@@ -131,6 +146,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
   startInCheckout = false,
   user,
   hasPlacedOrderBefore,
+  language = 'en',
   onOpenAuth,
   onClose,
   onUpdateQty,
@@ -152,6 +168,15 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
   const [cartPulsing, setCartPulsing] = useState(false);
   const prevPulseKeyRef = useRef(cartPulseKey);
   const prevUserUidRef = useRef<string | null>(user?.uid ?? null);
+
+  // Engineering Quote & Share Cart State
+  const [courierPartner, setCourierPartner] = useState<CourierPartner>('Steadfast');
+  const [shareCopied, setShareCopied] = useState(false);
+  const [quoteFormOpen, setQuoteFormOpen] = useState(false);
+  const [quoteInstitution, setQuoteInstitution] = useState('');
+  const [quoteDepartment, setQuoteDepartment] = useState('');
+  const [quoteAttn, setQuoteAttn] = useState(user?.displayName || '');
+  const [generatingQuote, setGeneratingQuote] = useState(false);
 
   // Checkout Form State
   const [customerName, setCustomerName] = useState(user?.displayName || '');
@@ -396,7 +421,23 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
       ? Math.round((appliedRewardPoints / 100) * REWARD_BDT_PER_100_POINTS)
       : 0;
 
-  const discount = Math.min(subtotal, promoOrGiftDiscount + rewardDiscount);
+  const bulkDiscount = calculateCartBulkDiscount(items);
+  const hasCompleteKitBundle =
+    items.some((i) => i.product.category === 'microcontrollers') &&
+    items.some((i) => i.product.category === 'sensors') &&
+    items.some((i) => i.product.category === 'motors' || i.product.category === 'robotics-kits') &&
+    items.some((i) => i.product.category === 'power' || i.product.category === 'tools' || i.product.category === 'components');
+  const kitBundleDiscount = hasCompleteKitBundle
+    ? Math.max(0, Math.round((subtotal - bulkDiscount) * 0.08))
+    : 0;
+
+  const subtotalAfterKitAndBulk = Math.max(0, subtotal - bulkDiscount - kitBundleDiscount);
+  const cappedPromoOrGiftDiscount = Math.min(subtotalAfterKitAndBulk, promoOrGiftDiscount);
+
+  const discount = Math.min(
+    subtotal,
+    bulkDiscount + kitBundleDiscount + cappedPromoOrGiftDiscount + rewardDiscount
+  );
   const discountedSubtotal = Math.max(0, subtotal - discount);
   const giftCardPreview = calculateGiftCardDiscount(discountedSubtotal);
   const earnedPointsPreview = calculateOrderRewardPoints({
@@ -412,10 +453,62 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
     discount,
   });
   const remainingForReward = Math.max(0, MIN_ORDER_FOR_REWARD_BDT - discountedSubtotal);
-  const isInsideDhaka = district === 'Dhaka Metro';
-  const estimatedDeliveryWindow = isInsideDhaka ? '2–3 days' : '2–4 days';
-  const deliveryFee = items.length > 0 ? (isInsideDhaka ? 80 : 150) : 0;
+  const deliveryQuote = getZoneDeliveryQuote(district, courierPartner);
+  const estimatedDeliveryWindow = deliveryQuote.etaWindowLabel;
+  const deliveryFee = items.length > 0 ? deliveryQuote.fee : 0;
   const total = discountedSubtotal + deliveryFee;
+
+  const handleShareCartLink = async () => {
+    const url = encodeSharedCartUrl(items);
+    if (!url) return;
+    try {
+      await navigator.clipboard.writeText(url);
+      playVoucherCopySound();
+      setShareCopied(true);
+      window.setTimeout(() => setShareCopied(false), 2200);
+    } catch {
+      setShareCopied(false);
+    }
+  };
+
+  const handleDownloadLabQuotation = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (generatingQuote || items.length === 0) return;
+    setGeneratingQuote(true);
+    try {
+      const refCode = `QT-${Date.now().toString().slice(-6)}`;
+      const { blob, filename } = await buildUniversityQuotationPdf({
+        quoteRef: refCode,
+        institutionName: quoteInstitution.trim() || 'University Robotics & Embedded Lab',
+        departmentName: quoteDepartment.trim() || undefined,
+        attentionTo: quoteAttn.trim() || customerName.trim() || 'Lab Procurement Coordinator',
+        phone: phone.trim() || undefined,
+        email: user?.email || undefined,
+        district,
+        courierName: courierPartner,
+        items: items.map((item) => ({
+          sku: item.product.sku,
+          name: item.product.name,
+          variant: item.variant,
+          quantity: item.quantity,
+          baseUnitPrice: item.product.price,
+          discountedUnitPrice: getBulkUnitPrice(item.product.price, item.quantity),
+        })),
+        subtotal,
+        bulkDiscount: bulkDiscount + kitBundleDiscount,
+        couponCode: effectiveCoupon ?? undefined,
+        couponDiscount: cappedPromoOrGiftDiscount + rewardDiscount,
+        deliveryFee,
+        total,
+        notes: orderNotes.trim() || undefined,
+      });
+      triggerPdfDownload(blob, filename);
+      playSuccessSound();
+      setQuoteFormOpen(false);
+    } finally {
+      setGeneratingQuote(false);
+    }
+  };
 
   const hasOutOfStockInCart = items.some((item) => item.product.stock <= 0);
 
@@ -762,7 +855,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
         role="dialog"
         aria-modal="true"
         aria-label="Shopping cart and checkout"
-        className="animate-drawer-in relative z-10 w-full max-w-md bg-white h-dvh shadow-2xl flex flex-col border-l border-slate-200 overflow-hidden"
+        className="animate-drawer-in relative z-10 w-full max-w-2xl bg-white h-dvh shadow-2xl flex flex-col border-l border-slate-200 overflow-hidden"
       >
         {/* Drawer Header */}
         <div className="bg-gradient-to-r from-[#F1F5F9] via-[#F5F8FC] to-[#EEF4FF] border-b border-slate-200 shrink-0">
@@ -806,7 +899,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
               <div className="min-w-0">
                 <div className="flex items-center gap-2">
                   <h2 className="font-display text-base sm:text-lg font-bold text-[#071A3B] truncate">
-                    {step === 'cart' && 'Your Hardware Cart'}
+                    {step === 'cart' && t(language, 'cart.title')}
                     {step === 'checkout' && 'Delivery & Payment'}
                     {step === 'receipt' && 'Order Confirmed'}
                   </h2>
@@ -1357,7 +1450,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                   </button>
                 </div>
 
-                <div className="space-y-2.5">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   {emptyRecommendations.map((prod, idx) => {
                     const hasDiscount = Boolean(prod.originalPrice && prod.originalPrice > prod.price);
                     const discountPct =
@@ -1466,7 +1559,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
           </div>
         ) : step === 'cart' ? (
           <>
-            <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-3.5 bg-[#F8FAFC]/65">
+            <div className="flex-1 overflow-y-auto p-5 sm:p-6 space-y-4 bg-[#F8FAFC]/65">
               {/* Courier Rates + Animated Gift Card / Reward Milestone Progress */}
               <div className="rounded-2xl bg-gradient-to-br from-[#071A3B] via-[#0B2350] to-[#0E2F6B] text-white border border-[#1B3E78] p-4 text-xs space-y-2.5 shadow-[0_12px_28px_-14px_rgba(7,26,61,0.45)]">
                 <div className="flex flex-wrap items-center justify-between gap-1.5 text-[11px]">
@@ -1527,7 +1620,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                 </div>
               </div>
 
-              <div className="space-y-2.5">
+              <div className="space-y-3">
                 {items.map((item, idx) => {
                   const outOfStock = item.product.stock <= 0;
                   const atStockLimit = item.quantity >= item.product.stock;
@@ -1535,9 +1628,9 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                     <div
                       key={`${item.product.id}-${item.variant ?? ''}`}
                       style={{ animationDelay: `${Math.min(idx * 45, 220)}ms` }}
-                      className="animate-cart-enter group rounded-2xl border border-slate-200/90 hover:border-[#087BFF]/45 bg-white p-3.5 shadow-[0_4px_14px_-8px_rgba(7,26,61,0.08)] hover:shadow-[0_12px_24px_-12px_rgba(8,123,255,0.16)] transition-all duration-200 flex gap-3.5"
+                      className="animate-cart-enter group rounded-2xl border border-slate-200/90 hover:border-[#087BFF]/45 bg-white p-4 shadow-[0_4px_14px_-8px_rgba(7,26,61,0.08)] hover:shadow-[0_12px_24px_-12px_rgba(8,123,255,0.16)] transition-all duration-200 flex gap-4"
                     >
-                      <div className="w-[74px] h-[74px] rounded-xl bg-[#F5F8FC] border border-slate-200/80 p-1.5 shrink-0 flex items-center justify-center overflow-hidden">
+                      <div className="w-20 h-20 rounded-xl bg-[#F5F8FC] border border-slate-200/80 p-2 shrink-0 flex items-center justify-center overflow-hidden">
                         <HardwareArtwork
                           kind={item.product.artwork}
                           imageUrl={item.product.imageUrl}
@@ -1602,13 +1695,26 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                           </div>
 
                           <div className="text-right">
-                            <span className="font-mono text-sm font-extrabold text-[#071A3B] tabular-nums block leading-tight">
-                              ৳{(item.product.price * item.quantity).toLocaleString('en-IN')}
-                            </span>
-                            {item.quantity > 1 && (
-                              <span className="font-mono text-[10px] text-[#64748B] tabular-nums">
-                                ৳{item.product.price.toLocaleString('en-IN')} each
-                              </span>
+                            {getBulkDiscountPercent(item.quantity) > 0 ? (
+                              <>
+                                <span className="font-mono text-sm font-extrabold text-emerald-700 tabular-nums block leading-tight">
+                                  ৳{(getBulkUnitPrice(item.product.price, item.quantity) * item.quantity).toLocaleString('en-IN')}
+                                </span>
+                                <span className="font-mono text-[10px] text-[#64748B] tabular-nums">
+                                  ৳{getBulkUnitPrice(item.product.price, item.quantity).toLocaleString('en-IN')}/ea (-{getBulkDiscountPercent(item.quantity)}%)
+                                </span>
+                              </>
+                            ) : (
+                              <>
+                                <span className="font-mono text-sm font-extrabold text-[#071A3B] tabular-nums block leading-tight">
+                                  ৳{(item.product.price * item.quantity).toLocaleString('en-IN')}
+                                </span>
+                                {item.quantity > 1 && (
+                                  <span className="font-mono text-[10px] text-[#64748B] tabular-nums">
+                                    ৳{item.product.price.toLocaleString('en-IN')} each
+                                  </span>
+                                )}
+                              </>
                             )}
                           </div>
                         </div>
@@ -1616,6 +1722,98 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                     </div>
                   );
                 })}
+              </div>
+
+              {/* Share Cart Link & Official University/Lab PDF Quotation Bar */}
+              <div className="rounded-xl border border-slate-200 bg-white p-3 space-y-2.5">
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={handleShareCartLink}
+                    className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 bg-[#F5F8FC] hover:border-[#0866F5] text-xs font-semibold text-[#071A3B] transition-colors cursor-pointer"
+                  >
+                    <Share2 className="w-3.5 h-3.5 text-[#0866F5]" />
+                    <span>{shareCopied ? t(language, 'cart.copiedLink') : t(language, 'cart.shareCart')}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setQuoteFormOpen((prev) => !prev)}
+                    className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-[#071A3B] bg-[#071A3B] hover:bg-[#0866F5] hover:border-[#0866F5] text-xs font-semibold text-white transition-colors cursor-pointer"
+                  >
+                    <FileText className="w-3.5 h-3.5" />
+                    <span>{t(language, 'cart.officialQuote')}</span>
+                  </button>
+                </div>
+
+                {quoteFormOpen && (
+                  <form onSubmit={handleDownloadLabQuotation} className="pt-2 border-t border-slate-100 space-y-2">
+                    <input
+                      type="text"
+                      value={quoteInstitution}
+                      onChange={(e) => setQuoteInstitution(e.target.value)}
+                      placeholder="University / Lab Name (e.g. BUET Robotics Society)"
+                      className="w-full border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs"
+                    />
+                    <div className="grid grid-cols-2 gap-2">
+                      <input
+                        type="text"
+                        value={quoteDepartment}
+                        onChange={(e) => setQuoteDepartment(e.target.value)}
+                        placeholder="Dept (e.g. EEE / CSE)"
+                        className="border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs"
+                      />
+                      <input
+                        type="text"
+                        value={quoteAttn}
+                        onChange={(e) => setQuoteAttn(e.target.value)}
+                        placeholder="Attention To"
+                        className="border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs"
+                      />
+                    </div>
+                    <button
+                      type="submit"
+                      disabled={generatingQuote}
+                      className="w-full py-2 rounded-lg bg-[#0866F5] hover:bg-[#0654CC] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      <span>{generatingQuote ? 'Generating A4 Quote...' : 'Download Proforma Quotation (PDF)'}</span>
+                    </button>
+                  </form>
+                )}
+
+                {/* District & Courier Partner Estimator */}
+                <div className="pt-2 border-t border-slate-100 space-y-1.5">
+                  <div className="flex items-center justify-between text-[11px]">
+                    <span className="font-semibold text-[#071A3B]">{t(language, 'cart.courierEtaLabel')}</span>
+                    <span className="font-mono font-bold text-[#0866F5]">{deliveryQuote.etaWindowLabel}</span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <select
+                      value={district}
+                      onChange={(e) => setDistrict(e.target.value)}
+                      aria-label="Delivery District"
+                      className="border border-slate-200 rounded-lg px-2 py-1.5 text-[11px] bg-[#F8FAFC]"
+                    >
+                      {BD_DELIVERY_ZONES.map((z) => (
+                        <option key={z.id} value={z.name}>
+                          {z.name} (৳{z.fee})
+                        </option>
+                      ))}
+                    </select>
+                    <select
+                      value={courierPartner}
+                      onChange={(e) => setCourierPartner(e.target.value as CourierPartner)}
+                      aria-label="Courier Partner"
+                      className="border border-slate-200 rounded-lg px-2 py-1.5 text-[11px] bg-[#F8FAFC]"
+                    >
+                      {COURIER_PARTNERS.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
               </div>
 
               {/* Frequently Paired Add-Ons */}
@@ -1629,11 +1827,11 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                       Compatible Add-ons
                     </span>
                   </div>
-                  <div className="flex gap-2.5 overflow-x-auto no-scrollbar pb-1">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                     {pairableRecommendations.map((prod) => (
                       <div
                         key={prod.id}
-                        className="motion-card group shrink-0 w-[212px] rounded-xl border border-slate-200/90 bg-white p-2.5 flex items-center gap-2.5 hover:border-[#087BFF]/55 shadow-[0_4px_12px_-10px_rgba(7,26,61,0.12)] transition-all"
+                        className="motion-card group rounded-xl border border-slate-200/90 bg-white p-3 flex items-center gap-3 hover:border-[#087BFF]/55 shadow-[0_4px_12px_-10px_rgba(7,26,61,0.12)] transition-all"
                       >
                         <button
                           type="button"
@@ -1875,15 +2073,31 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
             </div>
 
             {/* Cart Footer Summary */}
-            <div className="p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] border-t border-slate-200 bg-[#F5F8FC] space-y-3 shrink-0">
+            <div className="px-5 sm:px-6 py-4 sm:py-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] border-t border-slate-200 bg-[#F5F8FC] space-y-3 shrink-0">
               <div className="space-y-1.5 text-xs">
                 <div className="flex justify-between text-[#64748B]">
-                  <span>Subtotal</span>
+                  <span>{t(language, 'cart.subtotal')}</span>
                   <span className="font-mono tabular-nums text-[#101828]">
                     ৳{subtotal.toLocaleString('en-IN')}
                   </span>
                 </div>
-                {promoOrGiftDiscount > 0 && effectivePromo && (
+                {bulkDiscount > 0 && (
+                  <div className="flex justify-between text-emerald-700 font-medium">
+                    <span>{t(language, 'cart.bulkSavings')}</span>
+                    <span className="font-mono tabular-nums">
+                      -৳{bulkDiscount.toLocaleString('en-IN')}
+                    </span>
+                  </div>
+                )}
+                {kitBundleDiscount > 0 && (
+                  <div className="flex justify-between text-emerald-700 font-medium">
+                    <span>Complete 4-Part Kit Bonus (-8%)</span>
+                    <span className="font-mono tabular-nums">
+                      -৳{kitBundleDiscount.toLocaleString('en-IN')}
+                    </span>
+                  </div>
+                )}
+                {cappedPromoOrGiftDiscount > 0 && effectivePromo && (
                   <div className="flex justify-between text-emerald-700 font-medium">
                     <span>
                       Promo {effectivePromo.code} (
@@ -1893,15 +2107,15 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                       )
                     </span>
                     <span className="font-mono tabular-nums">
-                      -৳{promoOrGiftDiscount.toLocaleString('en-IN')}
+                      -৳{cappedPromoOrGiftDiscount.toLocaleString('en-IN')}
                     </span>
                   </div>
                 )}
-                {promoOrGiftDiscount > 0 && activeGiftCard && (
+                {cappedPromoOrGiftDiscount > 0 && activeGiftCard && (
                   <div className="flex justify-between text-[#0866F5] font-semibold">
                     <span>Gift Card ({activeGiftCard.code})</span>
                     <span className="font-mono tabular-nums">
-                      -৳{promoOrGiftDiscount.toLocaleString('en-IN')}
+                      -৳{cappedPromoOrGiftDiscount.toLocaleString('en-IN')}
                     </span>
                   </div>
                 )}
@@ -1925,16 +2139,21 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                   </span>
                 </div>
                 <div className="flex justify-between text-[#64748B]">
-                  <span>Shipping Estimate ({estimatedDeliveryWindow})</span>
+                  <span>{courierPartner} ({estimatedDeliveryWindow})</span>
                   <span className="font-mono tabular-nums text-[#101828]">
                     ৳{deliveryFee}
                   </span>
                 </div>
                 <div className="flex justify-between text-base font-bold text-[#071A3B] pt-2 border-t border-slate-200">
-                  <span>Total</span>
+                  <span>{t(language, 'cart.total')}</span>
                   <span className="font-mono tabular-nums">৳{total.toLocaleString('en-IN')}</span>
                 </div>
               </div>
+
+              <p className="text-[10.5px] text-slate-600 flex items-start gap-1.5 leading-snug">
+                <ShieldCheck className="w-3.5 h-3.5 text-[#0D9488] shrink-0 mt-0.5" />
+                <span>{t(language, 'cart.qcGuarantee')}</span>
+              </p>
 
               {!user && (
                 <p className="text-[11px] text-[#071A3B] bg-[#EFF6FF] border border-blue-100 rounded-lg px-3 py-2 flex items-center gap-2">
@@ -2101,24 +2320,36 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
 
               <div>
                 <label htmlFor="chk-district" className="block text-xs font-semibold text-[#101828] mb-1">
-                  Delivery Zone
+                  Delivery Zone &amp; Courier Partner
                 </label>
-                <select
-                  id="chk-district"
-                  value={district}
-                  onChange={(e) => setDistrict(e.target.value)}
-                  className="w-full h-10 px-3 rounded-lg border border-slate-200 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#0866F5] transition-colors"
-                >
-                  <option value="Dhaka Metro">Inside Dhaka — Dhaka Metro (2–3 days · ৳80)</option>
-                  <option value="Chattogram">Outside Dhaka — Chattogram (2–4 days · ৳150)</option>
-                  <option value="Sylhet">Outside Dhaka — Sylhet (2–4 days · ৳150)</option>
-                  <option value="Rajshahi">Outside Dhaka — Rajshahi (2–4 days · ৳150)</option>
-                  <option value="Khulna">Outside Dhaka — Khulna (2–4 days · ৳150)</option>
-                  <option value="Gazipur / Savar">Outside Dhaka — Gazipur / Savar (2–4 days · ৳150)</option>
-                  <option value="Other District">Outside Dhaka — Other District (2–4 days · ৳150)</option>
-                </select>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <select
+                    id="chk-district"
+                    value={district}
+                    onChange={(e) => setDistrict(e.target.value)}
+                    className="w-full h-10 px-3 rounded-lg border border-slate-200 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#0866F5] transition-colors"
+                  >
+                    {BD_DELIVERY_ZONES.map((z) => (
+                      <option key={z.id} value={z.name}>
+                        {z.name} (৳{z.fee})
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    value={courierPartner}
+                    onChange={(e) => setCourierPartner(e.target.value as CourierPartner)}
+                    aria-label="Courier Partner"
+                    className="w-full h-10 px-3 rounded-lg border border-slate-200 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#0866F5] transition-colors"
+                  >
+                    {COURIER_PARTNERS.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
                 <p className="mt-1.5 text-[11px] text-[#64748B]">
-                  Estimated delivery: <strong className="text-[#101828]">{estimatedDeliveryWindow}</strong> · Charge:{' '}
+                  ETA via {courierPartner}: <strong className="text-[#101828]">{estimatedDeliveryWindow}</strong> · Charge:{' '}
                   <strong className="font-mono text-[#101828]">৳{deliveryFee}</strong>
                 </p>
               </div>
@@ -2292,7 +2523,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                   </div>
                 )}
                 <div className="flex justify-between text-[#64748B]">
-                  <span>Delivery ({isInsideDhaka ? 'Inside Dhaka' : 'Outside Dhaka'} · {estimatedDeliveryWindow})</span>
+                  <span>Delivery ({deliveryQuote.zone.areaType} · {courierPartner} · {estimatedDeliveryWindow})</span>
                   <span className="font-mono tabular-nums text-[#101828]">৳{deliveryFee}</span>
                 </div>
                 <div className="flex justify-between text-[11px] text-[#475569]">

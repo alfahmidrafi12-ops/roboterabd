@@ -1,13 +1,15 @@
 import React, { useRef, useState } from 'react';
 import { Award, Banknote, Check, Mail, MapPin, MessageCircle, Phone, ShieldCheck, Truck } from 'lucide-react';
 import { QUICK_SEARCH_TAGS } from '../data/catalog';
-import { CategoryId, CategoryItem } from '../types/store';
+import { t } from '../lib/i18n';
+import { CategoryId, CategoryItem, StoreLanguage } from '../types/store';
 import { BrandLogo } from './BrandLogo';
 import { Reveal } from './Reveal';
 import { WHATSAPP_URL } from './WhatsAppButton';
 
 interface FooterSectionProps {
   categories: CategoryItem[];
+  language?: StoreLanguage;
   onQuickSearch: (term: string) => void;
   onSelectCategory: (id: CategoryId) => void;
   onNavigateSection: (sectionId: string) => void;
@@ -17,6 +19,7 @@ interface FooterSectionProps {
 
 export const FooterSection: React.FC<FooterSectionProps> = ({
   categories,
+  language = 'en',
   onQuickSearch,
   onSelectCategory,
   onNavigateSection,
@@ -87,7 +90,7 @@ export const FooterSection: React.FC<FooterSectionProps> = ({
             {
               icon: Truck,
               title: 'Nationwide Delivery',
-              desc: 'Inside Dhaka: 2–3 days (৳80) · Outside Dhaka: 2–4 days (৳150).',
+              desc: 'Dhaka Metro: ৳80 · Dhaka Suburbs: ৳110 · Nationwide 64 Districts: ৳150.',
             },
             {
               icon: ShieldCheck,
@@ -224,15 +227,15 @@ export const FooterSection: React.FC<FooterSectionProps> = ({
               </li>
               <li>
                 <a
-                  href="/bundles"
+                  href="/#maker-hub"
                   onClick={(e) => {
                     if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
                     e.preventDefault();
-                    onNavigateSection('bundles');
+                    onNavigateSection('maker-hub');
                   }}
                   className="motion-link hover:text-[#00CFFF] transition-colors inline-block"
                 >
-                  Robotics Kits
+                  {t(language, 'nav.makerHub')} &amp; BOM
                 </a>
               </li>
               <li>
@@ -321,7 +324,7 @@ export const FooterSection: React.FC<FooterSectionProps> = ({
               © {new Date().getFullYear()} Robotera BD. All rights reserved.
             </p>
             <div className="flex flex-wrap items-center gap-4">
-              <span>Shipping: Dhaka 2–3d (৳80) · Outside 2–4d (৳150) · 7-Day Returns</span>
+              <span>Shipping: Dhaka ৳80 · Suburbs ৳110 · Outside ৳150 · 7-Day Replacement</span>
               {onSecretAdminTrigger && (
                 <button
                   type="button"
