@@ -60,6 +60,7 @@ import {
   playTapSound,
 } from '../lib/sound';
 import { resolveProductVideo } from '../lib/video';
+import { BrowserNotificationCapability } from '../lib/browserNotifications';
 import {
   combineCartVariant,
   getOptionEffectivePrice,
@@ -90,6 +91,8 @@ interface ProductModalProps {
   defaultEmail?: string | null;
   watchedAlert?: LocalPriceWatch | null;
   watchedRestock?: LocalRestockWatch | null;
+  browserNotifCapability?: BrowserNotificationCapability;
+  browserRestockEnabled?: boolean;
   user?: User | null;
   userOrders?: StoredOrder[];
   language?: StoreLanguage;
@@ -107,6 +110,7 @@ interface ProductModalProps {
   onSelectProduct?: (product: Product) => void;
   onSubscribePriceDrop?: (product: Product, email: string) => Promise<void>;
   onSubscribeRestock?: (product: Product, email: string) => Promise<void>;
+  onEnableBrowserRestock?: () => Promise<boolean>;
 }
 
 const EMAIL_PATTERN = /^[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}$/;
@@ -158,6 +162,8 @@ export const ProductModal: React.FC<ProductModalProps> = ({
   defaultEmail,
   watchedAlert,
   watchedRestock,
+  browserNotifCapability,
+  browserRestockEnabled = false,
   user = null,
   userOrders = [],
   language = 'en',
@@ -170,6 +176,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
   onSelectProduct,
   onSubscribePriceDrop,
   onSubscribeRestock,
+  onEnableBrowserRestock,
 }) => {
   const [qty, setQty] = useState(1);
   const [selectedImageIndex, setSelectedImageIndex] = useState(0);
@@ -968,7 +975,10 @@ export const ProductModal: React.FC<ProductModalProps> = ({
               </div>
 
               <div className="mt-4 flex items-baseline gap-3 flex-wrap">
-                <span className="font-mono text-2xl sm:text-3xl font-bold text-[#071A3B] tabular-nums">
+                <span
+                  key={`${safeImageIndex}-${activeUnitPrice}`}
+                  className="animate-price-flash inline-block font-mono text-2xl sm:text-3xl font-bold text-[#071A3B] tabular-nums"
+                >
                   ৳{activeUnitPrice.toLocaleString('en-IN')}
                 </span>
                 {(hasDiscount && activeOriginalPrice) || bulkDiscountPct > 0 ? (
@@ -1236,9 +1246,57 @@ export const ProductModal: React.FC<ProductModalProps> = ({
                 )}
 
                 {/* Back-in-Stock Alert (Shown when Out of Stock) */}
-                {isOutOfStock && onSubscribeRestock && (
-                  <div className="pt-1">
-                    {restockSuccess ? (
+                {isOutOfStock && (
+                  <div className="pt-1 space-y-2">
+                    {onEnableBrowserRestock &&
+                      browserNotifCapability?.supported &&
+                      browserNotifCapability.permission !== 'denied' && (
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            if (!isWishlisted) {
+                              setHeartBurstKey((k) => k + 1);
+                              onToggleWishlist(product.id);
+                            }
+                            if (
+                              !browserRestockEnabled ||
+                              browserNotifCapability.permission !== 'granted'
+                            ) {
+                              await onEnableBrowserRestock();
+                            } else {
+                              playRestockBellSound();
+                            }
+                          }}
+                          className={`motion-press w-full h-10 px-3 rounded-xl border text-xs font-semibold inline-flex items-center justify-center gap-2 transition-colors ${
+                            isWishlisted &&
+                            browserRestockEnabled &&
+                            browserNotifCapability.permission === 'granted'
+                              ? 'bg-emerald-50 border-emerald-300 text-emerald-800'
+                              : 'bg-[#F5F8FC] hover:bg-[#EFF6FF] border-[#087BFF]/35 text-[#071A3D]'
+                          }`}
+                        >
+                          <BellRing
+                            className={`w-3.5 h-3.5 ${
+                              isWishlisted &&
+                              browserRestockEnabled &&
+                              browserNotifCapability.permission === 'granted'
+                                ? 'text-emerald-600 animate-bell-ring'
+                                : 'text-[#087BFF]'
+                            }`}
+                          />
+                          <span>
+                            {isWishlisted &&
+                            browserRestockEnabled &&
+                            browserNotifCapability.permission === 'granted'
+                              ? 'Browser Push Restock Alert Active (Wishlist)'
+                              : isWishlisted
+                              ? 'Enable Desktop & Mobile Browser Alert'
+                              : 'Save to Wishlist + Browser Restock Alert'}
+                          </span>
+                        </button>
+                      )}
+
+                    {onSubscribeRestock && (restockSuccess ? (
                       <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800 flex items-start gap-2">
                         <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
                         <span>{restockSuccess}</span>
@@ -1326,7 +1384,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
                           <p className="text-[11px] text-red-600 font-medium">{restockError}</p>
                         )}
                       </form>
-                    )}
+                    ))}
                   </div>
                 )}
 

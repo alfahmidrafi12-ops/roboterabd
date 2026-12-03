@@ -83,7 +83,7 @@ const ARTWORK_BACKDROPS: Record<
   },
 };
 
-const AUTO_INTERVAL_MS = 5000;
+const AUTO_INTERVAL_MS = 2000;
 
 interface BannerVisualStageProps {
   banner: BannerItem;
@@ -101,7 +101,7 @@ const BannerVisualStage: React.FC<BannerVisualStageProps> = ({ banner }) => {
           alt={banner.title || 'Featured Robotics Campaign'}
           referrerPolicy="no-referrer"
           decoding="async"
-          className="w-full h-full object-contain block transition-transform duration-500 ease-out group-hover:scale-[1.03]"
+          className="w-full h-full object-contain block transition-transform duration-300 ease-out group-hover:scale-[1.03]"
         />
       </div>
     );
@@ -187,7 +187,7 @@ const CampaignCardSlot: React.FC<CampaignCardSlotProps> = ({
   const exitAnim = direction === 'next' ? 'animate-banner-out-left' : 'animate-banner-out-right';
   const resolvedLink = resolveBannerLink(activeBanner.linkUrl);
 
-  const sharedCardClassName = `motion-card group relative text-left w-full rounded-2xl bg-[#F3F7FC] border border-slate-200/90 hover:border-[#087BFF]/65 shadow-[0_6px_24px_-10px_rgba(7,26,61,0.1)] hover:shadow-[0_14px_34px_-12px_rgba(8,123,255,0.22)] overflow-hidden flex flex-col focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087BFF] focus-visible:ring-offset-2 ${className}`;
+  const sharedCardClassName = `motion-card motion-card-rich group relative text-left w-full rounded-2xl bg-[#F3F7FC] border border-slate-200/90 hover:border-[#087BFF]/65 shadow-[0_6px_24px_-10px_rgba(7,26,61,0.1)] hover:shadow-[0_14px_34px_-12px_rgba(8,123,255,0.22)] overflow-hidden flex flex-col focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087BFF] focus-visible:ring-offset-2 ${className}`;
 
   const cardInnerContent = (
     <>
@@ -196,7 +196,7 @@ const CampaignCardSlot: React.FC<CampaignCardSlotProps> = ({
         {outgoingBanner && (
           <div
             key={`out-${cycleKey}-${outgoingBanner.id}`}
-            className={`absolute inset-0 z-10 pointer-events-none ${exitAnim}`}
+            className={`absolute inset-0 z-10 pointer-events-none will-change-transform ${exitAnim}`}
           >
             <BannerVisualStage banner={outgoingBanner} />
           </div>
@@ -204,7 +204,7 @@ const CampaignCardSlot: React.FC<CampaignCardSlotProps> = ({
 
         <div
           key={`in-${cycleKey}-${activeBanner.id}`}
-          className={`absolute inset-0 z-20 ${enterAnim}`}
+          className={`absolute inset-0 z-20 will-change-transform ${enterAnim}`}
         >
           <BannerVisualStage banner={activeBanner} />
         </div>
@@ -226,7 +226,7 @@ const CampaignCardSlot: React.FC<CampaignCardSlotProps> = ({
           {resolvedLink?.kind === 'external' ? (
             <ExternalLink className="w-3.5 h-3.5 text-[#087BFF] transition-transform duration-200 group-hover:translate-x-0.5" />
           ) : (
-            <ArrowRight className="w-3.5 h-3.5 text-[#087BFF] transition-transform duration-200 group-hover:translate-x-1" />
+            <ArrowRight className="w-3.5 h-3.5 text-[#087BFF] animate-arrow-glide transition-transform duration-200 group-hover:translate-x-1" />
           )}
         </span>
       </div>
@@ -296,6 +296,7 @@ export const ScrollingBannerSection: React.FC<ScrollingBannerSectionProps> = ({
   const [direction, setDirection] = useState<'next' | 'prev'>('next');
   const [cycleKey, setCycleKey] = useState(0);
   const [touchStartX, setTouchStartX] = useState<number | null>(null);
+  const [isPaused, setIsPaused] = useState(false);
 
   const activeRef = useRef(activeIndex);
   activeRef.current = activeIndex;
@@ -318,12 +319,12 @@ export const ScrollingBannerSection: React.FC<ScrollingBannerSectionProps> = ({
   };
 
   useEffect(() => {
-    if (count <= 1) return;
+    if (count <= 1 || isPaused) return;
     const timer = window.setInterval(() => {
       advanceTo((activeRef.current + 1) % count, 'next');
     }, AUTO_INTERVAL_MS);
     return () => window.clearInterval(timer);
-  }, [count, cycleKey]);
+  }, [count, cycleKey, isPaused]);
 
   if (count === 0) return null;
 
@@ -335,7 +336,7 @@ export const ScrollingBannerSection: React.FC<ScrollingBannerSectionProps> = ({
     if (touchStartX === null || count <= 1) return;
     const endX = e.changedTouches[0]?.clientX ?? touchStartX;
     const delta = touchStartX - endX;
-    if (Math.abs(delta) > 40) {
+    if (Math.abs(delta) > 24) {
       advanceTo(
         delta > 0 ? activeIndex + 1 : activeIndex - 1,
         delta > 0 ? 'next' : 'prev'
@@ -361,16 +362,16 @@ export const ScrollingBannerSection: React.FC<ScrollingBannerSectionProps> = ({
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-6">
             <div className="space-y-1.5 max-w-2xl">
               <div className="flex items-center gap-2.5">
-                <span className="w-6 h-[2px] rounded-full bg-[#087BFF]" aria-hidden="true" />
+                <span className="w-5 h-[2px] bg-[#087BFF]" aria-hidden="true" />
                 <p className="text-[11px] font-mono font-bold uppercase tracking-[0.14em] text-[#087BFF]">
-                  ROBOTERA BD / SPECIAL CAMPAIGNS
+                  Special Campaigns
                 </p>
               </div>
-              <h2 className="font-display text-2xl sm:text-[28px] font-bold text-[#071A3B] tracking-tight leading-tight">
+              <h2 className="font-display text-2xl sm:text-[28px] font-bold text-[#071A3B] tracking-tight leading-tight [text-wrap:balance]">
                 Featured Campaigns &amp; Offers
               </h2>
               <p className="text-xs sm:text-sm text-[#475569] leading-relaxed">
-                Discover the latest robotics launches, exclusive hardware deals and special offers.
+                Discover the latest robotics launches, exclusive hardware deals and seasonal bundles.
               </p>
             </div>
 
@@ -407,6 +408,8 @@ export const ScrollingBannerSection: React.FC<ScrollingBannerSectionProps> = ({
 
           {/* 2 Balanced Campaign Cards Side by Side on Desktop/Tablet, 1 Full-Width on Mobile */}
           <div
+            onMouseEnter={() => setIsPaused(true)}
+            onMouseLeave={() => setIsPaused(false)}
             onTouchStart={handleTouchStart}
             onTouchEnd={handleTouchEnd}
             className={`grid grid-cols-1 ${
@@ -435,7 +438,7 @@ export const ScrollingBannerSection: React.FC<ScrollingBannerSectionProps> = ({
             )}
           </div>
 
-          {/* Modern Pagination Indicators */}
+          {/* Modern Pagination Indicators with Animated Progress Fill */}
           {count > 1 && (
             <div className="mt-5 flex items-center justify-center gap-2">
               {activeBanners.map((banner, idx) => {
@@ -450,12 +453,22 @@ export const ScrollingBannerSection: React.FC<ScrollingBannerSectionProps> = ({
                     }}
                     aria-label={`View campaign ${idx + 1}: ${banner.title}`}
                     aria-current={isActive ? 'true' : undefined}
-                    className={`motion-press h-2 rounded-full transition-[width,background-color] duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087BFF] ${
+                    className={`motion-press relative h-2 rounded-full overflow-hidden transition-[width,background-color] duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087BFF] ${
                       isActive
-                        ? 'w-8 bg-gradient-to-r from-[#087BFF] to-[#00CFFF]'
+                        ? 'w-10 bg-slate-200'
                         : 'w-2 bg-slate-300 hover:bg-[#087BFF]/55'
                     }`}
-                  />
+                  >
+                    {isActive && (
+                      <span
+                        key={`${cycleKey}-${isPaused ? 'paused' : 'run'}`}
+                        aria-hidden="true"
+                        className={`block h-full w-full rounded-full bg-gradient-to-r from-[#087BFF] to-[#00CFFF] ${
+                          isPaused ? '' : 'animate-banner-progress'
+                        }`}
+                      />
+                    )}
+                  </button>
                 );
               })}
             </div>

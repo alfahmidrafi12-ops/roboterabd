@@ -300,20 +300,15 @@ export const FooterSection: React.FC<FooterSectionProps> = ({
               )}
             </div>
 
-            <div className="pt-2">
-              <p className="text-[11px] font-mono uppercase tracking-wider text-slate-400 mb-2.5">
+            <div className="pt-2 border-t border-white/10">
+              <p className="text-[11px] font-mono uppercase tracking-wider text-slate-400 mb-1.5">
                 Accepted Payment Channels
               </p>
-              <div className="flex flex-wrap gap-1.5 text-[11px] font-mono font-semibold text-white">
-                {['bKash', 'Nagad', 'SSLCommerz', 'Cash on Delivery'].map((ch) => (
-                  <span
-                    key={ch}
-                    className="motion-pill px-2.5 py-1 rounded-lg bg-white/[0.07] hover:bg-white/[0.14] border border-white/10 hover:border-[#00CFFF]/40 cursor-default"
-                  >
-                    {ch}
-                  </span>
-                ))}
-              </div>
+              <p className="font-mono text-xs font-medium text-slate-200 tracking-wide">
+                bKash <span aria-hidden="true" className="text-[#00CFFF] mx-1">·</span> Nagad{' '}
+                <span aria-hidden="true" className="text-[#00CFFF] mx-1">·</span> SSLCommerz{' '}
+                <span aria-hidden="true" className="text-[#00CFFF] mx-1">·</span> Cash on Delivery
+              </p>
             </div>
           </div>
         </div>

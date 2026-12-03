@@ -1,14 +1,14 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { User } from 'firebase/auth';
 import {
+  AlertTriangle,
   ArrowLeft,
   ArrowRight,
   Award,
   Check,
   CheckCircle2,
-  ClipboardCheck,
   Coins,
-  Copy,
+  Cpu,
   Download,
   ExternalLink,
   FileText,
@@ -19,7 +19,6 @@ import {
   LogIn,
   MapPin,
   Minus,
-  PackageCheck,
   Plus,
   Printer,
   Radio,
@@ -29,9 +28,11 @@ import {
   Trash2,
   Truck,
   X,
+  Zap,
 } from 'lucide-react';
 import { t } from '../lib/i18n';
 import {
+  analyzeCartWiringHealth,
   BD_DELIVERY_ZONES,
   COURIER_PARTNERS,
   calculateCartBulkDiscount,
@@ -89,6 +90,7 @@ import { AnimatedCartIcon } from './AnimatedCartIcon';
 import { BrandLogo } from './BrandLogo';
 import { DigitalGiftCard } from './DigitalGiftCard';
 import { HardwareArtwork } from './HardwareArtwork';
+import { OrderConfirmedHero, OrderSubmittingStage } from './OrderConfirmationHero';
 import { PrintReceiptSheet } from './PrintReceiptSheet';
 
 interface CartDrawerProps {
@@ -627,8 +629,8 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
     setSubmitting(true);
     setCheckoutError('');
 
-    const stageTimer1 = window.setTimeout(() => setDispatchStageIdx(1), 240);
-    const stageTimer2 = window.setTimeout(() => setDispatchStageIdx(2), 480);
+    const stageTimer1 = window.setTimeout(() => setDispatchStageIdx(1), 300);
+    const stageTimer2 = window.setTimeout(() => setDispatchStageIdx(2), 620);
 
     try {
       const giftNote = activeGiftCard
@@ -669,7 +671,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
 
       const rewardCard = generateGiftCardReward(newReceipt, user.uid);
 
-      const minAnimPromise = new Promise<void>((resolve) => window.setTimeout(resolve, 750));
+      const minAnimPromise = new Promise<void>((resolve) => window.setTimeout(resolve, 960));
       const writePromise = createOrderInFirestore(
         {
           orderId: orderNumber,
@@ -843,6 +845,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
   const totalUnitCount = items.reduce((sum, item) => sum + item.quantity, 0);
   const milestoneTarget = giftCardPreview.eligible ? MIN_ORDER_FOR_REWARD_BDT : MIN_GIFT_CARD_SPEND;
   const milestoneProgress = Math.min(1, Math.max(0.05, discountedSubtotal / milestoneTarget));
+  const wiringReport = analyzeCartWiringHealth(items, recommendedProducts);
 
   return (
     <div className="fixed inset-0 z-50 flex justify-end">
@@ -984,111 +987,18 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
         {/* Body Content */}
         {step === 'receipt' && receipt ? (
           <div className="flex-1 overflow-y-auto p-5 sm:p-6 space-y-4">
-            {/* Heroic Post-Order Animated Confirmation Card */}
-            <div className="relative overflow-hidden rounded-2xl bg-[#071A3B] text-white p-5 sm:p-6 border border-[#1B3E78]">
-              <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-lab-grid-dark opacity-65" />
-
-              {/* Geometric animated celebratory corner sparks */}
-              <span
-                aria-hidden="true"
-                className="animate-spark-pop pointer-events-none absolute top-4 right-8 w-2 h-2 rounded-full bg-[#38BDF8]"
-              />
-              <span
-                aria-hidden="true"
-                className="animate-spark-pop pointer-events-none absolute top-10 right-5 w-1.5 h-1.5 rounded-full bg-[#FB923C]"
-                style={{ animationDelay: '0.42s' }}
-              />
-              <span
-                aria-hidden="true"
-                className="animate-spark-pop pointer-events-none absolute bottom-5 right-10 w-2 h-2 rounded-sm rotate-45 bg-[#2DD4BF]"
-                style={{ animationDelay: '0.5s' }}
-              />
-
-              <div className="relative z-10 flex items-start gap-4">
-                {/* Animated SVG Circle + Checkmark Draw */}
-                <div className="relative w-12 h-12 shrink-0 flex items-center justify-center">
-                  <span
-                    aria-hidden="true"
-                    className="animate-ring-expand absolute inset-0 rounded-full border border-[#2DD4BF]/60"
-                  />
-                  <svg viewBox="0 0 56 56" className="w-12 h-12" fill="none" aria-hidden="true">
-                    <circle
-                      cx="28"
-                      cy="28"
-                      r="24"
-                      stroke="#2DD4BF"
-                      strokeWidth="2.5"
-                      strokeLinecap="round"
-                      className="animate-circle-draw"
-                    />
-                    <path
-                      d="M17.5 28.5L24.5 35.5L38.5 21.5"
-                      stroke="#FFFFFF"
-                      strokeWidth="3"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      className="animate-check-draw"
-                    />
-                  </svg>
-                </div>
-
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center justify-between gap-2">
-                    <p className="font-mono text-xs font-bold text-[#38BDF8] truncate">
-                      Order #{receipt.orderId}
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() => handleCopyOrderId(receipt.orderId)}
-                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-white/10 hover:bg-white/20 border border-white/15 text-[11px] font-semibold text-white shrink-0 transition-colors"
-                    >
-                      {copiedId ? (
-                        <Check className="w-3 h-3 text-[#2DD4BF] animate-icon-pop" />
-                      ) : (
-                        <Copy className="w-3 h-3" />
-                      )}
-                      <span>{copiedId ? 'Copied' : 'Copy ID'}</span>
-                    </button>
-                  </div>
-                  <h3 className="font-display text-lg font-bold text-white mt-1 leading-snug">
-                    Order Confirmed &amp; Queued
-                  </h3>
-                  <p className="text-xs text-slate-300 mt-1">{receipt.createdAt}</p>
-                </div>
-              </div>
-
-              {/* Mini Animated Live Dispatch Strip */}
-              <div className="relative z-10 mt-4 pt-3.5 border-t border-white/15 grid grid-cols-4 gap-1.5 text-center">
-                {[
-                  { icon: ClipboardCheck, label: 'Placed', active: true },
-                  { icon: PackageCheck, label: 'Lab QC', active: false },
-                  { icon: Truck, label: 'Courier', active: false },
-                  { icon: CheckCircle2, label: 'Delivered', active: false },
-                ].map((stage) => {
-                  const Icon = stage.icon;
-                  return (
-                    <div
-                      key={stage.label}
-                      className={`rounded-lg py-1.5 px-1 border text-[10px] font-mono ${
-                        stage.active
-                          ? 'bg-[#0866F5]/30 border-[#38BDF8]/60 text-white font-bold'
-                          : 'bg-white/[0.04] border-white/10 text-slate-400'
-                      }`}
-                    >
-                      <Icon
-                        className={`w-3.5 h-3.5 mx-auto mb-0.5 ${
-                          stage.active ? 'text-[#2DD4BF]' : 'text-slate-500'
-                        }`}
-                      />
-                      {stage.label}
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
+            {/* Multi-Layer Animated Hardware Order Confirmation Hero */}
+            <OrderConfirmedHero
+              receipt={receipt}
+              copiedId={copiedId}
+              onCopyOrderId={handleCopyOrderId}
+            />
 
             {/* Auto-Generated A4 PDF Receipt + Tracking QR Ready Card */}
-            <div className="animate-cart-enter rounded-2xl border border-slate-200 bg-white p-4 space-y-3 shadow-[0_8px_24px_-16px_rgba(7,26,61,0.18)]">
+            <div
+              className="animate-cart-enter rounded-2xl border border-slate-200 bg-white p-4 space-y-3 shadow-[0_8px_24px_-16px_rgba(7,26,61,0.18)]"
+              style={{ animationDelay: '120ms' }}
+            >
               <div className="flex items-center justify-between gap-3">
                 <div className="flex items-center gap-2.5 min-w-0">
                   <BrandLogo size="sm" className="border-slate-200" />
@@ -1166,7 +1076,10 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                 variant="receipt"
               />
             ) : (
-              <div className="rounded-xl border border-slate-200 bg-[#F8FAFC] px-4 py-3 flex items-center gap-3 text-xs text-[#475569]">
+              <div
+                className="animate-cart-enter rounded-xl border border-slate-200 bg-[#F8FAFC] px-4 py-3 flex items-center gap-3 text-xs text-[#475569]"
+                style={{ animationDelay: '200ms' }}
+              >
                 <div className="w-8 h-8 rounded-lg bg-white border border-slate-200 flex items-center justify-center text-[#0866F5] shrink-0">
                   <Gift className="w-4 h-4" />
                 </div>
@@ -1179,7 +1092,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
 
             <div
               className="animate-cart-enter border border-slate-200 rounded-xl p-4 space-y-1.5 text-xs bg-[#F8FAFC]"
-              style={{ animationDelay: '100ms' }}
+              style={{ animationDelay: '260ms' }}
             >
               <div className="flex items-center justify-between gap-2">
                 <p className="font-bold text-[#071A3B] inline-flex items-center gap-1.5">
@@ -1203,7 +1116,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
 
             <div
               className="animate-cart-enter border border-slate-200 rounded-xl divide-y divide-slate-100 overflow-hidden"
-              style={{ animationDelay: '180ms' }}
+              style={{ animationDelay: '320ms' }}
             >
               {receipt.items.map((item) => (
                 <div
@@ -1276,7 +1189,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
 
             <div
               className="animate-cart-enter grid grid-cols-1 sm:grid-cols-2 gap-2.5"
-              style={{ animationDelay: '240ms' }}
+              style={{ animationDelay: '380ms' }}
             >
               {onTrackOrder && (
                 <button
@@ -1619,6 +1532,74 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                   </div>
                 </div>
               </div>
+
+              {wiringReport && (
+                <div
+                  className={`rounded-2xl border p-3.5 text-xs space-y-2 transition-colors ${
+                    wiringReport.status === 'attention'
+                      ? 'bg-[#FFFBEB] border-amber-200/90 text-[#071A3D]'
+                      : 'bg-white border-slate-200/90 text-[#071A3D]'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 font-bold text-[#071A3D]">
+                      <Cpu
+                        className={`w-3.5 h-3.5 shrink-0 ${
+                          wiringReport.status === 'attention' ? 'text-amber-600' : 'text-[#087BFF]'
+                        }`}
+                      />
+                      <span>Workbench Wiring Check</span>
+                    </span>
+                    <span
+                      className={`font-mono text-[10px] font-bold uppercase tracking-wider ${
+                        wiringReport.status === 'attention' ? 'text-amber-700' : 'text-[#0F766E]'
+                      }`}
+                    >
+                      {wiringReport.status === 'attention' ? 'Review Rail' : 'Verified'}
+                    </span>
+                  </div>
+                  <div className="space-y-2">
+                    {wiringReport.diagnostics.map((diag) => (
+                      <div
+                        key={diag.id}
+                        className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-2 border-t border-slate-200/70 first:border-t-0 first:pt-0"
+                      >
+                        <div className="flex items-start gap-2 min-w-0">
+                          {diag.severity === 'warn' ? (
+                            <AlertTriangle className="w-3.5 h-3.5 text-amber-600 shrink-0 mt-0.5" />
+                          ) : diag.severity === 'tip' ? (
+                            <Zap className="w-3.5 h-3.5 text-[#087BFF] shrink-0 mt-0.5" />
+                          ) : (
+                            <CheckCircle2 className="w-3.5 h-3.5 text-[#0F766E] shrink-0 mt-0.5" />
+                          )}
+                          <div className="min-w-0">
+                            <p className="font-semibold text-[11.5px] text-[#071A3D] leading-snug">
+                              {diag.title}
+                            </p>
+                            <p className="text-[11px] text-[#475569] leading-relaxed">
+                              {diag.detail}
+                            </p>
+                          </div>
+                        </div>
+
+                        {diag.recommendedProduct && onQuickAdd && (
+                          <button
+                            type="button"
+                            onClick={() => onQuickAdd(diag.recommendedProduct!)}
+                            className="motion-press self-start sm:self-center shrink-0 h-8 px-2.5 rounded-xl bg-[#071A3D] hover:bg-[#087BFF] text-white text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap transition-colors"
+                          >
+                            <Plus className="w-3 h-3" />
+                            <span>
+                              {diag.recommendedProduct.name.split(' ')[0]} (৳
+                              {diag.recommendedProduct.price.toLocaleString('en-IN')})
+                            </span>
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               <div className="space-y-3">
                 {items.map((item, idx) => {
@@ -2224,65 +2205,11 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
           /* Bangladesh Pre-Order Checkout Step + Embedded Verification Sequence Overlay */
           <form onSubmit={handlePlaceOrder} className="relative flex-1 flex flex-col overflow-hidden">
             {submitting && (
-              <div className="animate-fade-in absolute inset-0 z-20 bg-[#071A3B]/95 backdrop-blur-sm text-white flex flex-col items-center justify-center p-6 text-center">
-                <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-lab-grid-dark opacity-70" />
-                <div className="relative z-10 w-full max-w-xs space-y-5">
-                  <div className="relative w-16 h-16 mx-auto flex items-center justify-center">
-                    <span
-                      aria-hidden="true"
-                      className="animate-spin-slow absolute inset-0 rounded-full border-2 border-dashed border-[#38BDF8]/65"
-                    />
-                    <span
-                      aria-hidden="true"
-                      className="animate-spin-reverse-slow absolute inset-2 rounded-full border-2 border-[#2DD4BF]/50 border-t-transparent"
-                    />
-                    <ShieldCheck className="w-6 h-6 text-[#38BDF8]" />
-                  </div>
-
-                  <div>
-                    <p className="font-mono text-[11px] font-bold uppercase tracking-widest text-[#2DD4BF]">
-                      Preparing Order #{pendingOrderId}
-                    </p>
-                    <h3 className="font-display text-lg font-bold text-white mt-1">
-                      Confirming Dispatch...
-                    </h3>
-                  </div>
-
-                  <div className="space-y-2 text-left bg-white/[0.06] border border-white/15 rounded-xl p-3.5">
-                    {DISPATCH_STAGES.map((stageLabel, idx) => {
-                      const done = idx < dispatchStageIdx;
-                      const current = idx === dispatchStageIdx;
-                      return (
-                        <div
-                          key={stageLabel}
-                          className={`flex items-center gap-2.5 text-xs transition-opacity duration-300 ${
-                            done || current ? 'opacity-100' : 'opacity-45'
-                          }`}
-                        >
-                          <span
-                            className={`w-4 h-4 rounded-full flex items-center justify-center shrink-0 border ${
-                              done
-                                ? 'bg-[#0F766E] border-[#2DD4BF] text-white'
-                                : current
-                                ? 'bg-[#0866F5] border-[#38BDF8] text-white animate-pulse'
-                                : 'bg-white/10 border-white/20 text-slate-400'
-                            }`}
-                          >
-                            {done ? (
-                              <Check className="w-2.5 h-2.5 animate-icon-pop" />
-                            ) : (
-                              <span className="w-1.5 h-1.5 rounded-full bg-current" />
-                            )}
-                          </span>
-                          <span className={current ? 'font-semibold text-white' : 'text-slate-200'}>
-                            {stageLabel}
-                          </span>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              </div>
+              <OrderSubmittingStage
+                pendingOrderId={pendingOrderId}
+                stages={DISPATCH_STAGES}
+                activeStageIdx={dispatchStageIdx}
+              />
             )}
 
             <div className="animate-slide-down flex-1 overflow-y-auto p-5 space-y-4">

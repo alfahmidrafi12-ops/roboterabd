@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { User } from 'firebase/auth';
 import {
   BatteryCharging,
@@ -14,6 +14,7 @@ import {
   Trash2,
   Upload,
   Wrench,
+  Zap,
 } from 'lucide-react';
 import { submitFabQuote } from '../lib/firebase';
 import { t } from '../lib/i18n';
@@ -24,6 +25,7 @@ import {
   getBulkUnitPrice,
   parseBomTextOrCsv,
 } from '../lib/makerTools';
+import { playTapSound } from '../lib/sound';
 import {
   AddToCartResult,
   FabQuoteType,
@@ -31,12 +33,13 @@ import {
   StoreLanguage,
 } from '../types/store';
 
-type MakerTab = 'bom' | 'power' | 'bundle' | 'fab' | 'campus';
+export type MakerTab = 'bom' | 'power' | 'bundle' | 'fab' | 'campus';
 
 interface MakerHubSectionProps {
   products: Product[];
   user: User | null;
   language?: StoreLanguage;
+  requestedTab?: { tab: MakerTab; seq: number } | null;
   onAddToCart: (
     product: Product,
     quantity: number,
@@ -57,11 +60,18 @@ export const MakerHubSection: React.FC<MakerHubSectionProps> = ({
   products,
   user,
   language = 'en',
+  requestedTab = null,
   onAddToCart,
   onSelectProduct,
   onNotify,
 }) => {
   const [activeTab, setActiveTab] = useState<MakerTab>('bom');
+
+  useEffect(() => {
+    if (requestedTab?.tab) {
+      setActiveTab(requestedTab.tab);
+    }
+  }, [requestedTab]);
 
   // --- TAB 1: BOM / CSV BULK ORDER ---
   const [bomText, setBomText] = useState<string>(SAMPLE_BOM);
@@ -152,6 +162,7 @@ export const MakerHubSection: React.FC<MakerHubSectionProps> = ({
 
     return {
       total5vRailAmps: Number(total5vRailAmps.toFixed(1)),
+      motorPeakAmps: Number(motorPeakAmps.toFixed(1)),
       avgCurrentAtBus: Number(avgCurrentAtBus.toFixed(1)),
       peakSurgeAmps: Number(peakSurgeAmps.toFixed(1)),
       recommendedMah,
@@ -161,6 +172,32 @@ export const MakerHubSection: React.FC<MakerHubSectionProps> = ({
       bmsProduct,
     };
   }, [calcMcu, dcMotorCount, servoCount, busVoltage, runtimeMins, products]);
+
+  // --- MICRO LAB HELPER: LED & VOLTAGE DIVIDER CALCULATOR ---
+  const [benchCalcMode, setBenchCalcMode] = useState<'led' | 'divider'>('led');
+  const [ledVs, setLedVs] = useState<number>(5);
+  const [ledVf, setLedVf] = useState<number>(2.1);
+  const [ledIfMa, setLedIfMa] = useState<number>(15);
+  const [divVin, setDivVin] = useState<number>(5);
+  const [divR1K, setDivR1K] = useState<number>(1);
+  const [divR2K, setDivR2K] = useState<number>(2);
+
+  const ledCalc = useMemo(() => {
+    const dropV = Math.max(0.1, ledVs - ledVf);
+    const amps = Math.max(0.001, ledIfMa / 1000);
+    const exactOhms = dropV / amps;
+    const stdE12 = [10, 12, 15, 18, 22, 27, 33, 39, 47, 56, 68, 82, 100, 120, 150, 180, 220, 270, 330, 390, 470, 560, 680, 820, 1000, 1200, 1500, 2200];
+    const nearestStd = stdE12.reduce((best, curr) =>
+      Math.abs(curr - exactOhms) < Math.abs(best - exactOhms) ? curr : best
+    );
+    const powerMw = Math.round(dropV * amps * 1000);
+    return { exactOhms: Math.round(exactOhms), nearestStd, powerMw };
+  }, [ledVs, ledVf, ledIfMa]);
+
+  const divVout = useMemo(() => {
+    const total = Math.max(0.01, divR1K + divR2K);
+    return Number(((divVin * divR2K) / total).toFixed(2));
+  }, [divVin, divR1K, divR2K]);
 
   // --- TAB 3: CUSTOM BUNDLE BUILDER ---
   const stockedByCat = useMemo(() => {
@@ -311,36 +348,45 @@ export const MakerHubSection: React.FC<MakerHubSectionProps> = ({
   ];
 
   return (
-    <section id="maker-hub" className="py-12 bg-slate-50 border-t border-slate-200/80">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+    <section
+      id="maker-hub"
+      className="cv-section scroll-mt-[108px] bg-[#F3F7FC] min-[1500px]:bg-transparent min-[1500px]:pointer-events-none"
+    >
+      <div className="relative z-20 pointer-events-auto w-full max-w-[1440px] mx-auto bg-gradient-to-b from-[#F5F8FC] via-white to-[#F5F8FC] min-[1500px]:border-x min-[1500px]:border-slate-200/90 px-4 sm:px-6 lg:px-10 py-12 sm:py-16 border-t border-slate-200/80">
         {/* Heading */}
-        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 mb-6">
+        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 pb-6 border-b border-slate-200/80 mb-6">
           <div>
-            <p className="text-[11px] font-bold tracking-[0.18em] uppercase text-[#0866F5]">
-              {t(language, 'section.makerHubKicker')}
-            </p>
-            <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#071A3D] mt-1">
+            <div className="inline-flex items-center gap-2 mb-1.5">
+              <span className="h-[2px] w-5 bg-[#087BFF]" aria-hidden="true" />
+              <p className="font-mono text-[11px] font-bold tracking-[0.16em] uppercase text-[#087BFF]">
+                {t(language, 'section.makerHubKicker')}
+              </p>
+            </div>
+            <h2 className="font-hero text-2xl sm:text-[32px] font-extrabold tracking-[-0.025em] text-[#071A3D] leading-tight">
               {t(language, 'section.makerHubTitle')}
             </h2>
-            <p className="text-xs sm:text-sm text-slate-600 mt-1 max-w-2xl">
+            <p className="text-xs sm:text-sm text-[#475569] mt-1.5 max-w-2xl leading-relaxed">
               {t(language, 'section.makerHubSub')}
             </p>
           </div>
         </div>
 
         {/* Workspace Tab Bar */}
-        <div className="flex flex-wrap gap-2 mb-6 border-b border-slate-200 pb-3">
+        <div className="inline-flex flex-wrap gap-1.5 mb-6 p-1.5 rounded-2xl bg-[#F3F7FC] border border-slate-200/90">
           {tabs.map((tab) => {
             const active = activeTab === tab.id;
             return (
               <button
                 key={tab.id}
                 type="button"
-                onClick={() => setActiveTab(tab.id)}
-                className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-md text-xs sm:text-sm font-semibold border transition-colors cursor-pointer ${
+                onClick={() => {
+                  playTapSound();
+                  setActiveTab(tab.id);
+                }}
+                className={`motion-press inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-[13px] font-semibold transition-all cursor-pointer ${
                   active
-                    ? 'bg-[#071A3D] text-white border-[#071A3D]'
-                    : 'bg-white text-slate-700 border-slate-200 hover:border-[#0866F5] hover:text-[#0866F5]'
+                    ? 'bg-[#071A3D] text-white shadow-[0_6px_14px_-6px_rgba(7,26,61,0.45)]'
+                    : 'bg-transparent text-[#475569] hover:text-[#071A3D] hover:bg-white/80'
                 }`}
               >
                 {tab.icon}
@@ -351,7 +397,7 @@ export const MakerHubSection: React.FC<MakerHubSectionProps> = ({
         </div>
 
         {/* Workspace Card */}
-        <div className="bg-white border border-slate-200 rounded-md p-5 sm:p-6">
+        <div className="bg-white border border-slate-200/90 rounded-2xl p-5 sm:p-6 shadow-[0_12px_32px_-16px_rgba(7,26,61,0.1)]">
           {/* 1. BOM / CSV BULK ORDER */}
           {activeTab === 'bom' && (
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
@@ -586,51 +632,231 @@ export const MakerHubSection: React.FC<MakerHubSectionProps> = ({
                 </div>
               </div>
 
-              <div className="lg:col-span-6 bg-slate-50 border border-slate-200 rounded-md p-4 flex flex-col justify-between">
-                <div>
-                  <h3 className="text-sm font-bold text-[#071A3D] mb-3">
-                    Engineering Power Budget & Battery Sizing
-                  </h3>
-                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 mb-4">
-                    <div className="bg-white border border-slate-200 rounded p-2.5">
-                      <p className="text-[10px] uppercase text-slate-500 font-semibold">Continuous Load</p>
-                      <p className="text-lg font-extrabold font-mono text-[#071A3D] tabular-nums">
-                        {powerCalc.avgCurrentAtBus} A
-                      </p>
-                    </div>
-                    <div className="bg-white border border-slate-200 rounded p-2.5">
-                      <p className="text-[10px] uppercase text-slate-500 font-semibold">Peak Stall Surge</p>
-                      <p className="text-lg font-extrabold font-mono text-amber-600 tabular-nums">
-                        {powerCalc.peakSurgeAmps} A
-                      </p>
-                    </div>
-                    <div className="bg-white border border-slate-200 rounded p-2.5 col-span-2 sm:col-span-1">
-                      <p className="text-[10px] uppercase text-slate-500 font-semibold">Recommended LiPo</p>
-                      <p className="text-lg font-extrabold font-mono text-[#0866F5] tabular-nums">
-                        {powerCalc.recommendedMah}mAh {powerCalc.minCRating}C
-                      </p>
-                    </div>
+              <div className="lg:col-span-6 space-y-4">
+                {/* Live Interactive Power Rail SVG Block Diagram */}
+                <div className="rounded-2xl bg-[#071A3D] text-white border border-[#1B3E78] p-4 shadow-[0_14px_30px_-14px_rgba(7,26,61,0.5)]">
+                  <div className="flex items-center justify-between gap-2 mb-3">
+                    <span className="font-mono text-[10.5px] font-bold uppercase tracking-[0.14em] text-[#00CFFF] flex items-center gap-1.5">
+                      <Zap className="w-3.5 h-3.5" />
+                      <span>Live Power Rail Topology</span>
+                    </span>
+                    <span className="font-mono text-[10.5px] text-blue-200 tabular-nums">
+                      {busVoltage}V Bus · {powerCalc.avgCurrentAtBus}A Avg / {powerCalc.peakSurgeAmps}A Peak
+                    </span>
                   </div>
-                  <p className="text-xs text-slate-600">
-                    5V Regulated Buck Requirement: <strong className="font-mono">{powerCalc.total5vRailAmps}A peak</strong>{' '}
-                    (includes 20% thermal headroom). Always separate servo/motor power rails from MCU GPIO pins.
-                  </p>
+
+                  <svg viewBox="0 0 560 156" className="w-full h-auto" role="img" aria-label="Robot power rail block diagram">
+                    {/* LiPo Source Node */}
+                    <rect x="8" y="42" width="118" height="72" rx="10" fill="#0B2350" stroke="#00CFFF" strokeWidth="1.5" />
+                    <text x="67" y="68" textAnchor="middle" fill="#93C5FD" fontSize="10" fontFamily="monospace" fontWeight="700">LIPO PACK</text>
+                    <text x="67" y="86" textAnchor="middle" fill="#FFFFFF" fontSize="13" fontFamily="monospace" fontWeight="800">{busVoltage}V</text>
+                    <text x="67" y="102" textAnchor="middle" fill="#00CFFF" fontSize="10" fontFamily="monospace">{powerCalc.recommendedMah}mAh {powerCalc.minCRating}C</text>
+
+                    {/* Main Split Bus Trace */}
+                    <path d="M126 78 H180 V36 H214 M180 78 V120 H214" fill="none" stroke="#00CFFF" strokeWidth="2.2" strokeDasharray="5 3" className="animate-circuit-flow" />
+
+                    {/* Top Branch: 5V Buck -> MCU + Servos */}
+                    <rect x="214" y="12" width="144" height="48" rx="9" fill="#0F2D63" stroke="#38BDF8" strokeWidth="1.2" />
+                    <text x="286" y="32" textAnchor="middle" fill="#38BDF8" fontSize="10" fontFamily="monospace" fontWeight="700">5V BUCK STAGE</text>
+                    <text x="286" y="49" textAnchor="middle" fill="#FFFFFF" fontSize="11" fontFamily="monospace">{powerCalc.total5vRailAmps}A Logic+Servo</text>
+
+                    <path d="M358 36 H392" fill="none" stroke="#38BDF8" strokeWidth="2" />
+
+                    <rect x="392" y="12" width="160" height="48" rx="9" fill="#0B2350" stroke="#64748B" strokeWidth="1.2" />
+                    <text x="472" y="32" textAnchor="middle" fill="#FFFFFF" fontSize="10.5" fontFamily="monospace" fontWeight="700">
+                      {calcMcu === 'pi5' ? 'RPI 5 HOST' : calcMcu === 'mega' ? 'MEGA 2560' : 'ESP32-S3'}
+                    </text>
+                    <text x="472" y="49" textAnchor="middle" fill="#2DD4BF" fontSize="10" fontFamily="monospace">
+                      + {servoCount} {servoCount === 1 ? 'Servo' : 'Servos'}
+                    </text>
+
+                    {/* Bottom Branch: Motor Driver -> DC Motors */}
+                    <rect x="214" y="96" width="144" height="48" rx="9" fill="#0F2D63" stroke="#FB923C" strokeWidth="1.2" />
+                    <text x="286" y="116" textAnchor="middle" fill="#FDBA74" fontSize="10" fontFamily="monospace" fontWeight="700">H-BRIDGE RAIL</text>
+                    <text x="286" y="133" textAnchor="middle" fill="#FFFFFF" fontSize="11" fontFamily="monospace">{powerCalc.motorPeakAmps}A Surge</text>
+
+                    <path d="M358 120 H392" fill="none" stroke="#FB923C" strokeWidth="2" />
+
+                    <rect x="392" y="96" width="160" height="48" rx="9" fill="#0B2350" stroke="#64748B" strokeWidth="1.2" />
+                    <text x="472" y="116" textAnchor="middle" fill="#FFFFFF" fontSize="10.5" fontFamily="monospace" fontWeight="700">
+                      DRIVE MOTORS
+                    </text>
+                    <text x="472" y="133" textAnchor="middle" fill="#FDBA74" fontSize="10" fontFamily="monospace">
+                      {dcMotorCount} {dcMotorCount === 1 ? 'Channel' : 'Channels'} Active
+                    </text>
+                  </svg>
                 </div>
 
-                <div className="mt-4 pt-3 border-t border-slate-200 flex flex-wrap gap-2">
-                  {[powerCalc.lipoProduct, powerCalc.buckProduct, powerCalc.bmsProduct]
-                    .filter((p): p is Product => Boolean(p && p.stock > 0))
-                    .map((p) => (
+                <div className="bg-[#F8FAFC] border border-slate-200 rounded-2xl p-4 flex flex-col justify-between">
+                  <div>
+                    <h3 className="font-hero text-sm font-bold text-[#071A3D] mb-3">
+                      Engineering Power Budget & Battery Sizing
+                    </h3>
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 mb-3">
+                      <div className="bg-white border border-slate-200 rounded-xl p-2.5">
+                        <p className="text-[10px] uppercase text-slate-500 font-semibold">Continuous Load</p>
+                        <p className="text-lg font-extrabold font-mono text-[#071A3D] tabular-nums">
+                          {powerCalc.avgCurrentAtBus} A
+                        </p>
+                      </div>
+                      <div className="bg-white border border-slate-200 rounded-xl p-2.5">
+                        <p className="text-[10px] uppercase text-slate-500 font-semibold">Peak Stall Surge</p>
+                        <p className="text-lg font-extrabold font-mono text-amber-600 tabular-nums">
+                          {powerCalc.peakSurgeAmps} A
+                        </p>
+                      </div>
+                      <div className="bg-white border border-slate-200 rounded-xl p-2.5 col-span-2 sm:col-span-1">
+                        <p className="text-[10px] uppercase text-slate-500 font-semibold">Recommended LiPo</p>
+                        <p className="text-lg font-extrabold font-mono text-[#087BFF] tabular-nums">
+                          {powerCalc.recommendedMah}mAh {powerCalc.minCRating}C
+                        </p>
+                      </div>
+                    </div>
+                    <p className="text-xs text-[#475569]">
+                      5V Regulated Buck Requirement: <strong className="font-mono text-[#071A3D]">{powerCalc.total5vRailAmps}A peak</strong>{' '}
+                      (20% thermal headroom). Separate servo/motor rails from MCU GPIO pins.
+                    </p>
+                  </div>
+
+                  <div className="mt-4 pt-3 border-t border-slate-200 flex flex-wrap gap-2">
+                    {[powerCalc.lipoProduct, powerCalc.buckProduct, powerCalc.bmsProduct]
+                      .filter((p): p is Product => Boolean(p && p.stock > 0))
+                      .map((p) => (
+                        <button
+                          key={p.id}
+                          type="button"
+                          onClick={() => onAddToCart(p, 1)}
+                          className="motion-press inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-slate-200 hover:border-[#087BFF] text-xs font-semibold text-[#071A3D] cursor-pointer transition-colors"
+                        >
+                          <Plus className="w-3.5 h-3.5 text-[#087BFF]" />
+                          <span>{p.name.split('—')[0].slice(0, 26)} (৳{p.price})</span>
+                        </button>
+                      ))}
+                  </div>
+                </div>
+
+                {/* Quick LED & Logic Voltage Divider Resistor Bench Helper */}
+                <div className="bg-white border border-slate-200 rounded-2xl p-4 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-hero text-xs font-bold uppercase tracking-wider text-[#071A3D]">
+                      Lab Bench Resistor Helper
+                    </span>
+                    <div className="inline-flex rounded-lg bg-[#F3F7FC] p-0.5 border border-slate-200 text-[11px] font-semibold">
                       <button
-                        key={p.id}
                         type="button"
-                        onClick={() => onAddToCart(p, 1)}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded bg-white border border-slate-300 hover:border-[#0866F5] text-xs font-semibold text-[#071A3D] cursor-pointer"
+                        onClick={() => setBenchCalcMode('led')}
+                        className={`px-2.5 py-1 rounded-md transition-colors ${
+                          benchCalcMode === 'led' ? 'bg-[#071A3D] text-white' : 'text-[#475569]'
+                        }`}
                       >
-                        <Plus className="w-3.5 h-3.5 text-[#0866F5]" />
-                        <span>{p.name.split('—')[0].slice(0, 26)} (৳{p.price})</span>
+                        LED Series Ω
                       </button>
-                    ))}
+                      <button
+                        type="button"
+                        onClick={() => setBenchCalcMode('divider')}
+                        className={`px-2.5 py-1 rounded-md transition-colors ${
+                          benchCalcMode === 'divider' ? 'bg-[#071A3D] text-white' : 'text-[#475569]'
+                        }`}
+                      >
+                        Voltage Divider
+                      </button>
+                    </div>
+                  </div>
+
+                  {benchCalcMode === 'led' ? (
+                    <div className="grid grid-cols-3 sm:grid-cols-4 gap-2.5 items-end">
+                      <div>
+                        <label className="block text-[10px] font-semibold text-[#64748B] mb-1">Supply (V)</label>
+                        <input
+                          type="number"
+                          step="0.1"
+                          min={1}
+                          max={36}
+                          value={ledVs}
+                          onChange={(e) => setLedVs(Math.max(1, Number(e.target.value) || 5))}
+                          className="w-full h-8 px-2 rounded-lg border border-slate-200 font-mono text-xs"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-semibold text-[#64748B] mb-1">LED Vf (V)</label>
+                        <input
+                          type="number"
+                          step="0.1"
+                          min={1}
+                          max={5}
+                          value={ledVf}
+                          onChange={(e) => setLedVf(Math.max(1, Number(e.target.value) || 2))}
+                          className="w-full h-8 px-2 rounded-lg border border-slate-200 font-mono text-xs"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-semibold text-[#64748B] mb-1">Current (mA)</label>
+                        <input
+                          type="number"
+                          min={1}
+                          max={500}
+                          value={ledIfMa}
+                          onChange={(e) => setLedIfMa(Math.max(1, Number(e.target.value) || 15))}
+                          className="w-full h-8 px-2 rounded-lg border border-slate-200 font-mono text-xs"
+                        />
+                      </div>
+                      <div className="col-span-3 sm:col-span-1 rounded-xl bg-[#EFF6FF] border border-[#087BFF]/25 px-3 py-1.5 text-center">
+                        <span className="block text-[10px] font-mono text-[#087BFF] font-bold">USE {ledCalc.nearestStd}Ω</span>
+                        <span className="block text-[10px] font-mono text-[#475569] tabular-nums">
+                          {ledCalc.exactOhms}Ω · {ledCalc.powerMw}mW
+                        </span>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-3 sm:grid-cols-4 gap-2.5 items-end">
+                      <div>
+                        <label className="block text-[10px] font-semibold text-[#64748B] mb-1">Vin (V)</label>
+                        <input
+                          type="number"
+                          step="0.1"
+                          min={0}
+                          max={50}
+                          value={divVin}
+                          onChange={(e) => setDivVin(Math.max(0, Number(e.target.value) || 0))}
+                          className="w-full h-8 px-2 rounded-lg border border-slate-200 font-mono text-xs"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-semibold text-[#64748B] mb-1">R1 (kΩ)</label>
+                        <input
+                          type="number"
+                          step="0.1"
+                          min={0.1}
+                          max={1000}
+                          value={divR1K}
+                          onChange={(e) => setDivR1K(Math.max(0.1, Number(e.target.value) || 1))}
+                          className="w-full h-8 px-2 rounded-lg border border-slate-200 font-mono text-xs"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-semibold text-[#64748B] mb-1">R2 (kΩ)</label>
+                        <input
+                          type="number"
+                          step="0.1"
+                          min={0.1}
+                          max={1000}
+                          value={divR2K}
+                          onChange={(e) => setDivR2K(Math.max(0.1, Number(e.target.value) || 2))}
+                          className="w-full h-8 px-2 rounded-lg border border-slate-200 font-mono text-xs"
+                        />
+                      </div>
+                      <div className={`col-span-3 sm:col-span-1 rounded-xl border px-3 py-1.5 text-center ${
+                        divVout > 3.45 ? 'bg-amber-50 border-amber-200' : 'bg-emerald-50 border-emerald-200'
+                      }`}>
+                        <span className="block text-[10px] font-mono font-bold text-[#071A3D] tabular-nums">
+                          Vout = {divVout}V
+                        </span>
+                        <span className="block text-[10px] font-mono text-[#475569]">
+                          {divVout <= 3.45 ? 'ESP32 Safe' : '>3.3V Pin!'}
+                        </span>
+                      </div>
+                    </div>
+                  )}
                 </div>
               </div>
             </div>

@@ -1,13 +1,16 @@
 import React, { useState } from 'react';
 import {
   Bell,
+  BellOff,
   BellRing,
   CheckCircle2,
   Heart,
   ShoppingCart,
+  Smartphone,
   Trash2,
   X,
 } from 'lucide-react';
+import { BrowserNotificationCapability } from '../lib/browserNotifications';
 import { playErrorSound, playRestockBellSound, playTapSound } from '../lib/sound';
 import { LocalRestockWatch, Product } from '../types/store';
 import { HardwareArtwork } from './HardwareArtwork';
@@ -18,6 +21,11 @@ interface WishlistDrawerProps {
   restockWatches?: LocalRestockWatch[];
   justRestockedIds?: string[];
   defaultEmail?: string | null;
+  browserNotifCapability?: BrowserNotificationCapability;
+  browserRestockEnabled?: boolean;
+  onEnableBrowserRestock?: () => Promise<boolean>;
+  onToggleBrowserRestock?: (enabled: boolean) => Promise<void>;
+  onSendTestBrowserRestock?: () => Promise<void>;
   onClose: () => void;
   onRemove: (productId: string) => void;
   onMoveToCart: (product: Product) => void;
@@ -33,6 +41,11 @@ export const WishlistDrawer: React.FC<WishlistDrawerProps> = ({
   restockWatches = [],
   justRestockedIds = [],
   defaultEmail,
+  browserNotifCapability,
+  browserRestockEnabled = false,
+  onEnableBrowserRestock,
+  onToggleBrowserRestock,
+  onSendTestBrowserRestock,
   onClose,
   onRemove,
   onMoveToCart,
@@ -42,6 +55,8 @@ export const WishlistDrawer: React.FC<WishlistDrawerProps> = ({
   const [editingRestockId, setEditingRestockId] = useState<string | null>(null);
   const [restockEmailInput, setRestockEmailInput] = useState('');
   const [busyProductId, setBusyProductId] = useState<string | null>(null);
+  const [notifBusy, setNotifBusy] = useState(false);
+  const [notifFeedback, setNotifFeedback] = useState<string>('');
   const [rowError, setRowError] = useState<string>('');
 
   if (!isOpen) return null;
@@ -49,6 +64,29 @@ export const WishlistDrawer: React.FC<WishlistDrawerProps> = ({
   const restockAlertsCount = products.filter(
     (p) => p.stock > 0 && justRestockedIds.includes(p.id)
   ).length;
+  const oosWishlistCount = products.filter((p) => p.stock <= 0).length;
+
+  const permission = browserNotifCapability?.permission ?? 'default';
+  const isBrowserActive = permission === 'granted' && browserRestockEnabled;
+  const needsIOSInstall = Boolean(browserNotifCapability?.needsIOSInstall);
+  const isDenied = permission === 'denied';
+  const isUnsupported = permission === 'unsupported' && !needsIOSInstall;
+
+  const handleEnableBrowserAlerts = async () => {
+    if (!onEnableBrowserRestock || notifBusy) return;
+    setNotifBusy(true);
+    setNotifFeedback('');
+    try {
+      const granted = await onEnableBrowserRestock();
+      if (granted) {
+        setNotifFeedback('Desktop & mobile browser alerts enabled!');
+      } else {
+        setNotifFeedback('Notification permission was not granted.');
+      }
+    } finally {
+      setNotifBusy(false);
+    }
+  };
 
   const handleOpenAlertForm = (productId: string, existingEmail?: string) => {
     playTapSound();
@@ -115,10 +153,115 @@ export const WishlistDrawer: React.FC<WishlistDrawerProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Close saved items"
-            className="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 shrink-0"
+            className="motion-press p-1.5 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 shrink-0"
           >
             <X className="w-5 h-5" />
           </button>
+        </div>
+
+        {/* Desktop & Mobile Browser Restock Notification Control */}
+        <div className="px-5 py-3.5 bg-[#F5F8FC] border-b border-slate-200/80 space-y-2">
+          <div className="flex items-start justify-between gap-2.5">
+            <div className="flex items-start gap-2.5 min-w-0">
+              <div
+                className={`relative w-8 h-8 rounded-xl flex items-center justify-center shrink-0 border ${
+                  isBrowserActive
+                    ? 'bg-emerald-50 border-emerald-200 text-emerald-600'
+                    : 'bg-white border-slate-200 text-[#087BFF]'
+                }`}
+              >
+                {isBrowserActive && (
+                  <span
+                    aria-hidden="true"
+                    className="animate-bell-sonar pointer-events-none absolute inset-0 rounded-xl border border-emerald-400/70"
+                  />
+                )}
+                {isBrowserActive ? (
+                  <BellRing className="w-4 h-4 animate-bell-ring" />
+                ) : isDenied || isUnsupported ? (
+                  <BellOff className="w-4 h-4 text-slate-400" />
+                ) : (
+                  <Smartphone className="w-4 h-4" />
+                )}
+              </div>
+              <div className="min-w-0">
+                <p className="text-xs font-bold text-[#071A3D] leading-snug">
+                  Desktop &amp; Mobile Restock Alerts
+                </p>
+                <p className="text-[11px] text-slate-500 leading-snug mt-0.5">
+                  {needsIOSInstall
+                    ? 'On iPhone/iPad: tap Share → Add to Home Screen to unlock push notifications.'
+                    : isDenied
+                    ? 'Blocked in browser settings. Click the lock icon in your URL bar and set Notifications to Allow.'
+                    : isUnsupported
+                    ? 'This browser does not support native push notifications.'
+                    : isBrowserActive
+                    ? `Active on this device${
+                        oosWishlistCount > 0
+                          ? ` · watching ${oosWishlistCount} out-of-stock ${
+                              oosWishlistCount === 1 ? 'item' : 'items'
+                            }`
+                          : ''
+                      }.`
+                    : permission === 'granted'
+                    ? 'Paused on this device. Resume to receive instant OS restock notifications.'
+                    : 'Get instant desktop or phone alerts the moment a wishlisted item restocks.'}
+                </p>
+              </div>
+            </div>
+          </div>
+
+          {!needsIOSInstall && !isUnsupported && !isDenied && (
+            <div className="flex flex-wrap items-center gap-2 pt-0.5">
+              {permission !== 'granted' ? (
+                <button
+                  type="button"
+                  disabled={notifBusy}
+                  onClick={handleEnableBrowserAlerts}
+                  className="cta-sheen motion-press h-8 px-3 rounded-lg bg-[#087BFF] hover:bg-[#0669DB] disabled:opacity-60 text-white text-[11px] font-bold inline-flex items-center gap-1.5 transition-colors"
+                >
+                  <Bell className="w-3.5 h-3.5" />
+                  <span>{notifBusy ? 'Requesting...' : 'Enable Browser Notifications'}</span>
+                </button>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => void onToggleBrowserRestock?.(!browserRestockEnabled)}
+                    className={`motion-press h-8 px-3 rounded-lg border text-[11px] font-bold inline-flex items-center gap-1.5 transition-colors ${
+                      browserRestockEnabled
+                        ? 'bg-emerald-50 border-emerald-300 text-emerald-800 hover:bg-emerald-100'
+                        : 'bg-[#071A3D] border-[#071A3D] text-white hover:bg-[#087BFF] hover:border-[#087BFF]'
+                    }`}
+                  >
+                    {browserRestockEnabled ? (
+                      <>
+                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                        <span>Active · Pause</span>
+                      </>
+                    ) : (
+                      <>
+                        <Bell className="w-3.5 h-3.5 text-[#00CFFF]" />
+                        <span>Resume Alerts</span>
+                      </>
+                    )}
+                  </button>
+                  {browserRestockEnabled && onSendTestBrowserRestock && (
+                    <button
+                      type="button"
+                      onClick={() => void onSendTestBrowserRestock()}
+                      className="motion-press h-8 px-2.5 rounded-lg bg-white border border-slate-200 hover:border-[#087BFF] text-[11px] font-semibold text-[#071A3D] hover:text-[#087BFF] transition-colors"
+                    >
+                      Send Test Alert
+                    </button>
+                  )}
+                </>
+              )}
+              {notifFeedback && (
+                <span className="text-[11px] font-medium text-[#087BFF]">{notifFeedback}</span>
+              )}
+            </div>
+          )}
         </div>
 
         {products.length === 0 ? (
@@ -128,7 +271,7 @@ export const WishlistDrawer: React.FC<WishlistDrawerProps> = ({
             </div>
             <h3 className="font-display text-base font-bold text-[#071A3B]">No saved components</h3>
             <p className="text-sm text-slate-500 mt-1 max-w-xs">
-              Click the heart icon on any microcontroller, sensor, or kit to save it for your build BOM.
+              Click the heart icon on any microcontroller, sensor, or kit to save it for your build BOM and automatic restock alerts.
             </p>
           </div>
         ) : (
@@ -142,7 +285,7 @@ export const WishlistDrawer: React.FC<WishlistDrawerProps> = ({
               return (
                 <div
                   key={product.id}
-                  style={{ animationDelay: `${Math.min(idx * 35, 240)}ms` }}
+                  style={{ animationDelay: `${Math.min(idx * 40, 280)}ms` }}
                   className={`animate-cart-enter group/row pb-4 border-b border-slate-100 space-y-2.5 ${
                     isJustRestocked ? 'rounded-xl bg-emerald-50/50 p-3 border border-emerald-200' : ''
                   }`}
@@ -198,6 +341,12 @@ export const WishlistDrawer: React.FC<WishlistDrawerProps> = ({
                           </span>
                         )}
                       </div>
+                      {outOfStock && isBrowserActive && (
+                        <p className="mt-1 text-[10.5px] font-semibold text-emerald-700 flex items-center gap-1">
+                          <CheckCircle2 className="w-3 h-3 shrink-0" />
+                          <span>Browser push alert active for this item</span>
+                        </p>
+                      )}
                       <div className="mt-2 flex flex-wrap items-center gap-2">
                         {outOfStock && onSubscribeRestock ? (
                           <button
@@ -212,12 +361,12 @@ export const WishlistDrawer: React.FC<WishlistDrawerProps> = ({
                             {existingWatch ? (
                               <>
                                 <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-                                <span>Alert Set</span>
+                                <span>Email Alert Set</span>
                               </>
                             ) : (
                               <>
                                 <Bell className="w-3.5 h-3.5 text-[#00CFFF]" />
-                                <span>Notify When Restocked</span>
+                                <span>Email Alert</span>
                               </>
                             )}
                           </button>
@@ -247,10 +396,10 @@ export const WishlistDrawer: React.FC<WishlistDrawerProps> = ({
                   {outOfStock && isEditingRow && onSubscribeRestock && (
                     <form
                       onSubmit={(e) => handleQuickSubscribe(product, e)}
-                      className="p-2.5 rounded-xl bg-[#F5F8FC] border border-slate-200 space-y-2"
+                      className="animate-accordion-reveal p-2.5 rounded-xl bg-[#F5F8FC] border border-slate-200 space-y-2"
                     >
                       <p className="text-[11px] font-semibold text-[#071A3D]">
-                        Get dashboard &amp; email alert when restocked:
+                        Also get email alert when restocked:
                       </p>
                       <div className="flex gap-1.5">
                         <input
@@ -265,7 +414,7 @@ export const WishlistDrawer: React.FC<WishlistDrawerProps> = ({
                         <button
                           type="submit"
                           disabled={busyProductId === product.id}
-                          className="h-9 px-3 rounded-lg bg-[#087BFF] hover:bg-[#0669DB] disabled:opacity-60 text-white text-[11px] font-bold shrink-0"
+                          className="motion-press h-9 px-3 rounded-lg bg-[#087BFF] hover:bg-[#0669DB] disabled:opacity-60 text-white text-[11px] font-bold shrink-0"
                         >
                           {busyProductId === product.id ? 'Saving...' : 'Save Alert'}
                         </button>
@@ -284,4 +433,3 @@ export const WishlistDrawer: React.FC<WishlistDrawerProps> = ({
     </div>
   );
 };
-

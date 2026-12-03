@@ -60,6 +60,7 @@ interface HeaderProps {
   onNavigateSection: (sectionId: string) => void;
   onGoHome: () => void;
   onOpenTracking: () => void;
+  onOpenCommandPalette?: () => void;
 }
 
 const TECH_KEYWORD_CHIPS = ['3.3V', '5V', 'USB-C', 'UART', 'I2C', 'SPI', 'LiDAR', 'Brushless', 'XT60'];
@@ -96,6 +97,7 @@ export const Header: React.FC<HeaderProps> = ({
   onNavigateSection,
   onGoHome,
   onOpenTracking,
+  onOpenCommandPalette,
 }) => {
   const [searchOpen, setSearchOpen] = useState(false);
   const [categoriesOpen, setCategoriesOpen] = useState(false);
@@ -405,10 +407,10 @@ export const Header: React.FC<HeaderProps> = ({
                 e.preventDefault();
                 navItem.action();
               }}
-              className={`relative py-1.5 whitespace-nowrap shrink-0 transition-colors after:content-[''] after:absolute after:left-0 after:bottom-0 after:h-[2px] after:w-full after:rounded-full after:bg-[#087BFF] after:origin-left after:transition-transform after:duration-200 ${
+              className={`nav-link-glide relative py-1.5 whitespace-nowrap shrink-0 transition-colors ${
                 navItem.active
-                  ? 'text-[#087BFF] font-semibold after:scale-x-100'
-                  : 'hover:text-[#071A3D] after:scale-x-0 hover:after:scale-x-100'
+                  ? 'text-[#087BFF] font-semibold after:!scale-x-100'
+                  : 'hover:text-[#071A3D]'
               }`}
             >
               <span>{navItem.label}</span>
@@ -428,7 +430,7 @@ export const Header: React.FC<HeaderProps> = ({
             }}
             aria-label="Toggle product search"
             aria-expanded={searchOpen}
-            className={`motion-press group h-8 sm:h-10 px-2 sm:px-3.5 rounded-xl inline-flex items-center gap-2 border transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087BFF] ${
+            className={`motion-press group h-9 sm:h-10 px-2.5 sm:px-3.5 rounded-xl inline-flex items-center gap-2 border transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087BFF] ${
               searchOpen || hasActiveSearchFilters
                 ? 'text-[#087BFF] bg-[#EFF6FF] border-[#087BFF]/45'
                 : 'bg-[#F3F7FC] hover:bg-[#E7EFFA] border-slate-200/90 text-[#071A3D]'
@@ -441,6 +443,9 @@ export const Header: React.FC<HeaderProps> = ({
             <span className="hidden 2xl:inline text-xs font-medium text-[#475569]">
               Search ESP32, LiDAR...
             </span>
+            <kbd className="hidden xl:inline-flex items-center px-1.5 py-0.5 rounded-md bg-white border border-slate-200/90 font-mono text-[10px] font-bold text-[#64748B] shadow-2xs">
+              ⌘K
+            </kbd>
           </button>
 
           <button
@@ -452,11 +457,11 @@ export const Header: React.FC<HeaderProps> = ({
             aria-label={`Saved items (${wishlistCount})`}
             className="group/heart motion-press relative p-1.5 sm:p-2.5 rounded-xl text-[#071A3D] hover:text-[#087BFF] hover:bg-[#F3F7FC] transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087BFF]"
           >
-            <Heart className="icon-hover-beat w-[18px] h-[18px] sm:w-5 sm:h-5" />
+            <Heart className={`icon-hover-beat w-[18px] h-[18px] sm:w-5 sm:h-5 ${wishlistCount > 0 ? 'text-[#087BFF]' : ''}`} />
             {wishlistCount > 0 && (
               <span
                 key={wishlistCount}
-                className="animate-badge-bounce absolute top-0.5 right-0.5 sm:top-1 sm:right-1 min-w-[16px] h-4 px-1 rounded-full bg-[#087BFF] text-white text-[10px] font-mono font-semibold flex items-center justify-center tabular-nums"
+                className="animate-badge-flip absolute top-0.5 right-0.5 sm:top-1 sm:right-1 min-w-[16px] h-4 px-1 rounded-full bg-[#087BFF] text-white text-[10px] font-mono font-semibold flex items-center justify-center tabular-nums"
               >
                 {wishlistCount}
               </span>
@@ -486,7 +491,7 @@ export const Header: React.FC<HeaderProps> = ({
               onOpenCart();
             }}
             aria-label={`Open shopping cart (${cartCount} items)`}
-            className={`cta-sheen motion-press group/cart relative inline-flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3.5 h-8 sm:h-10 rounded-xl bg-gradient-to-r from-[#071A3D] via-[#0B2350] to-[#0E2E68] hover:from-[#0A224F] hover:to-[#113A82] border text-white text-xs sm:text-sm font-semibold transition-all duration-300 whitespace-nowrap shrink-0 shadow-[0_8px_20px_-8px_rgba(7,26,61,0.45)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087BFF] focus-visible:ring-offset-2 ${
+            className={`cta-sheen motion-press group/cart relative inline-flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3.5 h-9 sm:h-10 rounded-xl bg-gradient-to-r from-[#071A3D] via-[#0B2350] to-[#0E2E68] hover:from-[#0A224F] hover:to-[#113A82] border text-white text-xs sm:text-sm font-semibold transition-all duration-300 whitespace-nowrap shrink-0 shadow-[0_8px_20px_-8px_rgba(7,26,61,0.45)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087BFF] focus-visible:ring-offset-2 ${
               cartPulsing
                 ? 'border-[#00CFFF] shadow-[0_0_22px_rgba(0,207,255,0.4)]'
                 : 'border-[#16366E] hover:border-[#00CFFF]/60'
@@ -704,16 +709,32 @@ export const Header: React.FC<HeaderProps> = ({
                 })}
               </div>
 
-              {hasActiveSearchFilters && (
-                <button
-                  type="button"
-                  onClick={onClearFilters}
-                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#087BFF] hover:underline whitespace-nowrap shrink-0"
-                >
-                  <RotateCcw className="w-3 h-3" />
-                  <span>Reset</span>
-                </button>
-              )}
+              <div className="flex items-center gap-3 shrink-0">
+                {onOpenCommandPalette && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      playTapSound();
+                      setSearchOpen(false);
+                      onOpenCommandPalette();
+                    }}
+                    className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#071A3D] hover:bg-[#087BFF] text-white text-[11px] font-semibold transition-colors whitespace-nowrap"
+                  >
+                    <span>Command Hub</span>
+                    <kbd className="font-mono text-[10px] text-[#00CFFF]">⌘K</kbd>
+                  </button>
+                )}
+                {hasActiveSearchFilters && (
+                  <button
+                    type="button"
+                    onClick={onClearFilters}
+                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#087BFF] hover:underline whitespace-nowrap shrink-0"
+                  >
+                    <RotateCcw className="w-3 h-3" />
+                    <span>Reset</span>
+                  </button>
+                )}
+              </div>
             </div>
 
             {onToggleCompatibleMcu && (

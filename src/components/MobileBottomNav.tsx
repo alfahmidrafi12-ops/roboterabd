@@ -55,44 +55,50 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
   return (
     <nav
       aria-label="Mobile app navigation"
-      className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur-md border-t border-slate-200 shadow-[0_-4px_16px_rgba(6,20,46,0.06)] pb-[env(safe-area-inset-bottom)]"
+      className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur-xl border-t border-slate-200/90 shadow-[0_-6px_22px_rgba(6,20,46,0.08)] pb-[env(safe-area-inset-bottom)]"
     >
-      <div className="grid grid-cols-5 h-16">
+      <div className="grid grid-cols-5 h-[62px]">
         <button
           type="button"
           onClick={onGoHome}
-          className={`group motion-press relative flex flex-col items-center justify-center gap-1 transition-colors ${
+          className={`group motion-press relative flex flex-col items-center justify-center gap-0.5 transition-colors ${
             activePage === 'shop' ? 'text-[#0866F5]' : 'text-slate-600 hover:text-[#0866F5]'
           }`}
         >
           {activePage === 'shop' && (
-            <span className="animate-spring-pop absolute top-0 w-7 h-[2.5px] rounded-b-full bg-[#0866F5]" aria-hidden="true" />
+            <span className="animate-spring-pop absolute top-0 w-8 h-[2.5px] rounded-b-full bg-[#0866F5]" aria-hidden="true" />
           )}
-          <Home className="motion-icon-tilt w-5 h-5" />
-          <span className="text-[10px] font-semibold">Shop</span>
+          <span className={`px-3 py-1 rounded-xl transition-colors ${activePage === 'shop' ? 'bg-[#EFF6FF]' : ''}`}>
+            <Home className="motion-icon-tilt w-[19px] h-[19px]" />
+          </span>
+          <span className="text-[10px] font-semibold leading-none">Shop</span>
         </button>
 
         <button
           type="button"
           onClick={onOpenDepartments}
-          className="group motion-press flex flex-col items-center justify-center gap-1 text-slate-600 hover:text-[#0866F5] active:text-[#0866F5] transition-colors"
+          className="group motion-press flex flex-col items-center justify-center gap-0.5 text-slate-600 hover:text-[#0866F5] active:text-[#0866F5] transition-colors"
         >
-          <LayoutGrid className="motion-icon-tilt w-5 h-5" />
-          <span className="text-[10px] font-semibold">Depts</span>
+          <span className="px-3 py-1 rounded-xl">
+            <LayoutGrid className="motion-icon-tilt w-[19px] h-[19px]" />
+          </span>
+          <span className="text-[10px] font-semibold leading-none">Depts</span>
         </button>
 
         <button
           type="button"
           onClick={onTrackOrder}
-          className={`group motion-press relative flex flex-col items-center justify-center gap-1 transition-colors ${
+          className={`group motion-press relative flex flex-col items-center justify-center gap-0.5 transition-colors ${
             activePage === 'track' ? 'text-[#0866F5]' : 'text-slate-600 hover:text-[#0866F5]'
           }`}
         >
           {activePage === 'track' && (
-            <span className="animate-spring-pop absolute top-0 w-7 h-[2.5px] rounded-b-full bg-[#0866F5]" aria-hidden="true" />
+            <span className="animate-spring-pop absolute top-0 w-8 h-[2.5px] rounded-b-full bg-[#0866F5]" aria-hidden="true" />
           )}
-          <PackageSearch className="motion-icon-tilt w-5 h-5" />
-          <span className="text-[10px] font-semibold">Track</span>
+          <span className={`px-3 py-1 rounded-xl transition-colors ${activePage === 'track' ? 'bg-[#EFF6FF]' : ''}`}>
+            <PackageSearch className="motion-icon-tilt w-[19px] h-[19px]" />
+          </span>
+          <span className="text-[10px] font-semibold leading-none">Track</span>
         </button>
 
         <button

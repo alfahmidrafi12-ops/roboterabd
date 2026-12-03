@@ -69,13 +69,19 @@ export const CategoryCarousel: React.FC<CategoryCarouselProps> = ({
   const [showAll, setShowAll] = useState(false);
   const [brokenIds, setBrokenIds] = useState<Record<string, boolean>>({});
 
-  const liveCounts = useMemo(() => {
-    if (!products || products.length === 0) return null;
-    const map: Record<string, number> = {};
-    for (const p of products) {
-      map[p.category] = (map[p.category] || 0) + 1;
+  const { liveCounts, minPrices } = useMemo(() => {
+    if (!products || products.length === 0) {
+      return { liveCounts: null, minPrices: {} as Record<string, number> };
     }
-    return map;
+    const counts: Record<string, number> = {};
+    const prices: Record<string, number> = {};
+    for (const p of products) {
+      counts[p.category] = (counts[p.category] || 0) + 1;
+      if (p.price > 0 && (!prices[p.category] || p.price < prices[p.category])) {
+        prices[p.category] = p.price;
+      }
+    }
+    return { liveCounts: counts, minPrices: prices };
   }, [products]);
 
   const mobileRemaining = Math.max(0, visibleCategories.length - MOBILE_INITIAL_COUNT);
@@ -103,10 +109,10 @@ export const CategoryCarousel: React.FC<CategoryCarouselProps> = ({
               <div className="inline-flex items-center gap-2 mb-1.5">
                 <span className="h-[2px] w-5 bg-[#087BFF]" aria-hidden="true" />
                 <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.16em] text-[#087BFF]">
-                  EXPLORE OUR HARDWARE
+                  Hardware Departments
                 </p>
               </div>
-              <h2 className="font-hero text-2xl sm:text-[32px] font-extrabold text-[#071A3D] tracking-[-0.025em] leading-[1.14]">
+              <h2 className="font-hero text-2xl sm:text-[32px] font-extrabold text-[#071A3D] tracking-[-0.025em] leading-[1.14] [text-wrap:balance]">
                 Shop by Category
               </h2>
               <p className="mt-1.5 text-sm text-[#475569] leading-relaxed">
@@ -143,6 +149,7 @@ export const CategoryCarousel: React.FC<CategoryCarouselProps> = ({
                       (liveCounts[category.id] ?? 0) === 1 ? 'Product' : 'Products'
                     }`
                   : category.countLabel;
+              const minCatPrice = minPrices[category.id];
 
               let visibilityClass = 'flex';
               if (!showAll) {
@@ -164,9 +171,9 @@ export const CategoryCarousel: React.FC<CategoryCarouselProps> = ({
                     onSelectCategory(isSelected ? 'all' : category.id);
                   }}
                   style={{ ['--stagger-delay' as string]: `${Math.min(idx * 32, 224)}ms` }}
-                  className={`animate-stagger-scale motion-card group h-full flex-col text-left overflow-hidden rounded-2xl border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087BFF] focus-visible:ring-offset-2 focus-visible:ring-offset-[#F3F7FC] ${visibilityClass} ${
+                  className={`animate-stagger-scale motion-card-rich group h-full flex-col text-left overflow-hidden rounded-2xl border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087BFF] focus-visible:ring-offset-2 focus-visible:ring-offset-[#F3F7FC] ${visibilityClass} ${
                     isSelected
-                      ? 'bg-[#071A3D] border-[#087BFF] text-white shadow-[0_14px_30px_-12px_rgba(8,123,255,0.32)] -translate-y-0.5'
+                      ? 'animate-kinetic-glow bg-[#071A3D] border-[#087BFF] text-white shadow-[0_14px_30px_-12px_rgba(8,123,255,0.32)] -translate-y-0.5'
                       : isFeaturedDept
                       ? 'bg-white border-slate-200/95 hover:border-[#087BFF] text-[#071A3D] shadow-[0_6px_20px_-10px_rgba(8,123,255,0.14)] hover:shadow-[0_16px_32px_-12px_rgba(8,123,255,0.20)]'
                       : 'bg-white border-slate-200/90 hover:border-[#087BFF] text-[#071A3D] shadow-[0_4px_16px_-8px_rgba(7,26,61,0.08)] hover:shadow-[0_16px_32px_-12px_rgba(8,123,255,0.18)]'
@@ -226,17 +233,36 @@ export const CategoryCarousel: React.FC<CategoryCarouselProps> = ({
                         isSelected ? 'border-white/15' : 'border-slate-100'
                       }`}
                     >
-                      <span
-                        className={`font-mono text-[11px] font-semibold tabular-nums transition-colors ${
-                          isSelected
-                            ? 'text-[#00CFFF]'
-                            : isFeaturedDept
-                            ? 'text-[#087BFF]'
-                            : 'text-[#475569] group-hover:text-[#087BFF]'
-                        }`}
-                      >
-                        {productCountText}
-                      </span>
+                      <div className="min-w-0 flex items-center gap-1.5 truncate">
+                        <span
+                          className={`font-mono text-[11px] font-semibold tabular-nums transition-colors ${
+                            isSelected
+                              ? 'text-[#00CFFF]'
+                              : isFeaturedDept
+                              ? 'text-[#087BFF]'
+                              : 'text-[#475569] group-hover:text-[#087BFF]'
+                          }`}
+                        >
+                          {productCountText}
+                        </span>
+                        {minCatPrice ? (
+                          <>
+                            <span
+                              aria-hidden="true"
+                              className={isSelected ? 'text-white/35' : 'text-slate-300'}
+                            >
+                              ·
+                            </span>
+                            <span
+                              className={`font-mono text-[10.5px] font-medium tabular-nums truncate ${
+                                isSelected ? 'text-blue-200' : 'text-[#64748B]'
+                              }`}
+                            >
+                              From ৳{minCatPrice.toLocaleString('en-IN')}
+                            </span>
+                          </>
+                        ) : null}
+                      </div>
 
                       <span
                         className={`inline-flex items-center justify-center w-7 h-7 rounded-full transition-all duration-300 group-hover:scale-110 ${
@@ -246,7 +272,7 @@ export const CategoryCarousel: React.FC<CategoryCarouselProps> = ({
                         }`}
                         aria-hidden="true"
                       >
-                        <ArrowRight className="w-3.5 h-3.5 transition-transform duration-300 group-hover:translate-x-0.5" />
+                        <ArrowRight className="animate-arrow-glide w-3.5 h-3.5 transition-transform duration-300 group-hover:translate-x-0.5" />
                       </span>
                     </div>
                   </div>

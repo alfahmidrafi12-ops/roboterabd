@@ -224,23 +224,23 @@ export const RewardDashboard: React.FC<RewardDashboardProps> = ({ user }) => {
   if (loading) {
     return (
       <div className="space-y-4 animate-tab-enter" aria-busy="true">
-        <div className="h-44 rounded-2xl bg-[#071A3B]/90 animate-pulse p-5 flex flex-col justify-between">
-          <div className="h-4 w-36 rounded bg-white/15" />
-          <div className="h-9 w-48 rounded bg-white/20" />
-          <div className="grid grid-cols-3 gap-2">
-            <div className="h-10 rounded-xl bg-white/10" />
-            <div className="h-10 rounded-xl bg-white/10" />
-            <div className="h-10 rounded-xl bg-white/10" />
+        <div className="h-40 rounded-2xl bg-[#F8FAFC] border border-slate-200/80 animate-pulse p-5 flex flex-col justify-between">
+          <div className="h-4 w-36 rounded bg-slate-200/70" />
+          <div className="h-8 w-44 rounded bg-slate-200" />
+          <div className="grid grid-cols-3 gap-3">
+            <div className="h-9 rounded-xl bg-white border border-slate-200/70" />
+            <div className="h-9 rounded-xl bg-white border border-slate-200/70" />
+            <div className="h-9 rounded-xl bg-white border border-slate-200/70" />
           </div>
         </div>
-        <div className="h-28 rounded-2xl bg-[#EDF2F8] animate-pulse" />
-        <div className="h-32 rounded-2xl bg-[#EDF2F8] animate-pulse" />
+        <div className="h-24 rounded-2xl bg-[#F8FAFC] animate-pulse" />
+        <div className="h-28 rounded-2xl bg-[#F8FAFC] animate-pulse" />
       </div>
     );
   }
 
   return (
-    <div className="space-y-4 animate-tab-enter">
+    <div className="space-y-5 animate-tab-enter">
       {error && (
         <div className="p-3.5 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700 flex items-start justify-between gap-2">
           <div className="flex items-start gap-2">
@@ -260,123 +260,111 @@ export const RewardDashboard: React.FC<RewardDashboardProps> = ({ user }) => {
         </div>
       )}
 
-      {/* Main Loyalty Balance Hero Card */}
-      <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-[#06142E] via-[#071E47] to-[#0B326B] text-white p-5 border border-[#00CFFF]/35 shadow-[0_18px_40px_-18px_rgba(7,26,61,0.55)]">
-        <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-lab-grid-dark opacity-70" />
+      {/* Luminous Pearl-Sapphire Balance Card */}
+      <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-[#F2F7FF] via-white to-[#E8F1FF] border border-blue-200/85 p-5 sm:p-6 shadow-[0_12px_30px_-16px_rgba(8,102,245,0.2)] space-y-4">
         <div
           aria-hidden="true"
-          className="animate-reward-glow pointer-events-none absolute -top-16 -right-12 w-48 h-48 rounded-full bg-[radial-gradient(circle,rgba(0,207,255,0.24)_0%,rgba(8,102,245,0.12)_50%,transparent_72%)]"
+          className="pointer-events-none absolute -top-16 -right-12 w-48 h-48 rounded-full bg-[radial-gradient(circle,rgba(8,123,255,0.15)_0%,transparent_70%)]"
         />
-
-        <div className="relative z-10 space-y-4">
-          <div className="flex items-start justify-between gap-3">
+        <div className="relative z-10 flex items-start justify-between gap-3">
+          <div className="flex items-center gap-3.5 min-w-0">
+            <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-[#0866F5] to-[#0284C7] text-white flex items-center justify-center shadow-[0_8px_20px_-6px_rgba(8,102,245,0.55)] shrink-0">
+              <Award className="w-5 h-5" />
+            </div>
             <div className="min-w-0">
-              <div className="inline-flex items-center gap-1.5 font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-[#2DD4BF]">
-                <Award className="w-3.5 h-3.5 text-[#00CFFF] shrink-0" />
-                <span>{currentTierName}</span>
-              </div>
-              <div className="mt-1.5 flex items-baseline gap-2 flex-wrap">
-                <span className="font-mono text-3xl sm:text-[34px] font-extrabold tracking-tight text-white tabular-nums leading-none">
+              <span className="text-xs font-semibold text-[#0866F5]">{currentTierName}</span>
+              <div className="mt-0.5 flex items-baseline gap-2 flex-wrap">
+                <span className="font-mono text-3xl sm:text-[34px] font-extrabold tracking-tight text-[#071A3B] tabular-nums leading-none">
                   {availablePoints.toLocaleString('en-IN')}
                 </span>
-                <span className="text-xs font-mono font-semibold uppercase tracking-wider text-sky-200">
+                <span className="text-xs font-semibold text-[#64748B]">
                   Points Available
                 </span>
               </div>
             </div>
-
-            <div className="px-3 py-1.5 rounded-xl bg-[#00CFFF]/15 border border-[#00CFFF]/40 text-right shrink-0">
-              <p className="font-mono text-[9.5px] uppercase tracking-wider text-sky-200">
-                Reward Value
-              </p>
-              <p className="font-mono text-base sm:text-lg font-extrabold text-white tabular-nums leading-tight">
-                ৳{formattedBdtValue}
-              </p>
-            </div>
           </div>
 
-          <div className="grid grid-cols-3 gap-2 pt-3 border-t border-white/15">
-            <div className="rounded-xl bg-white/[0.06] border border-white/10 px-2.5 py-2">
-              <p className="font-mono text-[9.5px] uppercase tracking-wider text-amber-200 truncate">
-                Pending
-              </p>
-              <p className="font-mono text-sm font-bold text-white tabular-nums mt-0.5">
-                {pendingPoints.toLocaleString('en-IN')}
-              </p>
-            </div>
-            <div className="rounded-xl bg-white/[0.06] border border-white/10 px-2.5 py-2">
-              <p className="font-mono text-[9.5px] uppercase tracking-wider text-[#2DD4BF] truncate">
-                Lifetime Earned
-              </p>
-              <p className="font-mono text-sm font-bold text-white tabular-nums mt-0.5">
-                {lifetimeEarned.toLocaleString('en-IN')}
-              </p>
-            </div>
-            <div className="rounded-xl bg-white/[0.06] border border-white/10 px-2.5 py-2">
-              <p className="font-mono text-[9.5px] uppercase tracking-wider text-sky-200 truncate">
-                Redeemed
-              </p>
-              <p className="font-mono text-sm font-bold text-white tabular-nums mt-0.5">
-                {lifetimeRedeemed.toLocaleString('en-IN')}
-              </p>
-            </div>
+          <div className="px-3.5 py-2 rounded-xl bg-white/95 border border-blue-200/80 text-right shadow-[0_2px_10px_-4px_rgba(8,102,245,0.12)] shrink-0">
+            <p className="text-[11px] font-medium text-[#64748B]">Checkout Value</p>
+            <p className="font-mono text-base sm:text-lg font-extrabold text-[#0866F5] tabular-nums leading-tight">
+              ৳{formattedBdtValue}
+            </p>
+          </div>
+        </div>
+
+        <div className="relative z-10 grid grid-cols-3 divide-x divide-blue-200/60 pt-3.5 border-t border-blue-200/60">
+          <div className="pr-3">
+            <p className="text-[11px] text-[#64748B] truncate">Pending</p>
+            <p className="font-mono text-sm font-bold text-amber-700 tabular-nums mt-0.5">
+              {pendingPoints.toLocaleString('en-IN')}
+            </p>
+          </div>
+          <div className="px-3">
+            <p className="text-[11px] text-[#64748B] truncate">Lifetime Earned</p>
+            <p className="font-mono text-sm font-bold text-[#0F766E] tabular-nums mt-0.5">
+              {lifetimeEarned.toLocaleString('en-IN')}
+            </p>
+          </div>
+          <div className="pl-3">
+            <p className="text-[11px] text-[#64748B] truncate">Redeemed</p>
+            <p className="font-mono text-sm font-bold text-[#071A3B] tabular-nums mt-0.5">
+              {lifetimeRedeemed.toLocaleString('en-IN')}
+            </p>
           </div>
         </div>
       </div>
 
       {/* Progress Trackers: Next ৳8 Reward + Loyalty Tier */}
-      <div className="grid grid-cols-1 gap-3">
-        {/* Next ৳8 Reward Milestone */}
-        <div className="rounded-2xl bg-[#EDF2F8] border border-slate-300/85 p-4 space-y-2.5">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+        <div className="rounded-2xl bg-white border border-slate-200/90 p-4 space-y-2.5 shadow-[0_4px_16px_-10px_rgba(15,23,42,0.08)]">
           <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2 min-w-0">
-              <Coins className="w-4 h-4 text-[#0866F5] shrink-0" />
-              <p className="font-display text-xs sm:text-sm font-bold text-[#071A3B] truncate">
-                Next ৳{REWARD_BDT_PER_100_POINTS} Reward Milestone
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-7 h-7 rounded-lg bg-blue-50 border border-blue-100 text-[#0866F5] flex items-center justify-center shrink-0">
+                <Coins className="w-3.5 h-3.5" />
+              </div>
+              <p className="font-hero text-xs sm:text-sm font-bold text-[#071A3B] truncate">
+                Next ৳{REWARD_BDT_PER_100_POINTS} Reward
               </p>
             </div>
             <span className="font-mono text-[11px] font-bold text-[#0866F5] tabular-nums shrink-0">
-              {currentCyclePoints.toLocaleString('en-IN')} / {cycleSize} pts ({cyclePct}%)
+              {currentCyclePoints.toLocaleString('en-IN')}/{cycleSize} pts
             </span>
           </div>
 
-          <div className="h-2 w-full rounded-full bg-white border border-slate-300/70 overflow-hidden">
+          <div className="h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
             <div
-              className="relative h-full rounded-full bg-gradient-to-r from-[#0866F5] to-[#0F766E] transition-all duration-500 overflow-hidden"
+              className="h-full rounded-full bg-gradient-to-r from-[#0866F5] to-[#0F766E] transition-all duration-500"
               style={{ width: `${cyclePct}%` }}
-            >
-              <div className="animate-bar-shimmer absolute inset-y-0 w-16 bg-gradient-to-r from-transparent via-white/45 to-transparent" />
-            </div>
+            />
           </div>
 
-          <p className="text-[11.5px] text-[#334155]">
+          <p className="text-[11.5px] text-[#64748B]">
             {pointsNeededForNextReward === 0 ? (
               <>
-                Milestone reached! You have{' '}
                 <strong className="font-mono text-[#0F766E] tabular-nums">
                   {unlockedRewardBlocks} × ৳{REWARD_BDT_PER_100_POINTS}
                 </strong>{' '}
-                (৳{(unlockedRewardBlocks * REWARD_BDT_PER_100_POINTS).toLocaleString('en-IN')}) redeemable in multiples of {cycleSize} points.
+                (৳{(unlockedRewardBlocks * REWARD_BDT_PER_100_POINTS).toLocaleString('en-IN')}) ready to redeem at checkout.
               </>
             ) : (
               <>
-                Only{' '}
                 <strong className="font-mono text-[#071A3B] tabular-nums">
                   {pointsNeededForNextReward.toLocaleString('en-IN')} more points
                 </strong>{' '}
-                needed for your next ৳{REWARD_BDT_PER_100_POINTS} checkout reward.
+                to unlock ৳{REWARD_BDT_PER_100_POINTS} off.
               </>
             )}
           </p>
         </div>
 
-        {/* Next Loyalty Tier Tracker */}
-        <div className="rounded-2xl bg-white border border-slate-300/85 p-4 space-y-2.5">
+        <div className="rounded-2xl bg-white border border-slate-200/90 p-4 space-y-2.5 shadow-[0_4px_16px_-10px_rgba(15,23,42,0.08)]">
           <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2 min-w-0">
-              <TrendingUp className="w-4 h-4 text-[#0F766E] shrink-0" />
-              <p className="font-display text-xs sm:text-sm font-bold text-[#071A3B] truncate">
-                {nextTier ? `Tier Progress: ${currentTier.name} → ${nextTier.name}` : `Top Tier: ${currentTier.name}`}
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-7 h-7 rounded-lg bg-teal-50 border border-teal-100 text-[#0F766E] flex items-center justify-center shrink-0">
+                <TrendingUp className="w-3.5 h-3.5" />
+              </div>
+              <p className="font-hero text-xs sm:text-sm font-bold text-[#071A3B] truncate">
+                {nextTier ? `${currentTier.name} → ${nextTier.name}` : `Top Tier: ${currentTier.name}`}
               </p>
             </div>
             <span className="font-mono text-[11px] font-bold text-[#0F766E] tabular-nums shrink-0">
@@ -384,61 +372,40 @@ export const RewardDashboard: React.FC<RewardDashboardProps> = ({ user }) => {
             </span>
           </div>
 
-          <div className="h-1.5 w-full rounded-full bg-[#EDF2F8] overflow-hidden">
+          <div className="h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
             <div
               className="h-full rounded-full bg-gradient-to-r from-[#0F766E] to-[#0866F5] transition-all duration-500"
               style={{ width: `${tierProgressPct}%` }}
             />
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#475569]">
-            <span>
-              {nextTier
-                ? `Earn ${pointsToNextTier.toLocaleString('en-IN')} more lifetime points to reach ${nextTier.name}.`
-                : 'Maximum Autonomous Pioneer loyalty rank unlocked.'}
-            </span>
-            <span className="font-mono text-[10.5px] font-semibold text-[#071A3B] tabular-nums">
-              ৳{MIN_ORDER_FOR_REWARD_BDT.toLocaleString('en-IN')} order = {REWARD_POINTS_PER_1000_BDT} pts · 100 pts = ৳{REWARD_BDT_PER_100_POINTS}
-            </span>
-          </div>
+          <p className="text-[11.5px] text-[#64748B]">
+            {nextTier
+              ? `${pointsToNextTier.toLocaleString('en-IN')} more lifetime points to reach ${nextTier.name}.`
+              : 'Maximum Autonomous Pioneer loyalty tier unlocked.'}
+          </p>
         </div>
       </div>
 
-      {/* Robotera BD Reward Rules Guide */}
-      <div className="rounded-2xl bg-[#EDF2F8]/80 border border-slate-300/80 p-3.5 space-y-2">
-        <div className="flex items-center justify-between gap-2">
-          <p className="font-mono text-[10px] font-bold uppercase tracking-[0.12em] text-[#475569] inline-flex items-center gap-1.5">
-            <Cpu className="w-3.5 h-3.5 text-[#0866F5]" />
-            <span>Robotera Loyalty Rules</span>
-          </p>
-          <span className="text-[10.5px] font-medium text-[#0F766E]">Credited on Delivery</span>
-        </div>
-        <div className="grid grid-cols-3 gap-2 text-center">
-          <div className="rounded-xl bg-white border border-slate-200 px-2 py-2">
-            <p className="text-[10.5px] font-semibold text-[#334155]">Minimum Order</p>
-            <p className="font-mono text-xs font-extrabold text-[#0866F5] tabular-nums mt-0.5">
-              ৳{MIN_ORDER_FOR_REWARD_BDT.toLocaleString('en-IN')}+
-            </p>
-          </div>
-          <div className="rounded-xl bg-white border border-slate-200 px-2 py-2">
-            <p className="text-[10.5px] font-semibold text-[#334155]">Earn Rate</p>
-            <p className="font-mono text-xs font-extrabold text-[#071A3B] tabular-nums mt-0.5">
-              {REWARD_POINTS_PER_1000_BDT} pts / ৳1,000
-            </p>
-          </div>
-          <div className="rounded-xl bg-white border border-slate-200 px-2 py-2">
-            <p className="text-[10.5px] font-semibold text-[#334155]">Point Value</p>
-            <p className="font-mono text-xs font-extrabold text-[#0F766E] tabular-nums mt-0.5">
-              100 pts = ৳{REWARD_BDT_PER_100_POINTS}
-            </p>
-          </div>
-        </div>
+      {/* Quiet Loyalty Rules Strip */}
+      <div className="rounded-2xl bg-[#F8FAFC] border border-slate-200/80 px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs">
+        <span className="inline-flex items-center gap-1.5 font-semibold text-[#071A3B]">
+          <Cpu className="w-3.5 h-3.5 text-[#0866F5]" />
+          <span>Min ৳{MIN_ORDER_FOR_REWARD_BDT.toLocaleString('en-IN')}</span>
+        </span>
+        <span className="text-[#475569] font-mono tabular-nums">
+          {REWARD_POINTS_PER_1000_BDT} pts / ৳1,000
+        </span>
+        <span className="text-[#475569] font-mono tabular-nums">
+          100 pts = ৳{REWARD_BDT_PER_100_POINTS} off
+        </span>
+        <span className="text-[#0F766E] font-medium">Credited on delivery</span>
       </div>
 
       {/* Transaction History */}
-      <div className="space-y-2.5">
+      <div className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="font-display text-sm font-bold text-[#071A3B] inline-flex items-center gap-1.5">
+          <h3 className="font-hero text-sm font-bold text-[#071A3B] inline-flex items-center gap-1.5">
             <History className="w-4 h-4 text-[#0866F5]" />
             <span>Points Ledger</span>
           </h3>
@@ -452,10 +419,10 @@ export const RewardDashboard: React.FC<RewardDashboardProps> = ({ user }) => {
                   playTapSound();
                   setTxFilter(status);
                 }}
-                className={`px-2 py-1 rounded-lg text-[10.5px] font-semibold border transition-colors ${
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors ${
                   txFilter === status
                     ? 'bg-[#071A3B] border-[#071A3B] text-white'
-                    : 'bg-white border-slate-300/80 text-[#475569] hover:text-[#071A3B]'
+                    : 'bg-white border-slate-200 text-[#64748B] hover:text-[#071A3B]'
                 }`}
               >
                 {status === 'all' ? 'All' : status}
@@ -468,7 +435,7 @@ export const RewardDashboard: React.FC<RewardDashboardProps> = ({ user }) => {
                 setReloadKey((k) => k + 1);
               }}
               aria-label="Refresh reward ledger"
-              className="p-1.5 rounded-lg border border-slate-300/80 bg-white text-[#475569] hover:text-[#071A3B] transition-colors"
+              className="p-1.5 rounded-lg border border-slate-200 bg-white text-[#64748B] hover:text-[#071A3B] transition-colors"
             >
               <RefreshCw className="w-3 h-3" />
             </button>
@@ -476,16 +443,16 @@ export const RewardDashboard: React.FC<RewardDashboardProps> = ({ user }) => {
         </div>
 
         {filteredTransactions.length === 0 ? (
-          <div className="py-8 px-4 bg-[#EDF2F8] rounded-2xl border border-slate-300/85 text-center space-y-2">
-            <div className="w-10 h-10 mx-auto rounded-xl bg-white border border-slate-300 flex items-center justify-center text-[#0866F5]">
+          <div className="py-8 px-4 bg-[#F8FAFC] rounded-2xl border border-slate-200/85 text-center space-y-2">
+            <div className="w-10 h-10 mx-auto rounded-xl bg-white border border-slate-200 flex items-center justify-center text-[#0866F5]">
               <Sparkles className="w-4 h-4" />
             </div>
-            <p className="font-display text-sm font-bold text-[#071A3B]">
+            <p className="font-hero text-sm font-bold text-[#071A3B]">
               {transactions.length === 0 ? 'No point transactions yet' : `No ${txFilter.toLowerCase()} entries`}
             </p>
-            <p className="text-xs text-[#475569] max-w-xs mx-auto leading-relaxed">
-              Reward points appear as Pending once an order is confirmed and automatically credit to
-              your available balance upon delivery.
+            <p className="text-xs text-[#64748B] max-w-xs mx-auto leading-relaxed">
+              Reward points appear as Pending once an order is confirmed and credit to your
+              available balance upon delivery.
             </p>
           </div>
         ) : (

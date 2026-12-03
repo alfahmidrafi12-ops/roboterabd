@@ -1,6 +1,7 @@
-import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { User } from 'firebase/auth';
 import { AlertTriangle, BellRing, CheckCircle2, MapPin, X } from 'lucide-react';
+import type { MakerPaletteTab } from './components/CommandPalette';
 import { AnimatedCartIcon } from './components/AnimatedCartIcon';
 import { ArchitecturalSideRails } from './components/ArchitecturalSideRails';
 import { BestSellingSection } from './components/BestSellingSection';
@@ -16,7 +17,6 @@ import { HeroSection } from './components/HeroSection';
 import { MakerDealsStrip } from './components/MakerDealsStrip';
 import { MobileBottomNav } from './components/MobileBottomNav';
 import { OfflineIndicator } from './components/OfflineIndicator';
-import { PromoBanners } from './components/PromoBanners';
 import { RecentlyViewedStrip } from './components/RecentlyViewedStrip';
 import { ScrollingBannerSection } from './components/ScrollingBannerSection';
 import { SectionDivider } from './components/SectionDivider';
@@ -30,6 +30,9 @@ const AuthModal = lazy(() =>
 );
 const CartDrawer = lazy(() =>
   import('./components/CartDrawer').then((m) => ({ default: m.CartDrawer }))
+);
+const CommandPalette = lazy(() =>
+  import('./components/CommandPalette').then((m) => ({ default: m.CommandPalette }))
 );
 const CompareDock = lazy(() =>
   import('./components/CompareModal').then((m) => ({ default: m.CompareDock }))
@@ -103,6 +106,14 @@ import {
   HOME_SEO,
 } from './lib/seo';
 import {
+  BrowserNotificationCapability,
+  getBrowserNotificationCapability,
+  getBrowserRestockEnabledPref,
+  requestBrowserRestockPermission,
+  sendWishlistRestockBrowserNotification,
+  setBrowserRestockEnabledPref,
+} from './lib/browserNotifications';
+import {
   playAddToCartSound,
   playErrorSound,
   playRestockBellSound,
@@ -144,6 +155,68 @@ const STORAGE_PRICE_WATCHES_KEY = 'robotera_bd_price_watches_v1';
 const STORAGE_RESTOCK_WATCHES_KEY = 'robotera_bd_restock_watches_v1';
 const STORAGE_KNOWN_OOS_KEY = 'robotera_bd_known_oos_v1';
 const STORAGE_RECENTLY_VIEWED_KEY = 'robotera_bd_recently_viewed_v1';
+const STORAGE_PRODUCTS_CACHE_KEY = 'robotera_bd_products_cache_v1';
+const STORAGE_CATEGORIES_CACHE_KEY = 'robotera_bd_categories_cache_v1';
+const STORAGE_BANNERS_CACHE_KEY = 'robotera_bd_banners_cache_v1';
+const STORAGE_PROMOS_CACHE_KEY = 'robotera_bd_promos_cache_v1';
+const STORAGE_SITE_SETTINGS_CACHE_KEY = 'robotera_bd_site_settings_cache_v1';
+
+function readCachedNonEmptyArray<T>(key: string): T[] | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) && parsed.length > 0 ? (parsed as T[]) : null;
+  } catch {
+    return null;
+  }
+}
+
+function readCachedObject<T extends object>(key: string): T | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? (parsed as T) : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeCachedJson(key: string, value: unknown): void {
+  if (typeof window === 'undefined') return;
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+function buildStableSignature(value: unknown): string {
+  try {
+    return JSON.stringify(value, (key, val) => {
+      if (key === 'updatedAt' || key === 'createdAt') return undefined;
+      if (val && typeof val === 'object' && !Array.isArray(val)) {
+        if (
+          'toMillis' in val &&
+          typeof (val as { toMillis: () => number }).toMillis === 'function'
+        ) {
+          return (val as { toMillis: () => number }).toMillis();
+        }
+        const sorted: Record<string, unknown> = {};
+        for (const k of Object.keys(val as Record<string, unknown>).sort()) {
+          sorted[k] = (val as Record<string, unknown>)[k];
+        }
+        return sorted;
+      }
+      return val;
+    });
+  } catch {
+    return '';
+  }
+}
 
 function parseTrackingHash(): { isTrack: boolean; orderId: string | null } {
   if (typeof window === 'undefined') return { isTrack: false, orderId: null };
@@ -169,7 +242,7 @@ function parsePublicPathname(): PublicRouteTarget {
   if (path === '/track-order') return { type: 'track' };
   if (path === '/shop') return { type: 'section', sectionId: 'best-selling' };
   if (path === '/just-arrived') return { type: 'section', sectionId: 'just-arrived' };
-  if (path === '/bundles') return { type: 'section', sectionId: 'bundles' };
+  if (path === '/bundles') return { type: 'category', categoryId: 'robotics-kits' };
   if (path === '/guides') return { type: 'section', sectionId: 'lab-guides' };
   if (path.startsWith('/guides/')) {
     const guideId = decodeURIComponent(path.slice('/guides/'.length)).trim();
@@ -242,17 +315,41 @@ export default function App() {
   const hasSeenCloudPromosRef = useRef(false);
   const [appliedCoupon, setAppliedCoupon] = useState<string | null>(null);
 
-  // Live Firestore Data + Store Admin State
-  const [products, setProducts] = useState<Product[]>(PRODUCTS);
-  const [categories, setCategories] = useState<CategoryItem[]>(CATEGORIES);
-  const [banners, setBanners] = useState<BannerItem[]>(DEFAULT_BANNERS);
-  const [promoCodes, setPromoCodes] = useState<PromoCode[]>(DEFAULT_PROMO_CODES);
-  const [siteSettings, setSiteSettings] = useState<SiteImagesConfig>(DEFAULT_SITE_SETTINGS);
+  // Live Firestore Data + Store Admin State (hydrate from last cloud cache to avoid 2-pass reload flash)
+  const [products, setProducts] = useState<Product[]>(
+    () => readCachedNonEmptyArray<Product>(STORAGE_PRODUCTS_CACHE_KEY) ?? PRODUCTS
+  );
+  const [categories, setCategories] = useState<CategoryItem[]>(
+    () => readCachedNonEmptyArray<CategoryItem>(STORAGE_CATEGORIES_CACHE_KEY) ?? CATEGORIES
+  );
+  const [banners, setBanners] = useState<BannerItem[]>(
+    () => readCachedNonEmptyArray<BannerItem>(STORAGE_BANNERS_CACHE_KEY) ?? DEFAULT_BANNERS
+  );
+  const [promoCodes, setPromoCodes] = useState<PromoCode[]>(
+    () => readCachedNonEmptyArray<PromoCode>(STORAGE_PROMOS_CACHE_KEY) ?? DEFAULT_PROMO_CODES
+  );
+  const [siteSettings, setSiteSettings] = useState<SiteImagesConfig>(() => {
+    const cached = readCachedObject<SiteImagesConfig>(STORAGE_SITE_SETTINGS_CACHE_KEY);
+    return cached ? { ...DEFAULT_SITE_SETTINGS, ...cached } : DEFAULT_SITE_SETTINGS;
+  });
+
+  const productsSigRef = useRef<string>(buildStableSignature(products));
+  const categoriesSigRef = useRef<string>(buildStableSignature(categories));
+  const bannersSigRef = useRef<string>(buildStableSignature(banners));
+  const promosSigRef = useRef<string>(buildStableSignature(promoCodes));
+  const siteSettingsSigRef = useRef<string>(buildStableSignature(siteSettings));
+  const productsRef = useRef<Product[]>(products);
+  productsRef.current = products;
   const [authUser, setAuthUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [userOrders, setUserOrders] = useState<StoredOrder[]>([]);
   const [adminOpen, setAdminOpen] = useState(false);
   const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
+  const [requestedMakerTab, setRequestedMakerTab] = useState<{
+    tab: MakerPaletteTab;
+    seq: number;
+  } | null>(null);
   const [gpsSnapshot, setGpsSnapshot] = useState<BrowserGpsSnapshot>(() => getBrowserGpsSnapshot());
   const [gpsBarDismissed, setGpsBarDismissed] = useState(false);
   const [requestingGps, setRequestingGps] = useState(false);
@@ -350,6 +447,14 @@ export default function App() {
     product: Product;
     viaEmail?: string;
   } | null>(null);
+  const [browserNotifCapability, setBrowserNotifCapability] =
+    useState<BrowserNotificationCapability>(() => getBrowserNotificationCapability());
+  const [browserRestockEnabled, setBrowserRestockEnabled] = useState<boolean>(() =>
+    getBrowserRestockEnabledPref()
+  );
+  const [browserAlertOfferProduct, setBrowserAlertOfferProduct] =
+    useState<Product | null>(null);
+  const notifiedBrowserRestockRef = useRef<Record<string, number>>({});
   const [giftCards, setGiftCards] = useState<GiftCardReward[]>([]);
   const [rewardBalance, setRewardBalance] = useState<CustomerRewardBalance | null>(null);
 
@@ -387,9 +492,20 @@ export default function App() {
       (cloudProducts) => {
         if (cloudProducts.length > 0) {
           hasSeenCloudProductsRef.current = true;
+          const nextSig = buildStableSignature(cloudProducts);
+          if (nextSig && nextSig === productsSigRef.current) return;
+          productsSigRef.current = nextSig;
           setProducts(cloudProducts);
+          writeCachedJson(STORAGE_PRODUCTS_CACHE_KEY, cloudProducts);
         } else if (hasSeenCloudProductsRef.current) {
+          if (productsSigRef.current === '[]') return;
+          productsSigRef.current = '[]';
           setProducts([]);
+          try {
+            localStorage.removeItem(STORAGE_PRODUCTS_CACHE_KEY);
+          } catch {
+            // Ignore storage errors
+          }
         }
       },
       (err) => console.error('Products sync error:', err)
@@ -398,8 +514,14 @@ export default function App() {
       (cloudCategories) => {
         if (cloudCategories.length > 0) {
           hasSeenCloudCategoriesRef.current = true;
+          const nextSig = buildStableSignature(cloudCategories);
+          if (nextSig && nextSig === categoriesSigRef.current) return;
+          categoriesSigRef.current = nextSig;
           setCategories(cloudCategories);
+          writeCachedJson(STORAGE_CATEGORIES_CACHE_KEY, cloudCategories);
         } else if (hasSeenCloudCategoriesRef.current) {
+          if (categoriesSigRef.current === '[]') return;
+          categoriesSigRef.current = '[]';
           setCategories([]);
         }
       },
@@ -409,8 +531,14 @@ export default function App() {
       (cloudBanners) => {
         if (cloudBanners.length > 0) {
           hasSeenCloudBannersRef.current = true;
+          const nextSig = buildStableSignature(cloudBanners);
+          if (nextSig && nextSig === bannersSigRef.current) return;
+          bannersSigRef.current = nextSig;
           setBanners(cloudBanners);
+          writeCachedJson(STORAGE_BANNERS_CACHE_KEY, cloudBanners);
         } else if (hasSeenCloudBannersRef.current || cloudSiteInitializedRef.current) {
+          if (bannersSigRef.current === '[]') return;
+          bannersSigRef.current = '[]';
           setBanners([]);
         }
       },
@@ -420,7 +548,12 @@ export default function App() {
       (cloudSite) => {
         if (cloudSite) {
           cloudSiteInitializedRef.current = true;
-          setSiteSettings({ ...DEFAULT_SITE_SETTINGS, ...cloudSite });
+          const merged = { ...DEFAULT_SITE_SETTINGS, ...cloudSite };
+          const nextSig = buildStableSignature(merged);
+          if (nextSig && nextSig === siteSettingsSigRef.current) return;
+          siteSettingsSigRef.current = nextSig;
+          setSiteSettings(merged);
+          writeCachedJson(STORAGE_SITE_SETTINGS_CACHE_KEY, merged);
         }
       },
       (err) => console.error('Site settings sync error:', err)
@@ -429,8 +562,14 @@ export default function App() {
       (cloudPromos) => {
         if (cloudPromos.length > 0) {
           hasSeenCloudPromosRef.current = true;
+          const nextSig = buildStableSignature(cloudPromos);
+          if (nextSig && nextSig === promosSigRef.current) return;
+          promosSigRef.current = nextSig;
           setPromoCodes(cloudPromos);
+          writeCachedJson(STORAGE_PROMOS_CACHE_KEY, cloudPromos);
         } else if (hasSeenCloudPromosRef.current || cloudSiteInitializedRef.current) {
+          if (promosSigRef.current === '[]') return;
+          promosSigRef.current = '[]';
           setPromoCodes([]);
         }
       },
@@ -599,6 +738,38 @@ export default function App() {
     }
   }, [products, priceWatches]);
 
+  // Sync browser notification permission state on focus / visibility change and listen to SW clicks
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const syncCap = () => {
+      const next = getBrowserNotificationCapability();
+      setBrowserNotifCapability(next);
+      if (next.permission === 'denied') {
+        setBrowserRestockEnabled(false);
+      }
+    };
+    window.addEventListener('focus', syncCap);
+    document.addEventListener('visibilitychange', syncCap);
+
+    const handleSwMessage = (event: MessageEvent) => {
+      const payload = event.data as
+        | { type?: string; productId?: string; url?: string }
+        | undefined;
+      if (payload?.type === 'ROBOTERA_NAVIGATE_PRODUCT' && payload.productId) {
+        setDeepLinkProductId(payload.productId);
+        setWishlistOpen(false);
+        setCartOpen(false);
+      }
+    };
+    navigator.serviceWorker?.addEventListener('message', handleSwMessage);
+
+    return () => {
+      window.removeEventListener('focus', syncCap);
+      document.removeEventListener('visibilitychange', syncCap);
+      navigator.serviceWorker?.removeEventListener('message', handleSwMessage);
+    };
+  }, []);
+
   // Detect live back-in-stock transitions for wishlisted or restock-watched items
   useEffect(() => {
     if (products.length === 0) return;
@@ -639,8 +810,31 @@ export default function App() {
       setRestockWatches((prev) => prev.filter((w) => !restockedIdSet.has(w.productId)));
       setRestockNotice({ product: firstRestocked, viaEmail: matchedWatch?.email });
       playRestockBellSound();
+
+      // Send native Desktop & Mobile Browser Notifications if permission is granted and enabled
+      if (browserRestockEnabled && browserNotifCapability.permission === 'granted') {
+        const now = Date.now();
+        restockedProducts.slice(0, 3).forEach((restockedItem) => {
+          const lastSent = notifiedBrowserRestockRef.current[restockedItem.id] || 0;
+          if (now - lastSent < 30000) return;
+          notifiedBrowserRestockRef.current[restockedItem.id] = now;
+          void sendWishlistRestockBrowserNotification(restockedItem, {
+            onOpenProduct: (productId) => {
+              const target = products.find((p) => p.id === productId) || restockedItem;
+              openProductDetail(target);
+            },
+          });
+        });
+      }
     }
-  }, [products, wishlistIds, restockWatches, knownOosIds]);
+  }, [
+    products,
+    wishlistIds,
+    restockWatches,
+    knownOosIds,
+    browserRestockEnabled,
+    browserNotifCapability.permission,
+  ]);
 
   // Secret Admin Access (#admin or ?admin=1 + Ctrl/Cmd+Shift+A) + Dedicated Tracking & Public Sitemap Path Sync
   useEffect(() => {
@@ -712,6 +906,9 @@ export default function App() {
       if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'a') {
         e.preventDefault();
         setAdminOpen((prev) => !prev);
+      } else if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setCommandPaletteOpen((prev) => !prev);
       }
     };
     window.addEventListener('keydown', handleKeyDown);
@@ -780,7 +977,8 @@ export default function App() {
       sidebarOpen ||
       authModalOpen ||
       adminOpen ||
-      compareModalOpen
+      compareModalOpen ||
+      commandPaletteOpen
   );
 
   useEffect(() => {
@@ -797,6 +995,8 @@ export default function App() {
         }
       } else if (authModalOpen) {
         setAuthModalOpen(false);
+      } else if (commandPaletteOpen) {
+        setCommandPaletteOpen(false);
       } else if (selectedProduct) {
         closeProductDetail();
       } else if (compareModalOpen) {
@@ -820,6 +1020,7 @@ export default function App() {
     hasAnyOverlayOpen,
     adminOpen,
     authModalOpen,
+    commandPaletteOpen,
     compareModalOpen,
     selectedProduct,
     cartOpen,
@@ -894,20 +1095,23 @@ export default function App() {
     }
   }, [recentlyViewedIds]);
 
-  const syncPublicUrl = (targetPath: string) => {
+  const syncPublicUrl = useCallback((targetPath: string) => {
     if (typeof window === 'undefined') return;
     const normalized = targetPath.startsWith('/') ? targetPath : `/${targetPath}`;
     if (window.location.pathname !== normalized || window.location.hash) {
       window.history.pushState(null, '', normalized);
     }
     setActiveSectionPath(normalized);
-  };
+  }, []);
 
-  const openProductDetail = (product: Product) => {
-    setSelectedProduct(product);
-    setRecentlyViewedIds((prev) => [product.id, ...prev.filter((id) => id !== product.id)].slice(0, 8));
-    syncPublicUrl(`/product/${encodeURIComponent(product.id)}`);
-  };
+  const openProductDetail = useCallback(
+    (product: Product) => {
+      setSelectedProduct(product);
+      setRecentlyViewedIds((prev) => [product.id, ...prev.filter((id) => id !== product.id)].slice(0, 8));
+      syncPublicUrl(`/product/${encodeURIComponent(product.id)}`);
+    },
+    [syncPublicUrl]
+  );
 
   const closeProductDetail = () => {
     setSelectedProduct(null);
@@ -919,7 +1123,7 @@ export default function App() {
       } else if (searchQuery.trim()) {
         window.history.pushState(null, '', `/shop?q=${encodeURIComponent(searchQuery.trim())}`);
         setActiveSectionPath('/shop');
-      } else if (['/shop', '/just-arrived', '/bundles', '/guides'].includes(activeSectionPath)) {
+      } else if (['/shop', '/just-arrived', '/guides'].includes(activeSectionPath)) {
         syncPublicUrl(activeSectionPath);
       } else {
         syncPublicUrl('/');
@@ -949,7 +1153,6 @@ export default function App() {
     const sectionRouteMap: Record<string, string> = {
       'best-selling': '/shop',
       'just-arrived': '/just-arrived',
-      bundles: '/bundles',
       'lab-guides': '/guides',
     };
     const wasTrackPage = activePage !== 'shop';
@@ -1049,80 +1252,91 @@ export default function App() {
     }
   };
 
-  const showAddedToast = (
-    name: string,
-    qty: number,
-    status: 'added' | 'capped' | 'max-stock' | 'info' = 'added',
-    stockLimit?: number
-  ) => {
-    setToastProduct({ name, qty, status, stockLimit });
-    if (toastTimerRef.current) {
-      window.clearTimeout(toastTimerRef.current);
-    }
-    toastTimerRef.current = window.setTimeout(() => {
-      setToastProduct(null);
-    }, 3200);
-  };
+  const showAddedToast = useCallback(
+    (
+      name: string,
+      qty: number,
+      status: 'added' | 'capped' | 'max-stock' | 'info' = 'added',
+      stockLimit?: number
+    ) => {
+      setToastProduct({ name, qty, status, stockLimit });
+      if (toastTimerRef.current) {
+        window.clearTimeout(toastTimerRef.current);
+      }
+      toastTimerRef.current = window.setTimeout(() => {
+        setToastProduct(null);
+      }, 3200);
+    },
+    []
+  );
 
-  const handleAddToCart = (
-    product: Product,
-    quantity: number,
-    variant?: string,
-    silentToast = false
-  ): AddToCartResult => {
-    const chosenVariant = variant ?? product.variants?.[0];
-    const currentCart = cartItemsRef.current;
-    const existingIndex = currentCart.findIndex(
-      (item) => item.product.id === product.id && item.variant === chosenVariant
-    );
-    const existingQty = existingIndex >= 0 ? currentCart[existingIndex].quantity : 0;
+  const handleAddToCart = useCallback(
+    (
+      product: Product,
+      quantity: number,
+      variant?: string,
+      silentToast = false
+    ): AddToCartResult => {
+      const chosenVariant = variant ?? product.variants?.[0];
+      const currentCart = cartItemsRef.current;
+      const existingIndex = currentCart.findIndex(
+        (item) => item.product.id === product.id && item.variant === chosenVariant
+      );
+      const existingQty = existingIndex >= 0 ? currentCart[existingIndex].quantity : 0;
 
-    if (product.stock <= 0 || quantity <= 0) {
+      if (product.stock <= 0 || quantity <= 0) {
+        return {
+          addedQty: 0,
+          maxReached: true,
+          capped: false,
+          cartQty: existingQty,
+        };
+      }
+
+      const remainingStock = Math.max(0, product.stock - existingQty);
+      const addedQty = Math.min(quantity, remainingStock);
+      const nextQty = existingQty + addedQty;
+
+      if (addedQty > 0) {
+        const nextCart =
+          existingIndex >= 0
+            ? currentCart.map((item, idx) =>
+                idx === existingIndex ? { ...item, product, quantity: nextQty } : item
+              )
+            : [...currentCart, { product, quantity: nextQty, variant: chosenVariant }];
+        cartItemsRef.current = nextCart;
+        setCartItems(nextCart);
+        if (!silentToast) {
+          playAddToCartSound();
+        }
+        setCartPulseTick((prev) => prev + 1);
+        if (!silentToast) {
+          showAddedToast(
+            product.name,
+            addedQty,
+            addedQty < quantity ? 'capped' : 'added',
+            product.stock
+          );
+        }
+      } else if (!silentToast) {
+        playErrorSound();
+        showAddedToast(product.name, 0, 'max-stock', product.stock);
+      }
+
       return {
-        addedQty: 0,
-        maxReached: true,
-        capped: false,
-        cartQty: existingQty,
+        addedQty,
+        maxReached: nextQty >= product.stock,
+        capped: addedQty > 0 && addedQty < quantity,
+        cartQty: nextQty,
       };
-    }
+    },
+    [showAddedToast]
+  );
 
-    const remainingStock = Math.max(0, product.stock - existingQty);
-    const addedQty = Math.min(quantity, remainingStock);
-    const nextQty = existingQty + addedQty;
-
-    if (addedQty > 0) {
-      const nextCart =
-        existingIndex >= 0
-          ? currentCart.map((item, idx) =>
-              idx === existingIndex ? { ...item, product, quantity: nextQty } : item
-            )
-          : [...currentCart, { product, quantity: nextQty, variant: chosenVariant }];
-      cartItemsRef.current = nextCart;
-      setCartItems(nextCart);
-      if (!silentToast) {
-        playAddToCartSound();
-      }
-      setCartPulseTick((prev) => prev + 1);
-      if (!silentToast) {
-        showAddedToast(
-          product.name,
-          addedQty,
-          addedQty < quantity ? 'capped' : 'added',
-          product.stock
-        );
-      }
-    } else if (!silentToast) {
-      playErrorSound();
-      showAddedToast(product.name, 0, 'max-stock', product.stock);
-    }
-
-    return {
-      addedQty,
-      maxReached: nextQty >= product.stock,
-      capped: addedQty > 0 && addedQty < quantity,
-      cartQty: nextQty,
-    };
-  };
+  const handleStripAddToCart = useCallback(
+    (product: Product, qty = 1) => handleAddToCart(product, qty),
+    [handleAddToCart]
+  );
 
   const handleBuyNow = (product: Product, quantity: number, variant?: string) => {
     if (product.stock <= 0) return;
@@ -1169,16 +1383,97 @@ export default function App() {
     setCartItems(nextCart);
   };
 
-  const handleToggleWishlist = (productId: string) => {
-    const willAdd = !wishlistIds.includes(productId);
+  const wishlistIdsRef = useRef(wishlistIds);
+  wishlistIdsRef.current = wishlistIds;
+  const browserNotifCapabilityRef = useRef(browserNotifCapability);
+  browserNotifCapabilityRef.current = browserNotifCapability;
+  const browserRestockEnabledRef = useRef(browserRestockEnabled);
+  browserRestockEnabledRef.current = browserRestockEnabled;
+  const browserAlertOfferProductRef = useRef(browserAlertOfferProduct);
+  browserAlertOfferProductRef.current = browserAlertOfferProduct;
+
+  const handleToggleWishlist = useCallback((productId: string) => {
+    const willAdd = !wishlistIdsRef.current.includes(productId);
     playWishlistSound(willAdd);
     setWishlistIds((prev) =>
       prev.includes(productId) ? prev.filter((id) => id !== productId) : [...prev, productId]
     );
+    if (willAdd) {
+      const targetProd = productsRef.current.find((p) => p.id === productId);
+      if (
+        targetProd &&
+        targetProd.stock <= 0 &&
+        browserNotifCapabilityRef.current.supported &&
+        browserNotifCapabilityRef.current.permission === 'default' &&
+        !browserRestockEnabledRef.current
+      ) {
+        setBrowserAlertOfferProduct(targetProd);
+      }
+    } else if (browserAlertOfferProductRef.current?.id === productId) {
+      setBrowserAlertOfferProduct(null);
+    }
+  }, []);
+
+  const handleEnableBrowserRestockAlerts = async (): Promise<boolean> => {
+    playTapSound();
+    const res = await requestBrowserRestockPermission();
+    const cap = getBrowserNotificationCapability();
+    setBrowserNotifCapability(cap);
+    if (res.granted) {
+      setBrowserRestockEnabledPref(true);
+      setBrowserRestockEnabled(true);
+      setBrowserAlertOfferProduct(null);
+      playRestockBellSound();
+      const sample =
+        wishlistedProducts.find((p) => p.stock <= 0) ||
+        wishlistedProducts[0] ||
+        products[0];
+      if (sample) {
+        void sendWishlistRestockBrowserNotification(sample, {
+          isTest: true,
+          onOpenProduct: (pid) => {
+            const match = products.find((p) => p.id === pid);
+            if (match) openProductDetail(match);
+          },
+        });
+      }
+      return true;
+    }
+    return false;
   };
 
-  const handleToggleCompare = (productId: string) => {
-    if (compareIds.includes(productId) || compareIds.length < 3) {
+  const handleToggleBrowserRestockAlerts = async (nextEnabled: boolean) => {
+    if (nextEnabled && browserNotifCapability.permission !== 'granted') {
+      await handleEnableBrowserRestockAlerts();
+      return;
+    }
+    playTapSound();
+    setBrowserRestockEnabledPref(nextEnabled);
+    setBrowserRestockEnabled(nextEnabled);
+  };
+
+  const handleSendTestBrowserRestockNotification = async () => {
+    playRestockBellSound();
+    const sample =
+      wishlistedProducts.find((p) => p.stock <= 0) ||
+      wishlistedProducts[0] ||
+      selectedProduct ||
+      products[0];
+    if (!sample) return;
+    await sendWishlistRestockBrowserNotification(sample, {
+      isTest: true,
+      onOpenProduct: (pid) => {
+        const match = products.find((p) => p.id === pid);
+        if (match) openProductDetail(match);
+      },
+    });
+  };
+
+  const compareIdsRef = useRef(compareIds);
+  compareIdsRef.current = compareIds;
+
+  const handleToggleCompare = useCallback((productId: string) => {
+    if (compareIdsRef.current.includes(productId) || compareIdsRef.current.length < 3) {
       playTapSound();
     }
     setCompareIds((prev) => {
@@ -1203,7 +1498,7 @@ export default function App() {
       setCompareLimitNotice(false);
       return [...prev, productId];
     });
-  };
+  }, []);
 
   const handleClearCompare = () => {
     setCompareIds([]);
@@ -1338,6 +1633,11 @@ export default function App() {
     [products, compareIds]
   );
 
+  const restockWatchedIds = useMemo(
+    () => restockWatches.map((w) => w.productId),
+    [restockWatches]
+  );
+
   const defaultVariantCartQtyByProductId = useMemo(() => {
     const map: Record<string, number> = {};
     cartItems.forEach((item) => {
@@ -1415,7 +1715,7 @@ export default function App() {
       return;
     }
 
-    if (['/shop', '/just-arrived', '/bundles', '/guides'].includes(activeSectionPath)) {
+    if (['/shop', '/just-arrived', '/guides'].includes(activeSectionPath)) {
       applyDocumentSeo(buildSectionSeo(activeSectionPath, searchQuery));
       return;
     }
@@ -1482,6 +1782,7 @@ export default function App() {
         onNavigateSection={scrollToSection}
         onGoHome={() => scrollToSection()}
         onOpenTracking={() => openTrackingPage()}
+        onOpenCommandPalette={() => setCommandPaletteOpen(true)}
       />
 
       <main className="flex-1">
@@ -1623,7 +1924,7 @@ export default function App() {
               wishlistIds={wishlistIds}
               compareIds={compareIds}
               cartQtyByProductId={defaultVariantCartQtyByProductId}
-              restockWatchedIds={restockWatches.map((w) => w.productId)}
+              restockWatchedIds={restockWatchedIds}
               onSelectCategory={(catId) => handleSelectCategory(catId, false)}
               onToggleCompatibleMcu={handleToggleCompatibleMcu}
               onClearCompatibleMcus={() => setCompatibleMcus([])}
@@ -1656,7 +1957,7 @@ export default function App() {
               wishlistIds={wishlistIds}
               compareIds={compareIds}
               cartQtyByProductId={defaultVariantCartQtyByProductId}
-              restockWatchedIds={restockWatches.map((w) => w.productId)}
+              restockWatchedIds={restockWatchedIds}
               onToggleWishlist={handleToggleWishlist}
               onToggleCompare={handleToggleCompare}
               onAddToCart={handleAddToCart}
@@ -1670,39 +1971,30 @@ export default function App() {
               products={products}
               language={language}
               onSelectProduct={openProductDetail}
-              onAddToCart={(product, qty = 1) => handleAddToCart(product, qty)}
+              onAddToCart={handleStripAddToCart}
             />
 
             <SectionDivider
               indexCode="05"
-              label="Engineering Ecosystem"
-              fromBg="#FFFFFF"
-              toBg="#050B18"
-              accent="cyan"
-              dark
-            />
-
-            <PromoBanners
-              siteSettings={siteSettings}
-              onSelectCategory={handleSelectCategory}
-            />
-
-            <SectionDivider
-              indexCode="06"
               label="First-Order Benefit"
-              fromBg="#050B18"
+              fromBg="#F5F8FC"
               toBg="#FFFFFF"
               accent="emerald"
-              dark
             />
 
             <DiscountBanner
               bannerImageUrl={siteSettings.discountBannerImageUrl}
               promoCodes={promoCodes}
+              appliedCoupon={appliedCoupon}
               user={authUser}
               hasPlacedOrderBefore={hasPlacedOrderBefore}
               onOpenAuth={() => setAuthModalOpen(true)}
               onApplyCoupon={(code) => setAppliedCoupon(code)}
+              onOpenCart={() => {
+                setStartInCheckout(false);
+                setCartOpen(true);
+              }}
+              onBrowseCatalog={() => scrollToSection('best-selling')}
             />
 
             <Suspense
@@ -1716,6 +2008,7 @@ export default function App() {
                 products={products}
                 user={authUser}
                 language={language}
+                requestedTab={requestedMakerTab}
                 onAddToCart={handleAddToCart}
                 onSelectProduct={openProductDetail}
                 onNotify={(msg) => showAddedToast(msg, 1, 'info')}
@@ -1726,11 +2019,11 @@ export default function App() {
               products={recentlyViewedProducts}
               language={language}
               onSelectProduct={openProductDetail}
-              onAddToCart={(product, qty = 1) => handleAddToCart(product, qty)}
+              onAddToCart={handleStripAddToCart}
             />
 
             <SectionDivider
-              indexCode="07"
+              indexCode="06"
               label="Knowledge Center"
               fromBg="#FFFFFF"
               toBg="#E6ECF4"
@@ -1776,6 +2069,35 @@ export default function App() {
           ) : null
         }
       >
+        {commandPaletteOpen && (
+          <CommandPalette
+            isOpen={commandPaletteOpen}
+            products={products}
+            categories={categories}
+            cartCount={totalCartCount}
+            wishlistCount={wishlistedProducts.length}
+            onClose={() => setCommandPaletteOpen(false)}
+            onSelectProduct={openProductDetail}
+            onAddToCart={(prod, q) => handleAddToCart(prod, q)}
+            onSelectCategory={(catId) => handleSelectCategory(catId)}
+            onSelectMcuCompatibility={(mcuId) => {
+              setCompatibleMcus([mcuId]);
+              scrollToSection('best-selling');
+            }}
+            onOpenMakerTool={(tab) => {
+              setRequestedMakerTab({ tab, seq: Date.now() });
+              scrollToSection('maker-hub');
+            }}
+            onOpenCart={() => {
+              setStartInCheckout(false);
+              setCartOpen(true);
+            }}
+            onOpenWishlist={() => setWishlistOpen(true)}
+            onOpenTracking={() => openTrackingPage()}
+            onOpenAuth={() => setAuthModalOpen(true)}
+          />
+        )}
+
         {sidebarOpen && (
           <SidebarMenu
             isOpen={sidebarOpen}
@@ -1819,6 +2141,8 @@ export default function App() {
               watchedRestock={
                 restockWatches.find((w) => w.productId === activeSelectedProduct.id) ?? null
               }
+              browserNotifCapability={browserNotifCapability}
+              browserRestockEnabled={browserRestockEnabled}
               zIndexClass={compareModalOpen ? 'z-[60]' : 'z-50'}
               onClose={closeProductDetail}
               onToggleWishlist={handleToggleWishlist}
@@ -1827,6 +2151,7 @@ export default function App() {
               onSelectProduct={openProductDetail}
               onSubscribePriceDrop={handleSubscribePriceDrop}
               onSubscribeRestock={handleSubscribeRestock}
+              onEnableBrowserRestock={handleEnableBrowserRestockAlerts}
               onOpenAuth={() => setAuthModalOpen(true)}
             />
           );
@@ -1916,6 +2241,11 @@ export default function App() {
             restockWatches={restockWatches}
             justRestockedIds={justRestockedIds}
             defaultEmail={authUser?.email}
+            browserNotifCapability={browserNotifCapability}
+            browserRestockEnabled={browserRestockEnabled}
+            onEnableBrowserRestock={handleEnableBrowserRestockAlerts}
+            onToggleBrowserRestock={handleToggleBrowserRestockAlerts}
+            onSendTestBrowserRestock={handleSendTestBrowserRestockNotification}
             onClose={() => setWishlistOpen(false)}
             onRemove={handleToggleWishlist}
             onMoveToCart={(product) => {
@@ -1943,6 +2273,7 @@ export default function App() {
             user={authUser}
             giftCards={giftCards}
             products={products}
+            rewardBalance={rewardBalance}
             onClose={() => setAuthModalOpen(false)}
             onOpenAdmin={() => setAdminOpen(true)}
             onTrackOrder={(orderId) => {
@@ -2020,11 +2351,52 @@ export default function App() {
       </Suspense>
 
       {/* Unified Bottom-Left Notification Toast Stack (No Overlapping Alerts) */}
-      {(restockNotice || priceDropNotice || toastProduct) && !cartOpen && (
+      {(restockNotice || priceDropNotice || browserAlertOfferProduct || toastProduct) && !cartOpen && (
         <div
           aria-live="polite"
           className="fixed bottom-[calc(8.35rem+env(safe-area-inset-bottom))] md:bottom-6 left-3 right-3 sm:right-auto sm:left-6 z-40 sm:w-[390px] flex flex-col gap-2 pointer-events-none"
         >
+          {browserAlertOfferProduct && (
+            <div
+              role="status"
+              className="pointer-events-auto animate-toast-slide bg-[#071A3D] text-white rounded-xl shadow-2xl border border-[#00CFFF]/45 p-3.5 flex items-center justify-between gap-2.5"
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="relative shrink-0">
+                  <span aria-hidden="true" className="animate-bell-sonar absolute inset-0 rounded-full border border-[#00CFFF]/60" />
+                  <BellRing className="animate-bell-ring w-5 h-5 text-[#00CFFF]" />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-xs font-bold truncate">
+                    Saved Out-of-Stock Item
+                  </p>
+                  <p className="text-[11px] text-blue-200 truncate">
+                    Get a desktop/mobile browser alert when {browserAlertOfferProduct.name} restocks?
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-1 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    void handleEnableBrowserRestockAlerts();
+                  }}
+                  className="cta-sheen motion-press px-2.5 py-1.5 rounded-lg bg-[#00CFFF] hover:bg-cyan-300 text-slate-950 text-[11px] font-bold whitespace-nowrap"
+                >
+                  Enable Alerts
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setBrowserAlertOfferProduct(null)}
+                  aria-label="Dismiss browser notification prompt"
+                  className="p-1 text-blue-200 hover:text-white rounded"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+          )}
+
           {restockNotice && (
             <div
               role="status"

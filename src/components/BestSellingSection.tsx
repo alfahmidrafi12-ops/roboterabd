@@ -90,8 +90,8 @@ const BRAND_PLATFORMS = [
   'Yahboom',
 ];
 
-const INITIAL_PAGE_SIZE = 36;
-const PAGE_INCREMENT = 16;
+const INITIAL_PAGE_SIZE = 80;
+const PAGE_INCREMENT = 80;
 
 type DiscoveryTab = 'all' | 'best-sellers' | 'new-arrivals' | 'makers';
 
@@ -676,7 +676,7 @@ export const BestSellingSection: React.FC<BestSellingSectionProps> = ({
   return (
     <section
       id="best-selling"
-      className="cv-section scroll-mt-[108px] bg-[#F3F7FC] min-[1500px]:bg-transparent min-[1500px]:pointer-events-none"
+      className="scroll-mt-[108px] bg-[#F3F7FC] min-[1500px]:bg-transparent min-[1500px]:pointer-events-none"
     >
       <div className="relative z-20 pointer-events-auto w-full max-w-[1440px] mx-auto bg-gradient-to-b from-white via-[#F3F7FC] to-white min-[1500px]:border-x min-[1500px]:border-slate-200/90 px-4 sm:px-6 lg:px-10 py-11 sm:py-14 lg:py-16">
         {/* Catalog Header */}
@@ -850,6 +850,23 @@ export const BestSellingSection: React.FC<BestSellingSectionProps> = ({
                 </button>
               );
             })}
+
+            <button
+              type="button"
+              onClick={() => {
+                playTapSound();
+                onAvailabilityChange(availabilityFilter === 'in-stock' ? 'all' : 'in-stock');
+              }}
+              aria-pressed={availabilityFilter === 'in-stock'}
+              className={`motion-pill px-3.5 py-2 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 transition-colors duration-200 whitespace-nowrap shrink-0 ${
+                availabilityFilter === 'in-stock'
+                  ? 'bg-[#0F766E] border-[#0F766E] text-white shadow-[0_6px_14px_-6px_rgba(15,118,110,0.35)]'
+                  : 'bg-white hover:bg-[#F8FAFC] text-[#334155] border-slate-200 hover:border-[#0F766E]/55 hover:text-[#0F766E]'
+              }`}
+            >
+              {availabilityFilter === 'in-stock' && <Check className="w-3.5 h-3.5 shrink-0" />}
+              <span>In Stock Only</span>
+            </button>
           </div>
 
           {hasAnyFilter && (
@@ -959,62 +976,51 @@ export const BestSellingSection: React.FC<BestSellingSectionProps> = ({
                 </button>
               </div>
             ) : viewMode === 'list' ? (
-              <div key={`list-${discoveryTab}`} className="animate-tab-enter space-y-4">
+              <div className="space-y-4">
                 {paginatedProducts.map((product, idx) => (
-                  <div
+                  <ProductCard
                     key={product.id}
-                    style={{ ['--stagger-delay' as string]: `${Math.min(idx * 24, 168)}ms` }}
-                    className="animate-stagger-up"
-                  >
-                    <ProductCard
-                      product={product}
-                      layout="list"
-                      language={language}
-                      categoryDisplayName={categoryLabels[product.category]}
-                      highlightQuery={searchQuery}
-                      isWishlisted={wishlistIds.includes(product.id)}
-                      isRestockWatched={restockWatchedIds.includes(product.id)}
-                      isCompared={compareIds.includes(product.id)}
-                      compareLimitReached={compareIds.length >= 3}
-                      inCartQty={cartQtyByProductId[product.id] ?? 0}
-                      onToggleWishlist={onToggleWishlist}
-                      onToggleCompare={onToggleCompare}
-                      onAddToCart={onAddToCart}
-                      onOpenDetail={onOpenDetail}
-                      onRequestRestockAlert={onRequestRestockAlert}
-                    />
-                  </div>
+                    product={product}
+                    layout="list"
+                    language={language}
+                    categoryDisplayName={categoryLabels[product.category]}
+                    highlightQuery={searchQuery}
+                    isWishlisted={wishlistIds.includes(product.id)}
+                    isRestockWatched={restockWatchedIds.includes(product.id)}
+                    isCompared={compareIds.includes(product.id)}
+                    compareLimitReached={compareIds.length >= 3}
+                    inCartQty={cartQtyByProductId[product.id] ?? 0}
+                    eagerImage={idx < 4}
+                    onToggleWishlist={onToggleWishlist}
+                    onToggleCompare={onToggleCompare}
+                    onAddToCart={onAddToCart}
+                    onOpenDetail={onOpenDetail}
+                    onRequestRestockAlert={onRequestRestockAlert}
+                  />
                 ))}
               </div>
             ) : (
-              <div
-                key={`grid-${discoveryTab}`}
-                className="animate-tab-enter grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3.5 sm:gap-5"
-              >
+              <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3.5 sm:gap-5">
                 {paginatedProducts.map((product, idx) => (
-                  <div
+                  <ProductCard
                     key={product.id}
-                    style={{ ['--stagger-delay' as string]: `${Math.min(idx * 20, 180)}ms` }}
-                    className="animate-stagger-up h-full"
-                  >
-                    <ProductCard
-                      product={product}
-                      layout="grid"
-                      language={language}
-                      categoryDisplayName={categoryLabels[product.category]}
-                      highlightQuery={searchQuery}
-                      isWishlisted={wishlistIds.includes(product.id)}
-                      isRestockWatched={restockWatchedIds.includes(product.id)}
-                      isCompared={compareIds.includes(product.id)}
-                      compareLimitReached={compareIds.length >= 3}
-                      inCartQty={cartQtyByProductId[product.id] ?? 0}
-                      onToggleWishlist={onToggleWishlist}
-                      onToggleCompare={onToggleCompare}
-                      onAddToCart={onAddToCart}
-                      onOpenDetail={onOpenDetail}
-                      onRequestRestockAlert={onRequestRestockAlert}
-                    />
-                  </div>
+                    product={product}
+                    layout="grid"
+                    language={language}
+                    categoryDisplayName={categoryLabels[product.category]}
+                    highlightQuery={searchQuery}
+                    isWishlisted={wishlistIds.includes(product.id)}
+                    isRestockWatched={restockWatchedIds.includes(product.id)}
+                    isCompared={compareIds.includes(product.id)}
+                    compareLimitReached={compareIds.length >= 3}
+                    inCartQty={cartQtyByProductId[product.id] ?? 0}
+                    eagerImage={idx < 8}
+                    onToggleWishlist={onToggleWishlist}
+                    onToggleCompare={onToggleCompare}
+                    onAddToCart={onAddToCart}
+                    onOpenDetail={onOpenDetail}
+                    onRequestRestockAlert={onRequestRestockAlert}
+                  />
                 ))}
               </div>
             )}

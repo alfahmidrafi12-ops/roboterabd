@@ -1,28 +1,52 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { User } from 'firebase/auth';
-import { CheckCircle2, Copy, Lock, LogIn, ShieldCheck } from 'lucide-react';
+import {
+  ArrowRight,
+  Calculator,
+  Check,
+  Copy,
+  Lock,
+  LogIn,
+  ShieldCheck,
+  Ticket,
+} from 'lucide-react';
 import { DEFAULT_PROMO_CODES } from '../data/catalog';
 import { checkUserPromoRedemption } from '../lib/firebase';
 import { playErrorSound, playSuccessSound, playTapSound } from '../lib/sound';
 import { PromoCode } from '../types/store';
 import { Reveal } from './Reveal';
+import { AnimatedTelemetryCanvas } from './AnimatedTelemetryCanvas';
 
 interface DiscountBannerProps {
   bannerImageUrl?: string;
   promoCodes?: PromoCode[];
+  appliedCoupon?: string | null;
   user: User | null;
   hasPlacedOrderBefore: boolean;
   onOpenAuth: () => void;
   onApplyCoupon: (code: string) => void;
+  onOpenCart?: () => void;
+  onBrowseCatalog?: () => void;
+}
+
+const SAMPLE_ORDER_PRESETS = [2000, 4500, 8000, 15000];
+
+function maskPromoCode(code: string): string {
+  const clean = code.trim();
+  if (clean.length <= 4) return '••••';
+  return `${clean.slice(0, 5)}${'•'.repeat(Math.max(3, clean.length - 5))}`;
 }
 
 export const DiscountBanner: React.FC<DiscountBannerProps> = ({
   bannerImageUrl,
   promoCodes = DEFAULT_PROMO_CODES,
+  appliedCoupon = null,
   user,
   hasPlacedOrderBefore,
   onOpenAuth,
   onApplyCoupon,
+  onOpenCart,
+  onBrowseCatalog,
 }) => {
   const [name, setName] = useState(user?.displayName || '');
   const [email, setEmail] = useState('');
@@ -31,6 +55,7 @@ export const DiscountBanner: React.FC<DiscountBannerProps> = ({
   const [alreadyRedeemed, setAlreadyRedeemed] = useState(false);
   const [checking, setChecking] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [sampleOrderAmount, setSampleOrderAmount] = useState(4500);
 
   const featuredPromo =
     promoCodes.find((p) => p.active && p.firstOrderOnly) ??
@@ -64,6 +89,43 @@ export const DiscountBanner: React.FC<DiscountBannerProps> = ({
 
   const isOfferBlocked =
     alreadyRedeemed || (Boolean(featuredPromo.firstOrderOnly) && hasPlacedOrderBefore);
+
+  const isCouponAppliedInCart = Boolean(
+    appliedCoupon && appliedCoupon.trim().toUpperCase() === featuredPromo.code.toUpperCase()
+  );
+
+  const isUnlockedState = !isOfferBlocked && (unlocked || isCouponAppliedInCart);
+
+  const emailMatchesSignedIn = Boolean(
+    user?.email && email.trim().toLowerCase() === user.email.trim().toLowerCase()
+  );
+
+  const savingsBreakdown = useMemo(() => {
+    const minOrder = featuredPromo.minOrderAmount ?? 0;
+    const eligible = sampleOrderAmount >= minOrder;
+    if (!eligible) {
+      return {
+        eligible: false,
+        minOrder,
+        savings: 0,
+        finalTotal: sampleOrderAmount,
+      };
+    }
+    const rawSaving =
+      featuredPromo.discountType === 'percent'
+        ? Math.round((sampleOrderAmount * featuredPromo.discountValue) / 100)
+        : featuredPromo.discountValue;
+    const cappedSaving = featuredPromo.maxDiscountAmount
+      ? Math.min(rawSaving, featuredPromo.maxDiscountAmount)
+      : rawSaving;
+    const savings = Math.min(cappedSaving, sampleOrderAmount);
+    return {
+      eligible: true,
+      minOrder,
+      savings,
+      finalTotal: Math.max(0, sampleOrderAmount - savings),
+    };
+  }, [sampleOrderAmount, featuredPromo]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -126,24 +188,35 @@ export const DiscountBanner: React.FC<DiscountBannerProps> = ({
     playTapSound();
     navigator.clipboard?.writeText(featuredPromo.code).catch(() => {});
     setCopied(true);
-    setTimeout(() => setCopied(false), 1500);
+    setTimeout(() => setCopied(false), 1600);
   };
 
+  const step1Done = Boolean(user);
+  const step2Done = isUnlockedState;
+  const step3Done = isUnlockedState;
+
   return (
-    <section id="first-order" className="cv-section scroll-mt-[108px] bg-white min-[1500px]:bg-transparent min-[1500px]:pointer-events-none">
-      <div className="relative z-20 pointer-events-auto w-full max-w-[1440px] mx-auto bg-white min-[1500px]:border-x min-[1500px]:border-slate-200/90 px-4 sm:px-6 lg:px-10 py-11 sm:py-14">
+    <section
+      id="first-order"
+      className="cv-section scroll-mt-[108px] bg-white min-[1500px]:bg-transparent min-[1500px]:pointer-events-none"
+    >
+      <div className="relative z-20 pointer-events-auto w-full max-w-[1440px] mx-auto bg-white min-[1500px]:border-x min-[1500px]:border-slate-200/90 px-4 sm:px-6 lg:px-10 py-7 sm:py-10">
         <Reveal direction="up">
-          {/* Flagship First-Order Engineering Benefit Card */}
-          <div className="relative overflow-hidden rounded-[26px] bg-gradient-to-br from-[#061530] via-[#09204A] to-[#0A295E] text-white border border-[#087BFF]/30 shadow-[0_24px_60px_-24px_rgba(7,26,61,0.45)]">
-            <div aria-hidden="true" className="animate-signal-sweep pointer-events-none absolute top-0 left-0 right-0 h-px z-10" />
-            <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-lab-grid-dark opacity-50" />
-            <div
-              aria-hidden="true"
-              className="animate-float-drift pointer-events-none absolute -top-24 -right-20 w-80 h-80 rounded-full bg-[radial-gradient(circle,rgba(0,207,255,0.20)_0%,rgba(8,123,255,0.12)_42%,transparent_72%)]"
+          {/* Compact Balanced First-Order Hardware Benefit Card */}
+          <div className="relative overflow-hidden rounded-2xl sm:rounded-[24px] bg-gradient-to-br from-[#050E22] via-[#081C3E] to-[#0B2A5E] text-white border border-[#1B4282] shadow-[0_24px_54px_-22px_rgba(5,14,34,0.6)]">
+            <AnimatedTelemetryCanvas
+              density="compact"
+              interactive={false}
+              className="absolute inset-0 w-full h-full opacity-45"
             />
             <div
               aria-hidden="true"
-              className="animate-ambient-pulse pointer-events-none absolute -bottom-24 -left-16 w-72 h-72 rounded-full bg-[radial-gradient(circle,rgba(8,123,255,0.22)_0%,transparent_68%)]"
+              className="animate-signal-sweep pointer-events-none absolute top-0 left-0 right-0 h-px z-10"
+            />
+            <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-lab-grid-dark opacity-45" />
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute -top-24 -right-16 w-72 h-72 rounded-full bg-[radial-gradient(circle,rgba(0,207,255,0.18)_0%,rgba(8,123,255,0.1)_44%,transparent_72%)]"
             />
 
             {bannerImageUrl && bannerImageUrl.trim().length > 0 && (
@@ -154,166 +227,437 @@ export const DiscountBanner: React.FC<DiscountBannerProps> = ({
                   referrerPolicy="no-referrer"
                   loading="lazy"
                   decoding="async"
-                  className="w-full h-auto max-h-[360px] object-contain block mx-auto"
+                  className="w-full h-auto max-h-[320px] object-contain block mx-auto"
                 />
               </div>
             )}
 
-            <div className="relative z-10 p-6 sm:p-9 lg:p-12 grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-8 lg:gap-10 items-center">
-              <div className="lg:col-span-6 space-y-3.5">
-                <p className="text-[11px] font-mono font-bold uppercase tracking-[0.16em] text-[#00CFFF]">
-                  First-Order Engineering Benefit
-                </p>
-                <h2 className="font-hero text-2xl sm:text-4xl font-extrabold text-white leading-[1.12] tracking-tight [text-wrap:balance]">
-                  Save {promoLabel} on Your First Hardware Order
-                </h2>
-                <p className="text-sm sm:text-[15px] text-slate-300 leading-relaxed max-w-xl">
-                  Sign in with your maker Gmail or account and verify your email to unlock your
-                  single-use {promoLabel} discount code at checkout.
-                </p>
-              </div>
-
-              <div className="lg:col-span-6">
-                {!user ? (
-                  <div className="bg-white/[0.06] backdrop-blur-md border border-white/15 rounded-2xl p-6 space-y-4">
-                    <div className="flex items-start gap-3.5">
-                      <div className="w-10 h-10 rounded-xl bg-[#087BFF]/20 border border-[#00CFFF]/30 flex items-center justify-center shrink-0">
-                        <Lock className="w-5 h-5 text-[#00CFFF]" />
-                      </div>
-                      <div>
-                        <h3 className="font-hero text-base sm:text-lg font-bold text-white">
-                          Sign In to Claim {promoLabel} Welcome Offer
-                        </h3>
-                        <p className="text-xs sm:text-sm text-slate-300 mt-1 leading-relaxed">
-                          Strictly limited to once per verified account &amp; Gmail address.
-                        </p>
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        playTapSound();
-                        onOpenAuth();
-                      }}
-                      className="motion-press cta-sheen w-full h-11 rounded-xl bg-white hover:bg-[#F3F7FC] text-[#071A3D] text-sm font-bold inline-flex items-center justify-center gap-2 shadow-[0_8px_20px_-6px_rgba(255,255,255,0.25)] transition-colors"
-                    >
-                      <LogIn className="w-4 h-4 text-[#087BFF]" />
-                      <span>Sign In to Claim {promoLabel} Off</span>
-                    </button>
+            <div className="relative z-10 p-4 sm:p-7 lg:p-9 grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-7 lg:gap-9 items-center">
+              {/* LEFT: Value Proposition, Compact Savings Estimator & 3-Step Track */}
+              <div className="lg:col-span-6 space-y-4 sm:space-y-5">
+                <div className="space-y-2.5">
+                  <div className="flex items-center gap-2 text-[11px] font-mono font-bold uppercase tracking-[0.16em] text-[#00CFFF]">
+                    <span className="w-4 h-[1.5px] bg-[#00CFFF]" aria-hidden="true" />
+                    <span>First-Order Benefit</span>
                   </div>
-                ) : isOfferBlocked ? (
-                  <div className="bg-white/[0.06] backdrop-blur-md border border-white/15 rounded-2xl p-6 flex items-start gap-3.5">
-                    <div className="w-10 h-10 rounded-xl bg-white/10 border border-white/15 flex items-center justify-center shrink-0">
-                      <ShieldCheck className="w-5 h-5 text-slate-300" />
+
+                  <h2 className="font-hero text-[24px] sm:text-3xl lg:text-[34px] font-extrabold text-white leading-[1.12] tracking-tight [text-wrap:balance]">
+                    Save <span className="text-[#38BDF8] tabular-nums">{promoLabel}</span> on Your First Hardware Order
+                  </h2>
+
+                  <p className="text-[13.5px] sm:text-[15px] text-slate-300 leading-relaxed max-w-xl">
+                    Sign in with your maker Gmail or account and verify your email to unlock your
+                    single-use {promoLabel} discount code at checkout.
+                  </p>
+                </div>
+
+                {/* Compact Live Savings Estimator */}
+                <div className="rounded-xl sm:rounded-2xl bg-[#040B1B]/70 border border-white/12 p-3.5 sm:p-4 space-y-3">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div className="inline-flex items-center gap-2 text-xs font-semibold text-blue-100">
+                      <Calculator className="w-3.5 h-3.5 text-[#00CFFF] shrink-0" />
+                      <span>Instant Savings Estimator</span>
+                    </div>
+                    <div className="grid grid-cols-4 sm:flex items-center gap-1 bg-white/[0.06] p-0.5 rounded-lg border border-white/10">
+                      {SAMPLE_ORDER_PRESETS.map((preset) => (
+                        <button
+                          key={preset}
+                          type="button"
+                          onClick={() => {
+                            playTapSound();
+                            setSampleOrderAmount(preset);
+                          }}
+                          className={`px-2 py-1.5 sm:py-1 rounded-md font-mono text-[11px] font-semibold tabular-nums transition-colors whitespace-nowrap ${
+                            sampleOrderAmount === preset
+                              ? 'bg-[#087BFF] text-white'
+                              : 'text-slate-300 hover:text-white'
+                          }`}
+                        >
+                          ৳{preset >= 1000 ? `${preset / 1000}k` : preset}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <input
+                    type="range"
+                    aria-label="Simulate cart order subtotal in BDT"
+                    min={500}
+                    max={25000}
+                    step={250}
+                    value={sampleOrderAmount}
+                    onChange={(e) => setSampleOrderAmount(Number(e.target.value))}
+                    className="w-full h-1.5 rounded-full appearance-none cursor-pointer bg-white/15 accent-[#00CFFF]"
+                  />
+
+                  <div className="grid grid-cols-3 gap-2 pt-1.5 border-t border-white/10">
+                    <div>
+                      <span className="block text-[10.5px] sm:text-[11px] text-slate-400">Subtotal</span>
+                      <span className="font-mono text-[13px] sm:text-base font-bold text-white tabular-nums">
+                        ৳{sampleOrderAmount.toLocaleString('en-IN')}
+                      </span>
                     </div>
                     <div>
-                      <span className="inline-block text-[11px] font-mono font-semibold uppercase tracking-wider px-2.5 py-0.5 rounded bg-white/10 text-slate-200 mb-2">
-                        Offer Already Claimed
+                      <span className="block text-[10.5px] sm:text-[11px] text-slate-400">
+                        Save ({promoLabel})
                       </span>
-                      <h3 className="font-hero text-lg font-bold text-white">
-                        Welcome Benefit Used on Previous Order
-                      </h3>
-                      <p className="text-xs sm:text-sm text-slate-300 mt-1 leading-relaxed">
-                        Your account or Gmail address already redeemed this offer on record. Promo codes apply strictly once per Gmail and account.
-                      </p>
+                      <span className="font-mono text-[13px] sm:text-base font-bold text-[#2DD4BF] tabular-nums">
+                        {savingsBreakdown.eligible
+                          ? `-৳${savingsBreakdown.savings.toLocaleString('en-IN')}`
+                          : `Min ৳${savingsBreakdown.minOrder.toLocaleString('en-IN')}`}
+                      </span>
+                    </div>
+                    <div className="text-right">
+                      <span className="block text-[10.5px] sm:text-[11px] text-slate-400">You Pay</span>
+                      <span className="font-mono text-[13px] sm:text-base font-extrabold text-[#38BDF8] tabular-nums">
+                        ৳{savingsBreakdown.finalTotal.toLocaleString('en-IN')}
+                      </span>
                     </div>
                   </div>
-                ) : unlocked ? (
-                  <div className="animate-pop-in bg-white/[0.08] backdrop-blur-md border border-[#00CFFF]/30 rounded-2xl p-6">
-                    <div className="flex items-start gap-3">
-                      <CheckCircle2 className="w-6 h-6 text-[#00CFFF] shrink-0 mt-0.5" />
-                      <div>
-                        <span className="inline-block text-[11px] font-mono font-semibold uppercase tracking-wider px-2.5 py-0.5 rounded bg-[#00CFFF]/15 text-[#00CFFF] mb-1.5">
-                          Offer Active
+                </div>
+
+                {/* Clean 3-Step Verification Progress */}
+                <div className="grid grid-cols-3 gap-2 sm:gap-3 pt-1 border-t border-white/10 text-[11px] sm:text-xs">
+                  {[
+                    { num: '01', label: 'Sign In', done: step1Done, active: !step1Done },
+                    {
+                      num: '02',
+                      label: 'Verify Gmail',
+                      done: step2Done,
+                      active: step1Done && !step2Done && !isOfferBlocked,
+                    },
+                    { num: '03', label: 'Apply Code', done: step3Done, active: false },
+                  ].map((s) => (
+                    <div key={s.num} className="flex items-center gap-1.5 sm:gap-2 min-w-0">
+                      <span
+                        className={`w-5 h-5 sm:w-6 sm:h-6 rounded-full flex items-center justify-center shrink-0 font-mono text-[10px] font-bold border transition-colors ${
+                          s.done
+                            ? 'bg-[#0F766E] border-[#2DD4BF] text-white'
+                            : s.active
+                            ? 'bg-[#087BFF]/25 border-[#00CFFF] text-[#00CFFF]'
+                            : 'bg-white/[0.05] border-white/15 text-slate-400'
+                        }`}
+                      >
+                        {s.done ? <Check className="w-3 h-3" strokeWidth={2.5} /> : s.num}
+                      </span>
+                      <span
+                        className={`truncate font-medium ${
+                          s.done
+                            ? 'text-[#2DD4BF]'
+                            : s.active
+                            ? 'text-white'
+                            : 'text-slate-400'
+                        }`}
+                      >
+                        {s.label}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* RIGHT: Clean Unified Voucher Pass & Verification Panel */}
+              <div className="lg:col-span-6">
+                <div className="relative rounded-xl sm:rounded-2xl bg-[#040C1E]/85 backdrop-blur-md border border-white/15 overflow-hidden">
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-y-0 left-0 w-24 bg-gradient-to-r from-transparent via-white/[0.05] to-transparent animate-holo-sweep"
+                  />
+
+                  {/* Top Zone: Physical-Grade Pass Strip */}
+                  <div className="relative z-10 px-4 py-4 sm:px-6 sm:py-5 border-b border-dashed border-white/15 flex flex-wrap items-center justify-between gap-3 bg-gradient-to-r from-[#08193B]/90 to-[#0B2350]/70">
+                    <div>
+                      <div className="flex items-center gap-1.5 font-mono text-[10px] sm:text-[10.5px] font-bold uppercase tracking-[0.15em] text-[#2DD4BF]">
+                        <Ticket className="w-3.5 h-3.5" />
+                        <span>Welcome Hardware Pass</span>
+                      </div>
+                      <div className="mt-1 flex items-baseline gap-2">
+                        <span className="font-hero text-xl sm:text-2xl font-extrabold text-white tabular-nums tracking-tight">
+                          {promoLabel} OFF
                         </span>
-                        <h3 className="font-hero text-lg font-bold text-white">
-                          Ready for Checkout, {name}!
-                        </h3>
-                        <p className="text-sm text-slate-200 mt-1">
-                          Code <strong className="font-mono text-white">{featuredPromo.code}</strong> has been
-                          verified for your account and applied to your cart.
+                        <span className="text-[11px] sm:text-xs text-slate-300">
+                          First order · 1 use
+                        </span>
+                      </div>
+                      {(featuredPromo.minOrderAmount || featuredPromo.maxDiscountAmount) && (
+                        <p className="mt-0.5 text-[10.5px] font-mono text-slate-400">
+                          {[
+                            featuredPromo.minOrderAmount
+                              ? `Min ৳${featuredPromo.minOrderAmount.toLocaleString('en-IN')}`
+                              : null,
+                            featuredPromo.maxDiscountAmount
+                              ? `Cap ৳${featuredPromo.maxDiscountAmount.toLocaleString('en-IN')}`
+                              : null,
+                          ]
+                            .filter(Boolean)
+                            .join(' · ')}
                         </p>
-                        <div className="mt-4 flex flex-wrap items-center gap-3">
-                          <span className="font-mono text-sm font-bold tracking-wider bg-white text-[#071A3D] px-3.5 py-2 rounded-xl">
+                      )}
+                    </div>
+
+                    <div className="shrink-0">
+                      <span className="block font-mono text-[9.5px] uppercase tracking-wider text-slate-400 mb-1">
+                        {isUnlockedState ? 'Unlocked Code' : 'Voucher Code'}
+                      </span>
+                      {isUnlockedState ? (
+                        <div className="animate-pop-in inline-flex items-center gap-2 rounded-xl bg-white text-[#071A3D] px-3 py-1.5 shadow-[0_8px_20px_-6px_rgba(0,207,255,0.45)]">
+                          <span className="font-mono text-xs sm:text-sm font-extrabold tracking-wider">
                             {featuredPromo.code}
                           </span>
                           <button
                             type="button"
                             onClick={handleCopy}
-                            className="motion-press cta-sheen inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#087BFF] hover:bg-[#0066DB] text-white text-xs font-semibold shadow-[0_8px_20px_-6px_rgba(8,123,255,0.5)] transition-colors"
+                            aria-label="Copy discount code"
+                            className="p-1 rounded-md hover:bg-slate-100 text-[#087BFF] transition-colors"
                           >
-                            <Copy className="w-3.5 h-3.5" />
-                            <span>{copied ? 'Copied' : 'Copy Code'}</span>
+                            {copied ? (
+                              <Check className="w-3.5 h-3.5 text-[#0F766E] animate-icon-pop" />
+                            ) : (
+                              <Copy className="w-3.5 h-3.5" />
+                            )}
                           </button>
                         </div>
-                      </div>
+                      ) : (
+                        <div className="inline-flex items-center gap-2 rounded-xl bg-white/[0.07] border border-white/15 px-3 py-1.5 text-slate-300">
+                          <Lock className="w-3.5 h-3.5 text-[#00CFFF]" />
+                          <span className="font-mono text-xs sm:text-sm font-bold tracking-widest select-none">
+                            {maskPromoCode(featuredPromo.code)}
+                          </span>
+                        </div>
+                      )}
                     </div>
                   </div>
-                ) : (
-                  <form
-                    onSubmit={handleSubmit}
-                    className="bg-white/[0.06] backdrop-blur-md border border-white/15 rounded-2xl p-5 sm:p-6 space-y-3.5"
-                  >
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      <div>
-                        <label htmlFor="discount-name" className="block text-xs font-medium text-slate-200 mb-1.5">
-                          Name or University Club
-                        </label>
-                        <input
-                          id="discount-name"
-                          type="text"
-                          required
-                          value={name}
-                          onChange={(e) => setName(e.target.value)}
-                          placeholder="e.g. BUET Robotics Team"
-                          className="w-full h-10 px-3.5 rounded-xl bg-white text-[#071A3D] text-sm placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#00CFFF]"
-                        />
+
+                  {/* Bottom Zone: Contextual Verification / Action */}
+                  <div className="relative z-10 p-4 sm:p-6">
+                    {!user ? (
+                      <div className="space-y-4">
+                        <div className="flex items-start gap-3">
+                          <div className="w-9 h-9 rounded-xl bg-[#087BFF]/20 border border-[#00CFFF]/30 flex items-center justify-center shrink-0">
+                            <LogIn className="w-4 h-4 text-[#00CFFF]" />
+                          </div>
+                          <div>
+                            <h3 className="font-hero text-base font-bold text-white">
+                              Sign In to Unlock {promoLabel} Welcome Offer
+                            </h3>
+                            <p className="text-xs sm:text-sm text-slate-300 mt-1 leading-relaxed">
+                              Verify with your Gmail or Robotera account so your discount saves straight to checkout.
+                            </p>
+                          </div>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            playTapSound();
+                            onOpenAuth();
+                          }}
+                          className="motion-press cta-sheen w-full h-11 rounded-xl bg-white hover:bg-[#F3F7FC] text-[#071A3D] text-sm font-bold inline-flex items-center justify-center gap-2 shadow-[0_10px_24px_-8px_rgba(255,255,255,0.28)] transition-colors whitespace-nowrap"
+                        >
+                          <LogIn className="w-4 h-4 text-[#087BFF]" />
+                          <span>Sign In to Claim {promoLabel} Off</span>
+                        </button>
                       </div>
-                      <div>
-                        {user.email ? (
-                          <>
-                            <label htmlFor="discount-email" className="block text-xs font-medium text-slate-200 mb-1.5">
-                              Verify Signed-In Email
-                            </label>
-                            <input
-                              id="discount-email"
-                              type="email"
-                              required
-                              value={email}
-                              onChange={(e) => {
-                                setEmail(e.target.value);
-                                if (formError) setFormError('');
-                              }}
-                              placeholder="Enter your account email"
-                              className="w-full h-10 px-3.5 rounded-xl bg-white text-[#071A3D] text-sm placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#00CFFF]"
-                            />
-                          </>
-                        ) : (
-                          <>
-                            <span className="block text-xs font-medium text-slate-200 mb-1.5">
-                              Verified Mobile Account
-                            </span>
-                            <div className="w-full h-10 px-3.5 rounded-xl bg-white/10 border border-white/25 text-white text-sm font-mono flex items-center">
-                              {user.phoneNumber}
-                            </div>
-                          </>
+                    ) : isOfferBlocked ? (
+                      <div className="space-y-3.5">
+                        <div className="flex items-start gap-3">
+                          <div className="w-9 h-9 rounded-xl bg-white/10 border border-white/15 flex items-center justify-center shrink-0">
+                            <ShieldCheck className="w-4 h-4 text-slate-200" />
+                          </div>
+                          <div>
+                            <p className="font-mono text-[10.5px] font-bold uppercase tracking-wider text-slate-300">
+                              Offer Already Claimed
+                            </p>
+                            <h3 className="font-hero text-base sm:text-lg font-bold text-white mt-0.5">
+                              Welcome Benefit Used on Previous Order
+                            </h3>
+                            <p className="text-xs sm:text-sm text-slate-300 mt-1 leading-relaxed">
+                              This Gmail account already redeemed its 1-time welcome code. You still earn Maker Reward Points and bulk discounts on every order.
+                            </p>
+                          </div>
+                        </div>
+
+                        {onBrowseCatalog && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              playTapSound();
+                              onBrowseCatalog();
+                            }}
+                            className="motion-press w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 h-11 sm:h-10 rounded-xl bg-white/10 hover:bg-white/15 border border-white/20 text-white text-xs font-semibold transition-colors whitespace-nowrap"
+                          >
+                            <span>Browse Hardware Catalog</span>
+                            <ArrowRight className="w-3.5 h-3.5 text-[#00CFFF]" />
+                          </button>
                         )}
                       </div>
-                    </div>
-                    {formError && (
-                      <p className="text-xs text-red-100 bg-red-500/25 border border-red-300/40 rounded-xl px-3 py-2">
-                        {formError}
-                      </p>
+                    ) : isUnlockedState ? (
+                      <div className="animate-pop-in space-y-4">
+                        <div className="flex items-start gap-3">
+                          <div className="w-10 h-10 shrink-0 flex items-center justify-center">
+                            <svg viewBox="0 0 48 48" className="w-10 h-10" fill="none" aria-hidden="true">
+                              <circle
+                                cx="24"
+                                cy="24"
+                                r="20"
+                                stroke="#2DD4BF"
+                                strokeWidth="2.5"
+                                strokeLinecap="round"
+                                className="animate-circle-draw"
+                              />
+                              <path
+                                d="M15.5 24.5L21.5 30.5L33 18.5"
+                                stroke="#FFFFFF"
+                                strokeWidth="2.8"
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                                className="animate-check-draw"
+                              />
+                            </svg>
+                          </div>
+                          <div>
+                            <p className="font-mono text-[10.5px] font-bold uppercase tracking-wider text-[#2DD4BF]">
+                              Offer Active &amp; Applied to Cart
+                            </p>
+                            <h3 className="font-hero text-base sm:text-lg font-bold text-white mt-0.5">
+                              Ready for Checkout, {name || user.displayName || 'Maker'}!
+                            </h3>
+                            <p className="text-xs sm:text-sm text-slate-300 mt-1 leading-relaxed">
+                              Code <strong className="font-mono text-white">{featuredPromo.code}</strong> is verified and queued for checkout.
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:flex sm:flex-wrap items-center gap-2.5">
+                          <button
+                            type="button"
+                            onClick={handleCopy}
+                            className="motion-press inline-flex items-center justify-center gap-1.5 px-4 h-11 sm:h-10 rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 text-white text-xs font-semibold transition-colors whitespace-nowrap"
+                          >
+                            {copied ? (
+                              <Check className="w-3.5 h-3.5 text-[#2DD4BF]" />
+                            ) : (
+                              <Copy className="w-3.5 h-3.5" />
+                            )}
+                            <span>{copied ? 'Copied Code' : 'Copy Code'}</span>
+                          </button>
+
+                          {onOpenCart && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                playTapSound();
+                                onOpenCart();
+                              }}
+                              className="motion-press cta-sheen inline-flex items-center justify-center gap-2 px-5 h-11 sm:h-10 rounded-xl bg-[#087BFF] hover:bg-[#0066DB] text-white text-xs font-bold shadow-[0_10px_24px_-8px_rgba(8,123,255,0.6)] transition-colors whitespace-nowrap"
+                            >
+                              <span>Open Cart &amp; Checkout</span>
+                              <ArrowRight className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    ) : (
+                      <form onSubmit={handleSubmit} className="space-y-3.5">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                          <div>
+                            <label
+                              htmlFor="discount-name"
+                              className="block text-xs font-medium text-slate-200 mb-1.5"
+                            >
+                              Name or University Club
+                            </label>
+                            <input
+                              id="discount-name"
+                              type="text"
+                              required
+                              value={name}
+                              onChange={(e) => setName(e.target.value)}
+                              placeholder="e.g. BUET Robotics Team"
+                              className="w-full h-11 sm:h-10 px-3.5 rounded-xl bg-white text-[#071A3D] text-base sm:text-sm placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#00CFFF]"
+                            />
+                          </div>
+
+                          <div>
+                            {user.email ? (
+                              <>
+                                <div className="flex items-center justify-between gap-2 mb-1.5">
+                                  <label
+                                    htmlFor="discount-email"
+                                    className="block text-xs font-medium text-slate-200"
+                                  >
+                                    Verify Signed-In Email
+                                  </label>
+                                  {!emailMatchesSignedIn && (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        playTapSound();
+                                        setEmail(user.email || '');
+                                        if (formError) setFormError('');
+                                      }}
+                                      className="text-[11px] font-semibold text-[#38BDF8] hover:text-[#7DD3FC] transition-colors whitespace-nowrap"
+                                    >
+                                      Use account email
+                                    </button>
+                                  )}
+                                </div>
+                                <div className="relative">
+                                  <input
+                                    id="discount-email"
+                                    type="email"
+                                    required
+                                    value={email}
+                                    onChange={(e) => {
+                                      setEmail(e.target.value);
+                                      if (formError) setFormError('');
+                                    }}
+                                    placeholder={user.email}
+                                    className="w-full h-11 sm:h-10 pl-3.5 pr-9 rounded-xl bg-white text-[#071A3D] text-base sm:text-sm placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#00CFFF]"
+                                  />
+                                  {emailMatchesSignedIn && (
+                                    <Check
+                                      aria-label="Matches signed-in email"
+                                      className="w-4 h-4 text-[#0F766E] absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                                    />
+                                  )}
+                                </div>
+                              </>
+                            ) : (
+                              <>
+                                <span className="block text-xs font-medium text-slate-200 mb-1.5">
+                                  Verified Mobile Account
+                                </span>
+                                <div className="w-full h-11 sm:h-10 px-3.5 rounded-xl bg-white/10 border border-white/25 text-white text-sm font-mono flex items-center">
+                                  {user.phoneNumber}
+                                </div>
+                              </>
+                            )}
+                          </div>
+                        </div>
+
+                        {formError && (
+                          <p className="text-xs text-red-100 bg-red-500/25 border border-red-300/40 rounded-xl px-3 py-2">
+                            {formError}
+                          </p>
+                        )}
+
+                        <button
+                          type="submit"
+                          disabled={checking}
+                          className="motion-press cta-sheen w-full h-11 rounded-xl bg-[#087BFF] hover:bg-[#0066DB] disabled:opacity-60 text-white text-sm font-semibold inline-flex items-center justify-center gap-2 shadow-[0_12px_28px_-8px_rgba(8,123,255,0.55)] transition-colors whitespace-nowrap"
+                        >
+                          <span>
+                            {checking
+                              ? 'Verifying Eligibility...'
+                              : `Claim ${promoLabel} First-Order Discount`}
+                          </span>
+                          {!checking && <ArrowRight className="w-4 h-4" />}
+                        </button>
+                      </form>
                     )}
-                    <button
-                      type="submit"
-                      disabled={checking}
-                      className="motion-press cta-sheen w-full h-11 rounded-xl bg-[#087BFF] hover:bg-[#0066DB] disabled:opacity-60 text-white text-sm font-semibold shadow-[0_12px_28px_-8px_rgba(8,123,255,0.55)] transition-colors"
-                    >
-                      {checking ? 'Verifying Eligibility...' : `Claim ${promoLabel} First-Order Discount`}
-                    </button>
-                  </form>
-                )}
+                  </div>
+                </div>
               </div>
             </div>
           </div>

@@ -3953,54 +3953,12 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     </button>
                   </div>
 
-                  {/* Promo Grid & Discount Banner Images */}
+                  {/* Discount Banner Image */}
                   <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
                     <h4 className="font-display text-sm font-bold text-[#06142E]">
-                      3. Promo Bundles Grid &amp; Discount Section Images
+                      3. Discount Section Banner Image
                     </h4>
-                    {[
-                      draftSiteSettings.promoLeftImageUrl,
-                      draftSiteSettings.promoTopRightImageUrl,
-                      draftSiteSettings.promoBottomRightImageUrl,
-                    ].some((u) => Boolean(u && isWatermarkedUrl(u))) && (
-                      <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
-                        Stock watermarked URLs are blocked on the storefront. Upload a clean image or paste a non-watermarked link.
-                      </p>
-                    )}
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                      <ImageSourceField
-                        label="Promo Left Banner (Full Image)"
-                        sizeSpec="1200 × 600 px · Aspect Ratio 2:1 (Wide Landscape)"
-                        helperText="Fills the large left promo card (~780 × 370 px on desktop, cover fit). Keep text inside the safe center."
-                        value={draftSiteSettings.promoLeftImageUrl}
-                        maxDimension={1200}
-                        maxChars={150000}
-                        onChange={(url) =>
-                          updateDraftSiteSettings({ promoLeftImageUrl: url })
-                        }
-                      />
-                      <ImageSourceField
-                        label="Promo Top-Right Banner (Full Image)"
-                        sizeSpec="800 × 800 px (or 900 × 750 px) · Aspect Ratio 1:1 to 6:5"
-                        helperText="Shown in the right-side thumbnail panel (cover fit on desktop)."
-                        value={draftSiteSettings.promoTopRightImageUrl}
-                        maxDimension={1000}
-                        maxChars={140000}
-                        onChange={(url) =>
-                          updateDraftSiteSettings({ promoTopRightImageUrl: url })
-                        }
-                      />
-                      <ImageSourceField
-                        label="Promo Bottom-Right Banner (Full Image)"
-                        sizeSpec="800 × 800 px (or 900 × 750 px) · Aspect Ratio 1:1 to 6:5"
-                        helperText="Shown in the bottom-right thumbnail panel (cover fit on desktop)."
-                        value={draftSiteSettings.promoBottomRightImageUrl}
-                        maxDimension={1000}
-                        maxChars={140000}
-                        onChange={(url) =>
-                          updateDraftSiteSettings({ promoBottomRightImageUrl: url })
-                        }
-                      />
                       <ImageSourceField
                         label="Discount Full Banner Image"
                         sizeSpec="1280 × 360 px · Aspect Ratio ~16:5 (Wide Strip)"

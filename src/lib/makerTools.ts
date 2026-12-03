@@ -814,3 +814,163 @@ export const CAMPUS_BOT_BUILDS: CampusBuildPreset[] = [
     ],
   },
 ];
+
+// =============================================================================
+// 9. REAL-TIME CART HARDWARE COMPATIBILITY & POWER RAIL CHECK
+// =============================================================================
+export interface CartWiringDiagnostic {
+  id: string;
+  severity: 'warn' | 'tip' | 'ok';
+  title: string;
+  detail: string;
+  recommendedProduct?: Product;
+}
+
+export interface CartWiringReport {
+  status: 'verified' | 'attention';
+  summary: string;
+  diagnostics: CartWiringDiagnostic[];
+}
+
+export function analyzeCartWiringHealth(
+  items: CartItem[],
+  catalog: Product[]
+): CartWiringReport | null {
+  if (items.length === 0) return null;
+
+  const cartIds = new Set(items.map((i) => i.product.id));
+  const corpusFor = (p: Product) =>
+    [p.id, p.sku, p.name, p.shortDesc, p.category, ...p.specs.map((s) => `${s.label} ${s.value}`)]
+      .join(' ')
+      .toLowerCase();
+
+  const itemCorpora = items.map((i) => ({ item: i, text: corpusFor(i.product) }));
+
+  const has33vMcu = itemCorpora.some(
+    ({ item, text }) =>
+      item.product.category === 'microcontrollers' &&
+      (text.includes('esp32') || text.includes('raspberry') || text.includes('stm32') || text.includes('3.3v'))
+  );
+  const hasAnyMcu = itemCorpora.some(({ item }) => item.product.category === 'microcontrollers');
+  const has5vActuatorOrServo = itemCorpora.some(
+    ({ item, text }) =>
+      text.includes('servo') ||
+      text.includes('mg996') ||
+      text.includes('5v') ||
+      item.product.category === 'motors' ||
+      item.product.category === 'robotics-kits'
+  );
+  const hasHeavyMotor = itemCorpora.some(
+    ({ item, text }) =>
+      item.product.category === 'motors' ||
+      item.product.category === 'robotics-kits' ||
+      text.includes('mecanum') ||
+      text.includes('rover') ||
+      text.includes('chassis')
+  );
+  const hasMotorDriver = itemCorpora.some(
+    ({ text }) =>
+      text.includes('driver') ||
+      text.includes('bts7960') ||
+      text.includes('h-bridge') ||
+      text.includes('l298') ||
+      text.includes('esc')
+  );
+  const hasBuckRegulator = itemCorpora.some(
+    ({ text }) => text.includes('buck') || text.includes('xl4015') || text.includes('step-down') || text.includes('ubec')
+  );
+  const hasLipoPack = itemCorpora.some(
+    ({ text }) =>
+      (text.includes('lipo') || text.includes('3s') || text.includes('4s') || text.includes('battery')) &&
+      !text.includes('bms')
+  );
+  const hasBmsGuard = itemCorpora.some(({ text }) => text.includes('bms') || text.includes('protection'));
+
+  const findAvailable = (sku: string, fallbackPred: (p: Product) => boolean): Product | undefined => {
+    const candidate =
+      catalog.find((p) => p.sku === sku && p.stock > 0 && !cartIds.has(p.id)) ||
+      catalog.find((p) => p.stock > 0 && !cartIds.has(p.id) && fallbackPred(p));
+    return candidate;
+  };
+
+  const diagnostics: CartWiringDiagnostic[] = [];
+
+  if ((has33vMcu || hasLipoPack) && has5vActuatorOrServo && !hasBuckRegulator) {
+    diagnostics.push({
+      id: 'missing-buck-rail',
+      severity: 'warn',
+      title: 'Isolate 5V Actuator Rail from Logic',
+      detail: hasLipoPack
+        ? 'Your LiPo pack runs above 5V. Add a 5A buck regulator to feed servos & MCU safely.'
+        : '3.3V MCUs brown out when driving servos/motors from onboard pins. Power loads from a dedicated 5V buck.',
+      recommendedProduct: findAvailable(
+        'RBD-PWR-512',
+        (p) => p.category === 'power' && /buck|xl4015|step/i.test(p.name)
+      ),
+    });
+  }
+
+  if (hasHeavyMotor && !hasMotorDriver && !itemCorpora.every(({ text }) => text.includes('servo') && !text.includes('rover'))) {
+    diagnostics.push({
+      id: 'missing-motor-driver',
+      severity: 'warn',
+      title: 'High-Current Motor Driver Recommended',
+      detail: 'DC/rover motors draw surge currents beyond GPIO limits. Pair with an H-Bridge driver.',
+      recommendedProduct: findAvailable(
+        'RBD-MTR-315',
+        (p) => p.category === 'motors' && /driver|bts7960|esc/i.test(p.name)
+      ),
+    });
+  }
+
+  if (hasLipoPack && !hasBmsGuard && !hasBuckRegulator) {
+    diagnostics.push({
+      id: 'lipo-safety',
+      severity: 'tip',
+      title: 'LiPo Over-Discharge Protection',
+      detail: 'Guard lithium packs with a BMS board or voltage monitor to avoid below-cutoff cell damage.',
+      recommendedProduct: findAvailable(
+        'RBD-PWR-508',
+        (p) => p.category === 'power' && /bms|monitor|meter/i.test(p.name)
+      ),
+    });
+  }
+
+  if (hasAnyMcu && !hasLipoPack && items.length >= 2 && !diagnostics.some((d) => d.id === 'missing-buck-rail')) {
+    diagnostics.push({
+      id: 'power-source-tip',
+      severity: 'tip',
+      title: 'Portable Power Source Check',
+      detail: 'Running untethered? Pair a 3S XT60 LiPo pack if you are testing motors away from USB bench power.',
+      recommendedProduct: findAvailable(
+        'RBD-PWR-501',
+        (p) => p.category === 'power' && /lipo|battery/i.test(p.name)
+      ),
+    });
+  }
+
+  if (diagnostics.length === 0) {
+    return {
+      status: 'verified',
+      summary: 'Logic levels, power stages & selected SKUs look cleanly paired for bench testing.',
+      diagnostics: [
+        {
+          id: 'all-clear',
+          severity: 'ok',
+          title: 'Rails & Interconnects Verified',
+          detail: 'Share common GND across MCU, buck/power rails, and sensors before energizing.',
+        },
+      ],
+    };
+  }
+
+  const hasWarn = diagnostics.some((d) => d.severity === 'warn');
+  return {
+    status: hasWarn ? 'attention' : 'verified',
+    summary: hasWarn
+      ? `${diagnostics.filter((d) => d.severity === 'warn').length} wiring safeguard suggestion for your build`
+      : '1 helpful engineering bench tip for your cart',
+    diagnostics: diagnostics.slice(0, 2),
+  };
+}
+

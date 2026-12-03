@@ -47,6 +47,7 @@ interface ProductCardProps {
   inCartQty?: number;
   layout?: 'grid' | 'list';
   language?: StoreLanguage;
+  eagerImage?: boolean;
   onToggleWishlist: (productId: string) => void;
   onToggleCompare?: (productId: string) => void;
   onAddToCart: (product: Product, quantity: number, variant?: string) => AddToCartResult | void;
@@ -86,9 +87,15 @@ interface ProductMediaProps {
   product: Product;
   imageOverride?: string;
   className?: string;
+  eagerImage?: boolean;
 }
 
-const ProductMedia: React.FC<ProductMediaProps> = ({ product, imageOverride, className = '' }) => {
+const ProductMedia: React.FC<ProductMediaProps> = ({
+  product,
+  imageOverride,
+  className = '',
+  eagerImage = false,
+}) => {
   const [imgFailed, setImgFailed] = useState(false);
 
   const rawUrl = (imageOverride ?? product.imageUrl)?.trim() || '';
@@ -103,7 +110,7 @@ const ProductMedia: React.FC<ProductMediaProps> = ({ product, imageOverride, cla
       <img
         src={rawUrl}
         alt={`${product.name} (${product.sku}) – Robotera BD`}
-        loading="lazy"
+        loading={eagerImage ? 'eager' : 'lazy'}
         decoding="async"
         referrerPolicy="no-referrer"
         onError={() => setImgFailed(true)}
@@ -129,7 +136,7 @@ const ProductMedia: React.FC<ProductMediaProps> = ({ product, imageOverride, cla
   );
 };
 
-export const ProductCard: React.FC<ProductCardProps> = ({
+export const ProductCard: React.FC<ProductCardProps> = React.memo(({
   product,
   categoryDisplayName,
   highlightQuery = '',
@@ -140,6 +147,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
   inCartQty = 0,
   layout = 'grid',
   language = 'en',
+  eagerImage = false,
   onToggleWishlist,
   onToggleCompare,
   onAddToCart,
@@ -153,6 +161,9 @@ export const ProductCard: React.FC<ProductCardProps> = ({
   const maxSelectableQty = isAtCartLimit ? 1 : Math.max(1, remainingStock);
   const [qty, setQty] = useState(1);
   const [activeThumbIdx, setActiveThumbIdx] = useState(0);
+  const [thumbPinned, setThumbPinned] = useState(false);
+  const [priceFlashKey, setPriceFlashKey] = useState(0);
+  const [mediaHovered, setMediaHovered] = useState(false);
   const [justAdded, setJustAdded] = useState(false);
   const [heartBurstKey, setHeartBurstKey] = useState(0);
   const [heartPopKey, setHeartPopKey] = useState(0);
@@ -164,18 +175,25 @@ export const ProductCard: React.FC<ProductCardProps> = ({
   const priceRange = getProductPriceRange(product);
   const safeThumbIdx =
     galleryOptions.length > 0 ? Math.min(activeThumbIdx, galleryOptions.length - 1) : 0;
-  const activeOption = galleryOptions[safeThumbIdx] ?? null;
+  const effectiveIdx =
+    !thumbPinned && mediaHovered && galleryOptions.length > 1 && safeThumbIdx === 0
+      ? 1
+      : safeThumbIdx;
+  const activeOption = galleryOptions[effectiveIdx] ?? galleryOptions[safeThumbIdx] ?? null;
   const activeImageUrl = activeOption?.imageUrl || product.imageUrl;
-  const activePrice = getOptionEffectivePrice(product, activeOption);
-  const activeOriginalPrice = getOptionOriginalPrice(product, activeOption);
+  const activePrice = getOptionEffectivePrice(product, galleryOptions[safeThumbIdx] ?? null);
+  const activeOriginalPrice = getOptionOriginalPrice(product, galleryOptions[safeThumbIdx] ?? null);
   const activeSelectionLabel =
-    selectionModeActive && activeOption
-      ? getSelectionOptionDisplayLabel(activeOption, safeThumbIdx)
+    selectionModeActive && galleryOptions[safeThumbIdx]
+      ? getSelectionOptionDisplayLabel(galleryOptions[safeThumbIdx], safeThumbIdx)
       : undefined;
   const cardVariantForCart = combineCartVariant(activeSelectionLabel, product.variants?.[0]);
 
   useEffect(() => {
     setActiveThumbIdx(0);
+    setThumbPinned(false);
+    setPriceFlashKey(0);
+    setMediaHovered(false);
   }, [product.id]);
 
   useEffect(() => {
@@ -255,7 +273,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
             aria-label={`View details for ${product.name}`}
             className="w-full h-full p-4 flex items-center justify-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#087BFF]"
           >
-            <ProductMedia product={product} imageOverride={activeImageUrl} />
+            <ProductMedia product={product} imageOverride={activeImageUrl} eagerImage={eagerImage} />
           </a>
 
           {badge && (
@@ -504,16 +522,24 @@ export const ProductCard: React.FC<ProductCardProps> = ({
   }
 
   return (
-    <article className="motion-card group bg-white rounded-2xl border border-slate-200/90 hover:border-[#087BFF]/75 shadow-[0_4px_16px_-8px_rgba(7,26,61,0.08)] hover:shadow-[0_18px_36px_-14px_rgba(8,123,255,0.16)] flex flex-col overflow-hidden h-full">
+    <article className="motion-card-rich group bg-white rounded-2xl border border-slate-200/90 hover:border-[#087BFF]/75 shadow-[0_4px_16px_-8px_rgba(7,26,61,0.08)] hover:shadow-[0_20px_38px_-14px_rgba(8,123,255,0.2)] flex flex-col overflow-hidden h-full">
       {/* Consistent Clean Studio Product Image Area */}
-      <div className="card-shine card-scan relative bg-[#F7FAFE] border-b border-slate-100 h-[168px] sm:h-[200px] overflow-hidden shrink-0">
+      <div
+        onMouseEnter={() => setMediaHovered(true)}
+        onMouseLeave={() => setMediaHovered(false)}
+        className="card-shine card-scan relative bg-[#F7FAFE] border-b border-slate-100 h-[168px] sm:h-[200px] overflow-hidden shrink-0"
+      >
+        {/* Precision Corner Reticles Reveal on Hover */}
+        <span aria-hidden="true" className="pointer-events-none absolute top-2 left-2 w-2.5 h-2.5 border-t border-l border-[#087BFF]/0 group-hover:border-[#087BFF]/45 transition-all duration-300 group-hover:translate-x-0.5 group-hover:translate-y-0.5 z-10" />
+        <span aria-hidden="true" className="pointer-events-none absolute bottom-2 right-2 w-2.5 h-2.5 border-b border-r border-[#087BFF]/0 group-hover:border-[#087BFF]/45 transition-all duration-300 group-hover:-translate-x-0.5 group-hover:-translate-y-0.5 z-10" />
+
         <a
           href={productHref}
           onClick={handleProductNav}
           aria-label={`View details for ${product.name}`}
           className="w-full h-full p-3.5 sm:p-4 flex items-center justify-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#087BFF]"
         >
-          <ProductMedia product={product} imageOverride={activeImageUrl} />
+          <ProductMedia product={product} imageOverride={activeImageUrl} eagerImage={eagerImage} />
         </a>
 
         {badge && (
@@ -543,11 +569,24 @@ export const ProductCard: React.FC<ProductCardProps> = ({
           }`}
         >
           {heartBurstKey > 0 && isWishlisted && (
-            <span
-              key={heartBurstKey}
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-0 rounded-full border-2 border-[#087BFF] animate-heart-burst"
-            />
+            <React.Fragment key={heartBurstKey}>
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 rounded-full border-2 border-[#087BFF] animate-heart-burst"
+              />
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute w-1.5 h-1.5 rounded-full bg-[#00CFFF] animate-heart-spark-tl"
+              />
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute w-1.5 h-1.5 rounded-full bg-[#087BFF] animate-heart-spark-tr"
+              />
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute w-1 h-1 rounded-full bg-[#00CFFF] animate-heart-spark-b"
+              />
+            </React.Fragment>
           )}
           <span
             key={heartPopKey}
@@ -656,6 +695,15 @@ export const ProductCard: React.FC<ProductCardProps> = ({
           )}
         </div>
 
+        {product.specs.length > 0 && (
+          <p className="mt-1 font-mono text-[10.5px] text-[#64748B] truncate">
+            {product.specs
+              .slice(0, 2)
+              .map((s) => s.value)
+              .join(' · ')}
+          </p>
+        )}
+
         {/* Multi-image Thumbnail Selector Strip (Inline preview & Selection option switcher) */}
         {galleryOptions.length > 1 && (
           <div className="mt-2 flex items-center gap-1.5 overflow-x-auto pb-0.5">
@@ -670,7 +718,9 @@ export const ProductCard: React.FC<ProductCardProps> = ({
                   onClick={(e) => {
                     e.stopPropagation();
                     playTapSound();
+                    setThumbPinned(true);
                     setActiveThumbIdx(idx);
+                    setPriceFlashKey((k) => k + 1);
                   }}
                   title={
                     selectionModeActive
@@ -711,7 +761,10 @@ export const ProductCard: React.FC<ProductCardProps> = ({
 
         {/* 5. Prominent BDT Price + 6. Original Price + 7. Discount % */}
         <div className="mt-2.5 flex items-baseline gap-1.5 sm:gap-2 flex-wrap">
-          <span className="font-mono text-[15px] sm:text-[18px] font-extrabold text-[#071A3D] group-hover:text-[#087BFF] transition-colors tabular-nums">
+          <span
+            key={priceFlashKey}
+            className={`${priceFlashKey > 0 ? 'animate-price-flash ' : ''}inline-block font-mono text-[15px] sm:text-[18px] font-extrabold text-[#071A3D] group-hover:text-[#087BFF] transition-colors tabular-nums`}
+          >
             ৳{activePrice.toLocaleString('en-IN')}
           </span>
           {hasDiscount && activeOriginalPrice && (
@@ -842,4 +895,6 @@ export const ProductCard: React.FC<ProductCardProps> = ({
       </div>
     </article>
   );
-};
+});
+
+ProductCard.displayName = 'ProductCard';

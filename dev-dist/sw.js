@@ -69,6 +69,7 @@ if (!self.define) {
 }
 define(['./workbox-43e44e5a'], (function (workbox) { 'use strict';
 
+  importScripts("/sw-notifications.js");
   self.skipWaiting();
   workbox.clientsClaim();
   /**
@@ -78,16 +79,16 @@ define(['./workbox-43e44e5a'], (function (workbox) { 'use strict';
    */
   workbox.precacheAndRoute([{
     "url": "index.html",
-    "revision": "0.0u4vlv75g5o"
+    "revision": "0.clrq5fic97"
   }], {});
   workbox.cleanupOutdatedCaches();
   workbox.registerRoute(new workbox.NavigationRoute(workbox.createHandlerBoundToURL("index.html"), {
     allowlist: [/^\/$/],
-    denylist: [/^\/sitemap\.xml(\?.*)?$/i, /^\/robots\.txt(\?.*)?$/i, /^\/google[a-z0-9]+\.html(\?.*)?$/i]
+    denylist: [/^\/api\/.*/i, /^\/sitemap\.xml(\?.*)?$/i, /^\/robots\.txt(\?.*)?$/i, /^\/google[a-z0-9]+\.html(\?.*)?$/i]
   }));
   workbox.registerRoute(({
     url
-  }) => url.pathname === "/sitemap.xml" || url.pathname === "/robots.txt" || /^\/google[a-z0-9]+\.html$/i.test(url.pathname), new workbox.NetworkOnly(), 'GET');
+  }) => url.pathname.startsWith("/api/") || url.pathname === "/sitemap.xml" || url.pathname === "/robots.txt" || /^\/google[a-z0-9]+\.html$/i.test(url.pathname), new workbox.NetworkOnly(), 'GET');
   workbox.registerRoute(/^https:\/\/fonts\.googleapis\.com\/.*/i, new workbox.CacheFirst({
     "cacheName": "google-fonts-cache",
     plugins: [new workbox.ExpirationPlugin({

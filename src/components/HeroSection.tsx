@@ -12,6 +12,7 @@ import { BRAND_STUDIO_MEDIA } from '../data/brandMedia';
 import { DEFAULT_SITE_SETTINGS } from '../data/catalog';
 import { playTapSound } from '../lib/sound';
 import { Product, SiteImagesConfig } from '../types/store';
+import { AnimatedTelemetryCanvas } from './AnimatedTelemetryCanvas';
 
 interface HeroSectionProps {
   siteSettings?: SiteImagesConfig;
@@ -56,6 +57,11 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
   const displayTagline = siteSettings.heroTagline?.trim() || '';
   const displayDispatch =
     siteSettings.heroDispatchText?.trim() || 'Dhaka ৳80 · Outside ৳150';
+
+  const inStockCount = useMemo(
+    () => products.filter((p) => p.stock > 0).length,
+    [products]
+  );
 
   const isDefaultHeadline = displayTitle === DEFAULT_SITE_SETTINGS.heroTitle;
 
@@ -214,6 +220,25 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
     return unique;
   }, [products]);
 
+  const [spotlightIdx, setSpotlightIdx] = useState(0);
+
+  useEffect(() => {
+    if (featuredLinks.length <= 1) return;
+    if (
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    ) {
+      return;
+    }
+    const timer = window.setInterval(() => {
+      setSpotlightIdx((prev) => (prev + 1) % featuredLinks.length);
+    }, 4500);
+    return () => window.clearInterval(timer);
+  }, [featuredLinks.length]);
+
+  const activeSpotlight =
+    featuredLinks.length > 0 ? featuredLinks[spotlightIdx % featuredLinks.length] : undefined;
+
   const openProductOrCatalog = (product?: Product) => {
     if (product && onSelectProduct) {
       onSelectProduct(product);
@@ -240,12 +265,28 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
             }}
           />
 
+          {/* GPU-Composited Live Circuit Particle & PCB Signal Telemetry Canvas */}
+          <AnimatedTelemetryCanvas
+            density="hero"
+            interactive
+            className="absolute inset-0 w-full h-full opacity-90"
+          />
+
           {/* Quiet Breathing Key-Light Radial Behind the Hardware Showcase */}
           <div
             aria-hidden="true"
             className="pointer-events-none absolute inset-x-0 top-1/2 flex justify-center lg:justify-end lg:pr-[6%]"
           >
-            <div className="animate-keylight w-[780px] h-[540px] shrink-0 rounded-full bg-[radial-gradient(ellipse_at_center,rgba(22,119,255,0.18)_0%,rgba(0,200,255,0.05)_44%,transparent_72%)]" />
+            <div className="animate-keylight w-[780px] h-[540px] shrink-0 rounded-full bg-[radial-gradient(ellipse_at_center,rgba(22,119,255,0.22)_0%,rgba(0,200,255,0.07)_44%,transparent_72%)]" />
+          </div>
+
+          {/* Subtle Rotating Concentric Orbital Precision Rings Behind Stage */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none hidden lg:flex items-center justify-center absolute right-[10%] top-1/2 -translate-y-1/2 w-[560px] h-[560px]"
+          >
+            <div className="animate-spin-slow absolute inset-0 rounded-full border border-dashed border-[#00C8FF]/14" />
+            <div className="animate-spin-reverse-slow absolute inset-12 rounded-full border border-[#1677FF]/18" />
           </div>
 
           {/* Subtle Signal Light Beam Across Top Rail */}
@@ -254,18 +295,28 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
             className="animate-signal-sweep pointer-events-none absolute top-0 left-0 h-[1.5px] w-48 bg-gradient-to-r from-transparent via-[#00C8FF]/80 to-transparent"
           />
 
-          <div className="relative z-10 px-5 sm:px-8 lg:px-12 py-12 sm:py-16 lg:py-20">
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
+          <div className="relative z-10 px-4 sm:px-8 lg:px-12 py-7 sm:py-12 lg:py-16">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-10 lg:gap-12 items-center">
               {/* LEFT COLUMN: Clean Minimal Editorial Copy & Focused Actions */}
               <div className="lg:col-span-5 text-center lg:text-left">
-                <p className="animate-hero-rise font-mono text-[11px] font-medium tracking-[0.22em] uppercase text-[#00C8FF] mb-4">
-                  {displayKicker}
-                </p>
+                <div className="animate-hero-rise flex flex-wrap items-center justify-center lg:justify-start gap-x-2.5 gap-y-1 mb-3 sm:mb-4">
+                  <span className="font-mono text-[10.5px] sm:text-[11px] font-medium tracking-[0.18em] sm:tracking-[0.2em] uppercase text-[#00C8FF]">
+                    {displayKicker}
+                  </span>
+                  {inStockCount > 0 && (
+                    <>
+                      <span aria-hidden="true" className="text-[#3B82F6]/60 text-xs">·</span>
+                      <span className="font-mono text-[10.5px] sm:text-[11px] font-medium text-[#93C5FD] tabular-nums">
+                        {inStockCount} Bench-Tested SKUs Ready
+                      </span>
+                    </>
+                  )}
+                </div>
 
                 {isDefaultHeadline ? (
                   <h1
                     aria-label="Precision Robotics. Built for Innovation."
-                    className="relative font-hero font-extrabold text-[38px] sm:text-[50px] lg:text-[56px] xl:text-[62px] leading-[1.04] tracking-[-0.035em] text-[#F5F8FF] [text-wrap:balance]"
+                    className="relative font-hero font-extrabold text-[30px] min-[390px]:text-[34px] sm:text-[48px] lg:text-[54px] xl:text-[60px] leading-[1.05] tracking-[-0.035em] text-[#F5F8FF] [text-wrap:balance]"
                   >
                     <span
                       aria-hidden="true"
@@ -281,7 +332,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
                           <span className="animate-type-cursor inline-block w-[3px] h-[0.82em] align-[-0.06em] ml-1 rounded-[1px] bg-[#00C8FF] shadow-[0_0_12px_rgba(0,200,255,0.85)]" />
                         )}
                       </span>
-                      <span className="block text-[#1677FF] mt-1">
+                      <span className="animate-text-flow block bg-gradient-to-r from-[#1677FF] via-[#00C8FF] to-[#3B82F6] bg-clip-text text-transparent mt-1">
                         {typedLine2}
                         {cursorOnLine2 && (
                           <span className="animate-type-cursor inline-block w-[3px] h-[0.82em] align-[-0.06em] ml-1 rounded-[1px] bg-[#00C8FF] shadow-[0_0_12px_rgba(0,200,255,0.85)]" />
@@ -309,7 +360,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
                   </h1>
                 )}
 
-                <p className="animate-hero-rise-delay-2 mt-5 text-[15px] sm:text-[16px] text-[#A8B6CC] max-w-xl mx-auto lg:mx-0 leading-[1.68]">
+                <p className="animate-hero-rise-delay-2 mt-3.5 sm:mt-5 text-[14px] sm:text-[16px] text-[#A8B6CC] max-w-xl mx-auto lg:mx-0 leading-[1.62] sm:leading-[1.68]">
                   {displaySubtitle}
                 </p>
 
@@ -405,6 +456,12 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
                     className="w-full h-full object-cover object-center block"
                   />
 
+                  {/* Subtle Vertical Telemetry Laser Sweep */}
+                  <div
+                    aria-hidden="true"
+                    className="animate-scan-sweep pointer-events-none absolute inset-x-0 h-20 bg-gradient-to-b from-transparent via-[#00C8FF]/10 to-transparent z-10"
+                  />
+
                   {/* Precision Studio Alignment Corner Reticles */}
                   <span aria-hidden="true" className="hud-bracket-breathe pointer-events-none absolute top-3 left-3 w-3.5 h-3.5 border-t border-l border-[#00C8FF]/55 rounded-tl-[2px] z-10" />
                   <span aria-hidden="true" style={{ animationDelay: '0.8s' }} className="hud-bracket-breathe pointer-events-none absolute top-3 right-3 w-3.5 h-3.5 border-t border-r border-[#00C8FF]/55 rounded-tr-[2px] z-10" />
@@ -428,8 +485,54 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
                   />
                   <div
                     aria-hidden="true"
-                    className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-[#050B18]/85 via-[#050B18]/25 to-transparent"
+                    className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-[#050B18]/92 via-[#050B18]/45 to-transparent"
                   />
+
+                  {/* Subtle Interactive Bench Spotlight Caption Inside Bottom Scrim */}
+                  {activeSpotlight && (
+                    <div className="absolute inset-x-3.5 sm:inset-x-5 bottom-3.5 sm:bottom-4 z-20 flex items-center justify-between gap-3">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          playTapSound();
+                          openProductOrCatalog(activeSpotlight);
+                        }}
+                        className="group/spot min-w-0 inline-flex items-center gap-2.5 px-3 py-1.5 rounded-xl bg-[#050B18]/75 hover:bg-[#081A3A]/95 backdrop-blur-md border border-white/15 hover:border-[#00C8FF]/55 text-left transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00CFFF]"
+                      >
+                        <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-[#2DD4BF] shrink-0">
+                          In Stock
+                        </span>
+                        <span className="text-xs font-semibold text-white group-hover/spot:text-[#38BDF8] truncate transition-colors">
+                          {activeSpotlight.name}
+                        </span>
+                        <span className="font-mono text-xs font-bold text-[#00CFFF] tabular-nums shrink-0">
+                          ৳{activeSpotlight.price.toLocaleString('en-IN')}
+                        </span>
+                        <ArrowUpRight className="w-3.5 h-3.5 text-slate-300 group-hover/spot:text-[#00CFFF] group-hover/spot:translate-x-0.5 group-hover/spot:-translate-y-0.5 transition-transform shrink-0" />
+                      </button>
+
+                      {featuredLinks.length > 1 && (
+                        <div className="hidden sm:flex items-center gap-1.5 shrink-0">
+                          {featuredLinks.map((item, idx) => (
+                            <button
+                              key={item.id}
+                              type="button"
+                              aria-label={`Spotlight ${item.name}`}
+                              onClick={() => {
+                                playTapSound();
+                                setSpotlightIdx(idx);
+                              }}
+                              className={`h-1.5 rounded-full transition-all duration-300 ${
+                                idx === spotlightIdx % featuredLinks.length
+                                  ? 'w-5 bg-[#00CFFF]'
+                                  : 'w-1.5 bg-white/30 hover:bg-white/60'
+                              }`}
+                            />
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </div>
               </div>
             </div>
@@ -442,8 +545,8 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
         aria-label="Trust and store policies"
         className="bg-[#0A1428] min-[1500px]:bg-transparent min-[1500px]:pointer-events-none border-y border-[rgba(100,150,255,0.14)] min-[1500px]:border-y-0"
       >
-        <div className="relative z-20 pointer-events-auto w-full max-w-[1440px] mx-auto bg-[#0A1428] text-[#F5F8FF] min-[1500px]:border-x min-[1500px]:border-x-[#1E3A6E]/60 min-[1500px]:border-y min-[1500px]:border-y-[rgba(100,150,255,0.18)] px-5 sm:px-8 lg:px-12 py-4">
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4 sm:gap-0 sm:divide-x divide-[rgba(100,150,255,0.14)]">
+        <div className="relative z-20 pointer-events-auto w-full max-w-[1440px] mx-auto bg-[#0A1428] text-[#F5F8FF] min-[1500px]:border-x min-[1500px]:border-x-[#1E3A6E]/60 min-[1500px]:border-y min-[1500px]:border-y-[rgba(100,150,255,0.18)] px-4 sm:px-8 lg:px-12 py-3.5 sm:py-4">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-0 sm:divide-x divide-[rgba(100,150,255,0.14)]">
             {[
               {
                 icon: Cpu,
