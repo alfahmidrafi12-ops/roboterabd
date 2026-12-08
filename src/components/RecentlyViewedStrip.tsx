@@ -1,5 +1,5 @@
 import React from 'react';
-import { History, ShoppingCart } from 'lucide-react';
+import { Heart, History, ShoppingCart } from 'lucide-react';
 import { isWatermarkedUrl } from '../data/brandMedia';
 import { t } from '../lib/i18n';
 import { playTapSound } from '../lib/sound';
@@ -10,6 +10,8 @@ import { Reveal } from './Reveal';
 interface RecentlyViewedStripProps {
   products: Product[];
   language?: StoreLanguage;
+  wishlistIds?: string[];
+  onToggleWishlist?: (productId: string) => void;
   onSelectProduct: (product: Product) => void;
   onAddToCart: (product: Product, quantity?: number) => AddToCartResult | void;
 }
@@ -17,6 +19,8 @@ interface RecentlyViewedStripProps {
 export const RecentlyViewedStrip: React.FC<RecentlyViewedStripProps> = ({
   products,
   language = 'en',
+  wishlistIds = [],
+  onToggleWishlist,
   onSelectProduct,
   onAddToCart,
 }) => {
@@ -55,35 +59,78 @@ export const RecentlyViewedStrip: React.FC<RecentlyViewedStripProps> = ({
                 key={product.id}
                 className="motion-card-rich group min-w-[215px] max-w-[230px] snap-start bg-white border border-slate-200/90 hover:border-[#087BFF]/70 rounded-2xl p-3.5 flex flex-col justify-between shrink-0 shadow-[0_4px_14px_-8px_rgba(7,26,61,0.08)] hover:shadow-[0_16px_30px_-14px_rgba(8,123,255,0.16)]"
               >
-                <button
-                  type="button"
-                  onClick={() => {
-                    playTapSound();
-                    onSelectProduct(product);
-                  }}
-                  className="text-left focus:outline-none"
-                >
-                  <div className="card-shine card-scan relative h-28 w-full bg-[#F7FAFE] border border-slate-100 rounded-xl flex items-center justify-center overflow-hidden mb-3">
-                    {hasImage ? (
-                      <img
-                        src={product.imageUrl}
-                        alt={product.name}
-                        loading="eager"
-                        decoding="async"
-                        referrerPolicy="no-referrer"
-                        className="h-full w-full object-contain p-2 group-hover:scale-105 transition-transform duration-300"
-                      />
-                    ) : (
-                      <HardwareArtwork kind={product.artwork} className="w-16 h-16" />
-                    )}
+                <div>
+                  <div className="card-shine card-scan relative h-28 w-full bg-[#F7FAFE] border border-slate-100 rounded-xl overflow-hidden mb-3">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        playTapSound();
+                        onSelectProduct(product);
+                      }}
+                      aria-label={`View details for ${product.name}`}
+                      className="w-full h-full flex items-center justify-center focus:outline-none"
+                    >
+                      {hasImage ? (
+                        <img
+                          src={product.imageUrl}
+                          alt={product.name}
+                          loading="eager"
+                          decoding="async"
+                          referrerPolicy="no-referrer"
+                          className="h-full w-full object-contain p-2 group-hover:scale-105 transition-transform duration-300"
+                        />
+                      ) : (
+                        <HardwareArtwork kind={product.artwork} className="w-16 h-16" />
+                      )}
+                    </button>
+                    {onToggleWishlist && (() => {
+                      const isWishlisted = wishlistIds.includes(product.id);
+                      return (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            playTapSound();
+                            onToggleWishlist(product.id);
+                          }}
+                          aria-pressed={isWishlisted}
+                          title={isWishlisted ? 'Remove from wishlist' : 'Save to wishlist'}
+                          aria-label={
+                            isWishlisted
+                              ? `Remove ${product.name} from wishlist`
+                              : `Save ${product.name} to wishlist`
+                          }
+                          className={`group/heart motion-press absolute top-2 right-2 z-10 w-7 h-7 rounded-full flex items-center justify-center border transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087BFF] ${
+                            isWishlisted
+                              ? 'bg-[#071A3D] border-[#071A3D] text-white'
+                              : 'bg-white/95 border-slate-200 text-[#64748B] hover:text-[#087BFF] hover:border-[#087BFF]/50'
+                          }`}
+                        >
+                          <Heart
+                            key={isWishlisted ? 'saved' : 'unsaved'}
+                            className={`icon-hover-beat w-3.5 h-3.5 ${isWishlisted ? 'fill-current animate-heart-pop' : ''}`}
+                          />
+                        </button>
+                      );
+                    })()}
                   </div>
-                  <p className="text-[10px] font-mono font-semibold text-[#64748B] uppercase tracking-wider">
-                    {product.sku}
-                  </p>
-                  <h3 className="font-hero text-xs sm:text-[13px] font-bold text-[#071A3D] line-clamp-2 mt-0.5 group-hover:text-[#087BFF] transition-colors min-h-[2.2rem]">
-                    {product.name}
-                  </h3>
-                </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      playTapSound();
+                      onSelectProduct(product);
+                    }}
+                    className="w-full text-left focus:outline-none"
+                  >
+                    <p className="text-[10px] font-mono font-semibold text-[#64748B] uppercase tracking-wider">
+                      {product.sku}
+                    </p>
+                    <h3 className="font-hero text-xs sm:text-[13px] font-bold text-[#071A3D] line-clamp-2 mt-0.5 group-hover:text-[#087BFF] transition-colors min-h-[2.2rem]">
+                      {product.name}
+                    </h3>
+                  </button>
+                </div>
 
                 <div className="mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between gap-2">
                   <span className="text-sm font-extrabold text-[#071A3D] font-mono tabular-nums">

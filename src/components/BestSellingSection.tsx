@@ -680,24 +680,24 @@ export const BestSellingSection: React.FC<BestSellingSectionProps> = ({
     >
       <div className="relative z-20 pointer-events-auto w-full max-w-[1440px] mx-auto bg-gradient-to-b from-white via-[#F3F7FC] to-white min-[1500px]:border-x min-[1500px]:border-slate-200/90 px-4 sm:px-6 lg:px-10 py-11 sm:py-14 lg:py-16">
         {/* Catalog Header */}
-        <div className="flex flex-col lg:flex-row lg:items-end lg:justify-between gap-5 pb-6 border-b border-slate-200/90 mb-6">
+        <div className="flex flex-col lg:flex-row lg:items-end lg:justify-between gap-3 md:gap-5 pb-4 md:pb-6 border-b border-slate-200/90 mb-5 md:mb-6">
           <div className="max-w-2xl">
-            <div className="inline-flex items-center gap-2 mb-1.5">
+            <div className="inline-flex items-center gap-2 mb-0.5 md:mb-1.5">
               <span className="h-[2px] w-5 bg-[#087BFF]" aria-hidden="true" />
               <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.16em] text-[#087BFF]">
                 PRODUCT CATALOG
               </p>
             </div>
-            <div className="flex flex-wrap items-baseline gap-3">
+            <div className="hidden md:flex flex-wrap items-baseline gap-3">
               <h2 className="font-hero text-2xl sm:text-[32px] font-extrabold text-[#071A3D] tracking-[-0.025em] leading-tight">
                 Explore Our Hardware
               </h2>
-              <span className="text-xs font-mono font-semibold text-[#087BFF] tabular-nums">
+              <span className="hidden md:inline text-xs font-mono font-semibold text-[#087BFF] tabular-nums">
                 {displayedProducts.length} of {sourcePool.length}{' '}
                 {sourcePool.length === 1 ? 'Product' : 'Products'}
               </span>
             </div>
-            <p className="mt-1.5 text-sm text-[#475569] leading-relaxed">
+            <p className="hidden md:block mt-1.5 text-sm text-[#475569] leading-relaxed">
               Discover carefully selected electronics, robotics components and engineering tools.
             </p>
           </div>
@@ -810,7 +810,10 @@ export const BestSellingSection: React.FC<BestSellingSectionProps> = ({
         </div>
 
         {activeCategoryIntro && (
-          <div className="mb-6 rounded-2xl bg-white border border-slate-200/90 p-4 sm:p-5 shadow-[0_4px_16px_-10px_rgba(7,26,61,0.06)]">
+          <div
+            key={activeCategory}
+            className="animate-slide-tilt-in mb-6 rounded-2xl bg-white border border-slate-200/90 p-4 sm:p-5 shadow-[0_4px_16px_-10px_rgba(7,26,61,0.06)]"
+          >
             <h3 className="font-hero text-base sm:text-lg font-bold text-[#071A3D]">
               {activeCategoryIntro.introHeading}
             </h3>
@@ -840,9 +843,9 @@ export const BestSellingSection: React.FC<BestSellingSectionProps> = ({
                     playTapSound();
                     setDiscoveryTab(tab.id);
                   }}
-                  className={`motion-pill px-4 py-2 rounded-xl border text-xs font-semibold transition-colors duration-200 whitespace-nowrap shrink-0 ${
+                  className={`motion-pill px-4 py-2 rounded-xl border text-xs font-semibold transition-all duration-200 whitespace-nowrap shrink-0 ${
                     active
-                      ? 'bg-[#071A3D] border-[#071A3D] text-white shadow-[0_6px_14px_-6px_rgba(7,26,61,0.35)]'
+                      ? 'animate-spring-pop bg-[#071A3D] border-[#071A3D] text-white shadow-[0_6px_14px_-6px_rgba(7,26,61,0.35)]'
                       : 'bg-white hover:bg-[#F8FAFC] text-[#334155] border-slate-200 hover:border-[#087BFF]/55 hover:text-[#071A3D]'
                   }`}
                 >
@@ -858,13 +861,13 @@ export const BestSellingSection: React.FC<BestSellingSectionProps> = ({
                 onAvailabilityChange(availabilityFilter === 'in-stock' ? 'all' : 'in-stock');
               }}
               aria-pressed={availabilityFilter === 'in-stock'}
-              className={`motion-pill px-3.5 py-2 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 transition-colors duration-200 whitespace-nowrap shrink-0 ${
+              className={`motion-pill px-3.5 py-2 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 transition-all duration-200 whitespace-nowrap shrink-0 ${
                 availabilityFilter === 'in-stock'
-                  ? 'bg-[#0F766E] border-[#0F766E] text-white shadow-[0_6px_14px_-6px_rgba(15,118,110,0.35)]'
+                  ? 'animate-spring-pop bg-[#0F766E] border-[#0F766E] text-white shadow-[0_6px_14px_-6px_rgba(15,118,110,0.35)]'
                   : 'bg-white hover:bg-[#F8FAFC] text-[#334155] border-slate-200 hover:border-[#0F766E]/55 hover:text-[#0F766E]'
               }`}
             >
-              {availabilityFilter === 'in-stock' && <Check className="w-3.5 h-3.5 shrink-0" />}
+              {availabilityFilter === 'in-stock' && <Check className="w-3.5 h-3.5 shrink-0 animate-icon-pop" />}
               <span>In Stock Only</span>
             </button>
           </div>
@@ -960,7 +963,7 @@ export const BestSellingSection: React.FC<BestSellingSectionProps> = ({
 
           <div className="flex-1 min-w-0 w-full">
             {displayedProducts.length === 0 ? (
-              <div className="bg-white rounded-2xl border border-slate-200 p-8 sm:p-14 text-center shadow-[0_8px_24px_-12px_rgba(7,26,61,0.06)]">
+              <div className="animate-catalog-morph bg-white rounded-2xl border border-slate-200 p-8 sm:p-14 text-center shadow-[0_8px_24px_-12px_rgba(7,26,61,0.06)]">
                 <h3 className="font-hero text-lg font-bold text-[#071A3D]">
                   No matching components found
                 </h3>
@@ -970,57 +973,73 @@ export const BestSellingSection: React.FC<BestSellingSectionProps> = ({
                 <button
                   type="button"
                   onClick={handleResetAll}
-                  className="mt-5 px-5 py-2.5 rounded-xl bg-[#087BFF] hover:bg-[#0669DB] text-white text-xs font-bold uppercase tracking-wider transition-colors"
+                  className="motion-press mt-5 px-5 py-2.5 rounded-xl bg-[#087BFF] hover:bg-[#0669DB] text-white text-xs font-bold uppercase tracking-wider transition-colors"
                 >
                   Reset All Filters
                 </button>
               </div>
             ) : viewMode === 'list' ? (
-              <div className="space-y-4">
+              <div
+                key={`list-${activeCategory}-${discoveryTab}-${sortBy}-${availabilityFilter}`}
+                className="animate-view-swap space-y-4"
+              >
                 {paginatedProducts.map((product, idx) => (
-                  <ProductCard
+                  <div
                     key={product.id}
-                    product={product}
-                    layout="list"
-                    language={language}
-                    categoryDisplayName={categoryLabels[product.category]}
-                    highlightQuery={searchQuery}
-                    isWishlisted={wishlistIds.includes(product.id)}
-                    isRestockWatched={restockWatchedIds.includes(product.id)}
-                    isCompared={compareIds.includes(product.id)}
-                    compareLimitReached={compareIds.length >= 3}
-                    inCartQty={cartQtyByProductId[product.id] ?? 0}
-                    eagerImage={idx < 4}
-                    onToggleWishlist={onToggleWishlist}
-                    onToggleCompare={onToggleCompare}
-                    onAddToCart={onAddToCart}
-                    onOpenDetail={onOpenDetail}
-                    onRequestRestockAlert={onRequestRestockAlert}
-                  />
+                    style={{ '--stagger-delay': `${Math.min(idx * 30, 240)}ms` } as React.CSSProperties}
+                    className="animate-card-waterfall"
+                  >
+                    <ProductCard
+                      product={product}
+                      layout="list"
+                      language={language}
+                      categoryDisplayName={categoryLabels[product.category]}
+                      highlightQuery={searchQuery}
+                      isWishlisted={wishlistIds.includes(product.id)}
+                      isRestockWatched={restockWatchedIds.includes(product.id)}
+                      isCompared={compareIds.includes(product.id)}
+                      compareLimitReached={compareIds.length >= 3}
+                      inCartQty={cartQtyByProductId[product.id] ?? 0}
+                      eagerImage={idx < 4}
+                      onToggleWishlist={onToggleWishlist}
+                      onToggleCompare={onToggleCompare}
+                      onAddToCart={onAddToCart}
+                      onOpenDetail={onOpenDetail}
+                      onRequestRestockAlert={onRequestRestockAlert}
+                    />
+                  </div>
                 ))}
               </div>
             ) : (
-              <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3.5 sm:gap-5">
+              <div
+                key={`grid-${activeCategory}-${discoveryTab}-${sortBy}-${availabilityFilter}`}
+                className="animate-view-swap grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3.5 sm:gap-5"
+              >
                 {paginatedProducts.map((product, idx) => (
-                  <ProductCard
+                  <div
                     key={product.id}
-                    product={product}
-                    layout="grid"
-                    language={language}
-                    categoryDisplayName={categoryLabels[product.category]}
-                    highlightQuery={searchQuery}
-                    isWishlisted={wishlistIds.includes(product.id)}
-                    isRestockWatched={restockWatchedIds.includes(product.id)}
-                    isCompared={compareIds.includes(product.id)}
-                    compareLimitReached={compareIds.length >= 3}
-                    inCartQty={cartQtyByProductId[product.id] ?? 0}
-                    eagerImage={idx < 8}
-                    onToggleWishlist={onToggleWishlist}
-                    onToggleCompare={onToggleCompare}
-                    onAddToCart={onAddToCart}
-                    onOpenDetail={onOpenDetail}
-                    onRequestRestockAlert={onRequestRestockAlert}
-                  />
+                    style={{ '--stagger-delay': `${Math.min(idx * 24, 240)}ms` } as React.CSSProperties}
+                    className="animate-card-waterfall h-full"
+                  >
+                    <ProductCard
+                      product={product}
+                      layout="grid"
+                      language={language}
+                      categoryDisplayName={categoryLabels[product.category]}
+                      highlightQuery={searchQuery}
+                      isWishlisted={wishlistIds.includes(product.id)}
+                      isRestockWatched={restockWatchedIds.includes(product.id)}
+                      isCompared={compareIds.includes(product.id)}
+                      compareLimitReached={compareIds.length >= 3}
+                      inCartQty={cartQtyByProductId[product.id] ?? 0}
+                      eagerImage={idx < 8}
+                      onToggleWishlist={onToggleWishlist}
+                      onToggleCompare={onToggleCompare}
+                      onAddToCart={onAddToCart}
+                      onOpenDetail={onOpenDetail}
+                      onRequestRestockAlert={onRequestRestockAlert}
+                    />
+                  </div>
                 ))}
               </div>
             )}

@@ -46,10 +46,19 @@ import {
   DEFAULT_SITE_SETTINGS,
   PRODUCTS,
 } from '../data/catalog';
+import { calculateGiftCardDiscount } from './giftCard';
+import { calculateCartBulkDiscount, getZoneDeliveryQuote } from './makerTools';
+import {
+  isSafeHttpUrl,
+  resolveCanonicalCartItemPrice,
+  sanitizeSafeImageUrl,
+  sanitizeSafeRelativeOrHttpHref,
+} from './security';
 import {
   AdminInvite,
   AdminUser,
   BannerItem,
+  CartItem,
   CategoryItem,
   CustomerRewardBalance,
   FabQuoteRequest,
@@ -170,7 +179,7 @@ export async function getAdminInviteId(email: string): Promise<string> {
 }
 
 export async function claimDelegatedAdminInvite(user: User | null): Promise<boolean> {
-  if (!user?.uid || !user.email || isPrimaryAdminUser(user)) return false;
+  if (!user?.uid || !user.email || !user.emailVerified || isPrimaryAdminUser(user)) return false;
   if (auth.currentUser?.uid !== user.uid) return false;
 
   const cleanEmail = user.email.trim().toLowerCase();
@@ -224,7 +233,7 @@ export function subscribeMyAdminRecord(
   user: User | null,
   onData: (record: AdminUser | null) => void
 ): () => void {
-  if (!user?.uid || !user.email) {
+  if (!user?.uid || !user.email || !user.emailVerified) {
     onData(null);
     return () => {};
   }
@@ -661,7 +670,7 @@ export function createPhoneRecaptchaVerifier(
   if (!host) {
     throw new Error('reCAPTCHA container is not ready. Please close and reopen Sign In.');
   }
-  host.innerHTML = '';
+  host.replaceChildren();
   const slot = document.createElement('div');
   slot.id = `${containerId}-slot-${Date.now()}`;
   host.appendChild(slot);
@@ -1177,7 +1186,7 @@ export async function saveCategory(category: CategoryItem): Promise<void> {
       name: truncateStr(category.name, 80) || 'Hardware',
       countLabel: truncateStr(category.countLabel, 40) || '0 Items',
       artwork: category.artwork,
-      imageUrl: category.imageUrl?.trim() ? category.imageUrl.trim().slice(0, 300000) : undefined,
+      imageUrl: sanitizeSafeImageUrl(category.imageUrl),
       order: clampNum(Number(category.order) || 1, 0, 1000),
       active: category.active ?? true,
       updatedAt: serverTimestamp(),
@@ -1202,9 +1211,9 @@ export async function saveSiteSettings(settings: SiteImagesConfig): Promise<void
   try {
     const cleanedBlogImages = settings.blogImages
       ? stripUndefined({
-          'ros2-lidar-esp32-rover': settings.blogImages['ros2-lidar-esp32-rover']?.slice(0, 300000) || undefined,
-          'motor-driver-comparison': settings.blogImages['motor-driver-comparison']?.slice(0, 300000) || undefined,
-          'lipo-bms-safety-bd': settings.blogImages['lipo-bms-safety-bd']?.slice(0, 300000) || undefined,
+          'ros2-lidar-esp32-rover': sanitizeSafeImageUrl(settings.blogImages['ros2-lidar-esp32-rover']),
+          'motor-driver-comparison': sanitizeSafeImageUrl(settings.blogImages['motor-driver-comparison']),
+          'lipo-bms-safety-bd': sanitizeSafeImageUrl(settings.blogImages['lipo-bms-safety-bd']),
         })
       : undefined;
 
@@ -1215,9 +1224,8 @@ export async function saveSiteSettings(settings: SiteImagesConfig): Promise<void
           .slice(0, 15)
       : undefined;
 
-    const resolvedHeroImage = settings.heroImageUrl?.trim()
-      ? settings.heroImageUrl.trim().slice(0, 300000)
-      : DEFAULT_SITE_SETTINGS.heroImageUrl;
+    const resolvedHeroImage =
+      sanitizeSafeImageUrl(settings.heroImageUrl) || DEFAULT_SITE_SETTINGS.heroImageUrl;
 
     const payload = stripUndefined({
       id: 'branding',
@@ -1230,10 +1238,10 @@ export async function saveSiteSettings(settings: SiteImagesConfig): Promise<void
       newsTickerEnabled:
         typeof settings.newsTickerEnabled === 'boolean' ? settings.newsTickerEnabled : true,
       newsTickerItems: cleanedTickerItems,
-      promoLeftImageUrl: settings.promoLeftImageUrl?.trim().slice(0, 300000) || undefined,
-      promoTopRightImageUrl: settings.promoTopRightImageUrl?.trim().slice(0, 300000) || undefined,
-      promoBottomRightImageUrl: settings.promoBottomRightImageUrl?.trim().slice(0, 300000) || undefined,
-      discountBannerImageUrl: settings.discountBannerImageUrl?.trim().slice(0, 300000) || undefined,
+      promoLeftImageUrl: sanitizeSafeImageUrl(settings.promoLeftImageUrl),
+      promoTopRightImageUrl: sanitizeSafeImageUrl(settings.promoTopRightImageUrl),
+      promoBottomRightImageUrl: sanitizeSafeImageUrl(settings.promoBottomRightImageUrl),
+      discountBannerImageUrl: sanitizeSafeImageUrl(settings.discountBannerImageUrl),
       blogImages: cleanedBlogImages && Object.keys(cleanedBlogImages).length > 0 ? cleanedBlogImages : undefined,
       updatedAt: serverTimestamp(),
     });
@@ -1259,7 +1267,7 @@ export async function saveProduct(product: Product): Promise<void> {
     const cleanedGallery = Array.isArray(product.galleryImages)
       ? product.galleryImages
           .map((item, idx) => {
-            const url = typeof item?.imageUrl === 'string' ? item.imageUrl.trim().slice(0, 300000) : '';
+            const url = sanitizeSafeImageUrl(item?.imageUrl);
             if (!url) return null;
             const rawPrice =
               item.price !== undefined && item.price !== null && String(item.price).trim() !== ''
@@ -1290,7 +1298,7 @@ export async function saveProduct(product: Product): Promise<void> {
       : [];
 
     const resolvedPrimaryImage =
-      product.imageUrl?.trim().slice(0, 300000) ||
+      sanitizeSafeImageUrl(product.imageUrl) ||
       (cleanedGallery[0]?.imageUrl as string | undefined) ||
       undefined;
 
@@ -1315,7 +1323,7 @@ export async function saveProduct(product: Product): Promise<void> {
       galleryImages: cleanedGallery.length > 0 ? cleanedGallery : undefined,
       imageSelectionEnabled: Boolean(product.imageSelectionEnabled && cleanedGallery.length > 1),
       videoUrl:
-        product.videoUrl?.trim() && /^https?:\/\//i.test(product.videoUrl.trim())
+        product.videoUrl?.trim() && isSafeHttpUrl(product.videoUrl.trim())
           ? product.videoUrl.trim().slice(0, 500)
           : undefined,
       shortDesc: truncateStr(product.shortDesc, 600) || 'Bench-tested robotics hardware component.',
@@ -1340,17 +1348,16 @@ export async function removeProduct(productId: string): Promise<void> {
 
 function sanitizeBannerLinkUrl(raw?: string): string | undefined {
   if (!raw) return undefined;
-  let trimmed = raw.trim();
-  if (!trimmed) return undefined;
-  if (/^(javascript|data|vbscript):/i.test(trimmed)) return undefined;
+  let candidate = raw.trim();
+  if (!candidate) return undefined;
   if (
-    !/^(https?:\/\/|\/|#)/i.test(trimmed) &&
-    /^[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/.test(trimmed)
+    !/^(https?:\/\/|\/|#)/i.test(candidate) &&
+    /^[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/.test(candidate)
   ) {
-    trimmed = `https://${trimmed}`;
+    candidate = `https://${candidate}`;
   }
-  if (!/^(https?:\/\/|\/|#)/i.test(trimmed)) return undefined;
-  return trimmed.slice(0, 500);
+  const safe = sanitizeSafeRelativeOrHttpHref(candidate);
+  return safe ? safe.slice(0, 500) : undefined;
 }
 
 export async function saveBanner(banner: BannerItem): Promise<void> {
@@ -1368,7 +1375,7 @@ export async function saveBanner(banner: BannerItem): Promise<void> {
       ctaLabel: truncateStr(banner.ctaLabel, 40) || 'Shop Now',
       targetCategory: (banner.targetCategory || 'all').slice(0, 64),
       linkUrl: cleanLinkUrl,
-      imageUrl: banner.imageUrl?.trim() ? banner.imageUrl.trim().slice(0, 300000) : undefined,
+      imageUrl: sanitizeSafeImageUrl(banner.imageUrl),
       order: clampNum(Number(banner.order) || 1, 0, 1000),
       updatedAt: serverTimestamp(),
     });
@@ -1399,30 +1406,169 @@ export async function createOrderInFirestore(
   const safeOrderId = order.orderId.replace(/[^a-zA-Z0-9_-]/g, '-').slice(0, 40);
   const path = `orders/${safeOrderId}`;
   try {
-    const batch = writeBatch(db);
-    const safeItems = order.items.slice(0, 50).map((item) =>
-      stripUndefined({
-        ...item,
-        name: truncateStr(item.name, 160) || item.name,
-        quantity: clampNum(Math.round(item.quantity), 1, 500),
-        price: clampNum(item.price, 0, 5000000),
-      })
-    );
-    const safeDistrict = truncateStr(order.district, 80) || 'Dhaka Metro';
-    const safePayment = truncateStr(order.paymentMethod, 60) || 'Cash on Delivery';
-    const safeNotes = truncateStr(order.notes, 300);
-    const safeSubtotal = clampNum(order.subtotal, 0, 50000000);
-    const safeDiscount = clampNum(order.discount, 0, 50000000);
-    const safeDelivery = clampNum(order.deliveryFee, 0, 50000);
-    const safeTotal = clampNum(order.total, 0, 50000000);
-
     const currentUid = auth.currentUser?.uid;
     if (!currentUid) {
       throw new Error('Authentication required to place an order.');
     }
+
+    const batch = writeBatch(db);
+    const rawItems = Array.isArray(order.items) ? order.items.slice(0, 50) : [];
+    if (rawItems.length === 0) {
+      throw new Error('Your cart is empty.');
+    }
+
+    // Re-verify product prices & categories against canonical Firestore / catalog docs
+    const liveProductEntries = await Promise.all(
+      rawItems.map(async (rawItem) => {
+        const safeProductId = String(rawItem.productId || '')
+          .replace(/[^a-zA-Z0-9_-]/g, '-')
+          .slice(0, 64);
+        if (!safeProductId) {
+          throw new Error('Invalid product reference in cart.');
+        }
+        const prodSnap = await getDoc(doc(db, 'products', safeProductId));
+        const liveProduct = prodSnap.exists()
+          ? (prodSnap.data() as Product)
+          : PRODUCTS.find((p) => p.id === safeProductId) ?? null;
+        if (!liveProduct) {
+          throw new Error(`Product "${rawItem.name || safeProductId}" is no longer available.`);
+        }
+        const safeQty = clampNum(Math.round(Number(rawItem.quantity) || 1), 1, 500);
+        if (liveProduct.stock > 0 && safeQty > liveProduct.stock) {
+          throw new Error(
+            `Requested quantity for ${liveProduct.name} exceeds available stock (${liveProduct.stock}).`
+          );
+        }
+        const canonical = resolveCanonicalCartItemPrice(
+          liveProduct,
+          Number(rawItem.price),
+          rawItem.variant
+        );
+        return {
+          rawItem,
+          liveProduct,
+          safeQty,
+          canonicalPrice: clampNum(canonical.price, 0, 5000000),
+        };
+      })
+    );
+
+    const safeItems = liveProductEntries.map(({ rawItem, liveProduct, safeQty, canonicalPrice }) =>
+      stripUndefined({
+        productId: liveProduct.id,
+        sku: truncateStr(liveProduct.sku, 40) || rawItem.sku,
+        name: truncateStr(liveProduct.name, 160) || rawItem.name,
+        quantity: safeQty,
+        price: canonicalPrice,
+        variant: rawItem.variant ? truncateStr(rawItem.variant, 120) : undefined,
+      })
+    );
+
+    const verifiedCartItems: CartItem[] = liveProductEntries.map(
+      ({ liveProduct, safeQty, canonicalPrice, rawItem }) => ({
+        product: { ...liveProduct, price: canonicalPrice },
+        quantity: safeQty,
+        variant: rawItem.variant,
+      })
+    );
+
+    const safeDistrict = truncateStr(order.district, 80) || 'Dhaka Metro';
+    const safePayment = truncateStr(order.paymentMethod, 60) || 'Cash on Delivery';
+    const safeNotes = truncateStr(order.notes, 300);
+    const safeSubtotal = clampNum(
+      verifiedCartItems.reduce((sum, item) => sum + item.product.price * item.quantity, 0),
+      0,
+      50000000
+    );
+
+    const bulkDiscount = calculateCartBulkDiscount(verifiedCartItems);
+    const hasCompleteKitBundle =
+      verifiedCartItems.some((i) => i.product.category === 'microcontrollers') &&
+      verifiedCartItems.some((i) => i.product.category === 'sensors') &&
+      verifiedCartItems.some(
+        (i) => i.product.category === 'motors' || i.product.category === 'robotics-kits'
+      ) &&
+      verifiedCartItems.some(
+        (i) =>
+          i.product.category === 'power' ||
+          i.product.category === 'tools' ||
+          i.product.category === 'components'
+      );
+    const kitBundleDiscount = hasCompleteKitBundle
+      ? Math.max(0, Math.round((safeSubtotal - bulkDiscount) * 0.08))
+      : 0;
+    const subtotalAfterKitAndBulk = Math.max(0, safeSubtotal - bulkDiscount - kitBundleDiscount);
+
     const normalizedCoupon = order.couponCode
       ? normalizePromoCodeString(order.couponCode)
       : '';
+
+    let verifiedPromoOrGiftDiscount = 0;
+    if (normalizedCoupon.length >= 3) {
+      const promoSnap = await getDoc(doc(db, 'promo_codes', normalizedCoupon));
+      const matchedPromo = promoSnap.exists()
+        ? (promoSnap.data() as PromoCode)
+        : DEFAULT_PROMO_CODES.find((p) => p.code.toUpperCase() === normalizedCoupon) ?? null;
+
+      if (!matchedPromo || !matchedPromo.active) {
+        throw new Error(`Promo code ${normalizedCoupon} is invalid or inactive.`);
+      }
+      if (matchedPromo.firstOrderOnly) {
+        const priorOrdersSnap = await getDocs(
+          query(collection(db, 'orders'), where('userId', '==', currentUid), limit(10))
+        );
+        const hasPriorNonCancelled = priorOrdersSnap.docs.some(
+          (d) => (d.data() as StoredOrder).status !== 'Cancelled'
+        );
+        if (hasPriorNonCancelled) {
+          throw new Error(`Promo code ${normalizedCoupon} is valid only on your 1st order.`);
+        }
+      }
+      if (matchedPromo.minOrderAmount && safeSubtotal < matchedPromo.minOrderAmount) {
+        throw new Error(
+          `Promo code ${normalizedCoupon} requires a minimum order of ৳${matchedPromo.minOrderAmount}.`
+        );
+      }
+
+      if (matchedPromo.discountType === 'percent') {
+        const rawPromoDiscount = Math.round((safeSubtotal * matchedPromo.discountValue) / 100);
+        verifiedPromoOrGiftDiscount =
+          matchedPromo.maxDiscountAmount && matchedPromo.maxDiscountAmount > 0
+            ? Math.min(rawPromoDiscount, matchedPromo.maxDiscountAmount)
+            : rawPromoDiscount;
+      } else {
+        verifiedPromoOrGiftDiscount = Math.round(matchedPromo.discountValue);
+      }
+      verifiedPromoOrGiftDiscount = Math.min(
+        subtotalAfterKitAndBulk,
+        Math.max(0, verifiedPromoOrGiftDiscount)
+      );
+    }
+
+    let validRedeemedGiftRef: ReturnType<typeof doc> | null = null;
+    if (!normalizedCoupon && extras?.redeemedGiftCardCode) {
+      const cleanGiftCode = extras.redeemedGiftCardCode
+        .trim()
+        .toUpperCase()
+        .replace(/[^A-Z0-9_-]/g, '')
+        .slice(0, 32);
+      if (cleanGiftCode) {
+        const giftRef = doc(db, 'gift_cards', cleanGiftCode);
+        const giftSnap = await getDoc(giftRef);
+        if (!giftSnap.exists()) {
+          throw new Error('Selected gift card was not found.');
+        }
+        const giftData = giftSnap.data() as GiftCardReward;
+        if (giftData.userId !== currentUid || giftData.redeemed) {
+          throw new Error('Selected gift card is not eligible for redemption.');
+        }
+        verifiedPromoOrGiftDiscount = Math.min(
+          subtotalAfterKitAndBulk,
+          Math.max(0, Math.round(Number(giftData.value) || 0))
+        );
+        validRedeemedGiftRef = giftRef;
+      }
+    }
 
     const rawRedeemPts = Math.max(0, Math.round(Number(order.rewardPointsRedeemed) || 0));
     const rewardPtsToRedeem =
@@ -1430,10 +1576,13 @@ export async function createOrderInFirestore(
         ? rawRedeemPts
         : 0;
     const rewardDiscountValue =
-      rewardPtsToRedeem > 0 ? Math.round((rewardPtsToRedeem / 100) * REWARD_BDT_PER_100_POINTS) : 0;
+      rewardPtsToRedeem > 0
+        ? Math.round((rewardPtsToRedeem / 100) * REWARD_BDT_PER_100_POINTS)
+        : 0;
 
     if (rewardPtsToRedeem > 0) {
-      if (rewardDiscountValue > safeSubtotal) {
+      const remainingAfterPromo = Math.max(0, safeSubtotal - verifiedPromoOrGiftDiscount);
+      if (rewardDiscountValue > remainingAfterPromo || rewardDiscountValue > safeSubtotal) {
         throw new Error('Reward discount cannot exceed product subtotal.');
       }
       const balRef = doc(db, 'customer_reward_balances', currentUid);
@@ -1468,6 +1617,18 @@ export async function createOrderInFirestore(
       });
     }
 
+    const safeDiscount = clampNum(
+      Math.min(
+        safeSubtotal,
+        bulkDiscount + kitBundleDiscount + verifiedPromoOrGiftDiscount + rewardDiscountValue
+      ),
+      0,
+      safeSubtotal
+    );
+    const canonicalDelivery = getZoneDeliveryQuote(safeDistrict).fee;
+    const safeDelivery = clampNum(canonicalDelivery, 0, 50000);
+    const safeTotal = clampNum(Math.max(0, safeSubtotal - safeDiscount) + safeDelivery, 0, 50000000);
+
     const orderPayload = stripUndefined({
       orderId: safeOrderId,
       userId: truncateStr(currentUid, 128),
@@ -1489,7 +1650,7 @@ export async function createOrderInFirestore(
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
-    const itemCount = order.items.reduce((sum, item) => sum + item.quantity, 0);
+    const itemCount = safeItems.reduce((sum, item) => sum + Number(item.quantity || 0), 0);
     const trackingPayload = stripUndefined({
       orderId: safeOrderId,
       status: 'Pending',
@@ -1540,46 +1701,42 @@ export async function createOrderInFirestore(
       }
     }
 
-    if (extras?.redeemedGiftCardCode) {
-      const cleanGiftCode = extras.redeemedGiftCardCode
-        .trim()
-        .toUpperCase()
-        .replace(/[^A-Z0-9_-]/g, '')
-        .slice(0, 32);
-      if (cleanGiftCode) {
-        const giftRef = doc(db, 'gift_cards', cleanGiftCode);
-        const giftSnap = await getDoc(giftRef);
-        if (giftSnap.exists()) {
-          const giftData = giftSnap.data() as GiftCardReward;
-          if (giftData.userId === currentUid && !giftData.redeemed) {
-            batch.update(giftRef, {
-              redeemed: true,
-              redeemedOrderId: safeOrderId,
-              redeemedAt: new Date().toLocaleString('en-BD', {
-                dateStyle: 'medium',
-                timeStyle: 'short',
-              }),
-            });
-          }
-        }
-      }
+    if (validRedeemedGiftRef) {
+      batch.update(validRedeemedGiftRef, {
+        redeemed: true,
+        redeemedOrderId: safeOrderId,
+        redeemedAt: new Date().toLocaleString('en-BD', {
+          dateStyle: 'medium',
+          timeStyle: 'short',
+        }),
+      });
     }
 
-    if (extras?.earnedGiftCard && safeSubtotal - safeDiscount >= 500) {
+    const eligibleSpend = Math.max(0, safeSubtotal - safeDiscount);
+    const authoritativeGiftCalc = calculateGiftCardDiscount(eligibleSpend);
+    if (extras?.earnedGiftCard && authoritativeGiftCalc.eligible && authoritativeGiftCalc.value > 0) {
       const cardCode = extras.earnedGiftCard.code
         .trim()
         .toUpperCase()
         .replace(/[^A-Z0-9_-]/g, '')
         .slice(0, 32);
-      if (cardCode.length >= 4 && extras.earnedGiftCard.value > 0) {
+      if (cardCode.length >= 4) {
+        const safeGiftValue = clampNum(authoritativeGiftCalc.value, 1, 150000);
+        batch.set(doc(db, 'gift_card_issuances', safeOrderId), {
+          orderId: safeOrderId,
+          code: cardCode,
+          userId: truncateStr(currentUid, 128),
+          value: safeGiftValue,
+          createdAt: serverTimestamp(),
+        });
         batch.set(doc(db, 'gift_cards', cardCode), {
           code: cardCode,
           userId: truncateStr(currentUid, 128),
-          value: clampNum(Math.round(extras.earnedGiftCard.value), 1, 150000),
+          value: safeGiftValue,
           orderId: safeOrderId,
           recipientName: truncateStr(extras.earnedGiftCard.recipientName, 120) || 'Customer',
           issuedAt: truncateStr(extras.earnedGiftCard.issuedAt, 60) || 'Today',
-          tierLabel: truncateStr(extras.earnedGiftCard.tierLabel, 80) || 'Hardware Gift Credit',
+          tierLabel: truncateStr(authoritativeGiftCalc.tierLabel, 80) || 'Hardware Gift Credit',
           redeemed: false,
           createdAt: serverTimestamp(),
         });
@@ -2344,10 +2501,7 @@ export async function submitProductReview(input: {
   const safeId = `rev-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
   const path = `product_reviews/${safeId}`;
   try {
-    const cleanPhoto =
-      input.buildPhotoUrl && input.buildPhotoUrl.trim().length > 0 && input.buildPhotoUrl.trim().length <= 280000
-        ? input.buildPhotoUrl.trim()
-        : undefined;
+    const cleanPhoto = sanitizeSafeImageUrl(input.buildPhotoUrl, 280000);
 
     const payload = stripUndefined({
       id: safeId,
@@ -2396,6 +2550,11 @@ export async function submitFabQuote(input: {
   const path = `fab_quotes/${safeId}`;
   try {
     const currentUid = auth.currentUser?.uid;
+    const rawFileLink = input.fileLink?.trim();
+    if (rawFileLink && !isSafeHttpUrl(rawFileLink)) {
+      throw new Error('File link must start with https:// or http://.');
+    }
+    const safeFileLink = rawFileLink ? truncateStr(rawFileLink, 400) : undefined;
     const payload = stripUndefined({
       id: safeId,
       quoteType: input.quoteType,
@@ -2407,7 +2566,7 @@ export async function submitFabQuote(input: {
       specSummary: truncateStr(input.specSummary.trim(), 300),
       estimatedBdt: Math.max(50, Math.min(1000000, Math.round(input.estimatedBdt))),
       materialOrLayers: truncateStr(input.materialOrLayers.trim(), 80),
-      fileLink: input.fileLink?.trim() ? truncateStr(input.fileLink.trim(), 400) : undefined,
+      fileLink: safeFileLink,
       notes: input.notes?.trim() ? truncateStr(input.notes.trim(), 500) : undefined,
       status: 'Pending' as FabQuoteStatus,
       createdAt: serverTimestamp(),

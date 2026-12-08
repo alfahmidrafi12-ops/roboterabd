@@ -254,10 +254,10 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
         className="bg-[#050B18] min-[1500px]:bg-transparent min-[1500px]:pointer-events-none"
       >
         <div className="relative z-20 pointer-events-auto w-full max-w-[1440px] mx-auto overflow-hidden bg-[#050B18] text-[#F5F8FF] min-[1500px]:border-x min-[1500px]:border-[#1E3A6E]/60">
-          {/* Ultra-Subtle Architectural Grid */}
+          {/* Ultra-Subtle Architectural Grid (Desktop only) */}
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-0 opacity-60"
+            className="pointer-events-none hidden md:block absolute inset-0 opacity-60"
             style={{
               backgroundImage:
                 'linear-gradient(to right, rgba(100, 150, 255, 0.038) 1px, transparent 1px), linear-gradient(to bottom, rgba(100, 150, 255, 0.038) 1px, transparent 1px)',
@@ -265,22 +265,22 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
             }}
           />
 
-          {/* GPU-Composited Live Circuit Particle & PCB Signal Telemetry Canvas */}
+          {/* GPU-Composited Live Circuit Particle & PCB Signal Telemetry Canvas (Desktop only) */}
           <AnimatedTelemetryCanvas
             density="hero"
             interactive
-            className="absolute inset-0 w-full h-full opacity-90"
+            className="hidden md:block absolute inset-0 w-full h-full opacity-90"
           />
 
-          {/* Quiet Breathing Key-Light Radial Behind the Hardware Showcase */}
+          {/* Quiet Breathing Key-Light Radial Behind the Hardware Showcase (Desktop only) */}
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-x-0 top-1/2 flex justify-center lg:justify-end lg:pr-[6%]"
+            className="pointer-events-none hidden md:flex absolute inset-x-0 top-1/2 justify-center lg:justify-end lg:pr-[6%]"
           >
             <div className="animate-keylight w-[780px] h-[540px] shrink-0 rounded-full bg-[radial-gradient(ellipse_at_center,rgba(22,119,255,0.22)_0%,rgba(0,200,255,0.07)_44%,transparent_72%)]" />
           </div>
 
-          {/* Subtle Rotating Concentric Orbital Precision Rings Behind Stage */}
+          {/* Subtle Rotating Concentric Orbital Precision Rings Behind Stage (Desktop only) */}
           <div
             aria-hidden="true"
             className="pointer-events-none hidden lg:flex items-center justify-center absolute right-[10%] top-1/2 -translate-y-1/2 w-[560px] h-[560px]"
@@ -289,13 +289,135 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
             <div className="animate-spin-reverse-slow absolute inset-12 rounded-full border border-[#1677FF]/18" />
           </div>
 
-          {/* Subtle Signal Light Beam Across Top Rail */}
+          {/* Subtle Signal Light Beam Across Top Rail (Desktop only) */}
           <div
             aria-hidden="true"
-            className="animate-signal-sweep pointer-events-none absolute top-0 left-0 h-[1.5px] w-48 bg-gradient-to-r from-transparent via-[#00C8FF]/80 to-transparent"
+            className="animate-signal-sweep pointer-events-none hidden md:block absolute top-0 left-0 h-[1.5px] w-48 bg-gradient-to-r from-transparent via-[#00C8FF]/80 to-transparent"
           />
 
-          <div className="relative z-10 px-4 sm:px-8 lg:px-12 py-7 sm:py-12 lg:py-16">
+          {/* MOBILE-ONLY TECH STOREFRONT HERO (< 768px) — Desktop >= 768px untouched */}
+          <div className="md:hidden relative z-10 overflow-hidden bg-[#071A3B] px-4 pt-5 pb-6">
+            <div className="text-left">
+              <div className="animate-hero-rise flex items-center gap-2 mb-2">
+                <span className="font-mono text-[10px] font-semibold tracking-[0.14em] uppercase text-[#38BDF8] truncate">
+                  {displayKicker}
+                </span>
+                {inStockCount > 0 && (
+                  <>
+                    <span aria-hidden="true" className="text-white/25 text-xs shrink-0">·</span>
+                    <span className="font-mono text-[10px] font-medium text-blue-200 tabular-nums whitespace-nowrap shrink-0">
+                      {inStockCount} Ready
+                    </span>
+                  </>
+                )}
+              </div>
+
+              {isDefaultHeadline ? (
+                <h1 className="animate-hero-rise-delay-1 font-hero font-extrabold text-[26px] min-[390px]:text-[29px] leading-[1.12] tracking-[-0.025em] text-white [text-wrap:balance]">
+                  <span>Precision Robotics.</span>
+                  <span className="block text-[#38BDF8] mt-0.5">
+                    Built for Innovation.
+                  </span>
+                </h1>
+              ) : (
+                <h1 className="animate-hero-rise-delay-1 font-hero font-extrabold text-[26px] min-[390px]:text-[29px] leading-[1.12] tracking-[-0.025em] text-white line-clamp-3 [text-wrap:balance]">
+                  {displayTitle}
+                </h1>
+              )}
+
+              <p className="animate-hero-rise-delay-2 mt-2.5 text-[13px] text-slate-300 leading-[1.55] line-clamp-3 max-w-[38ch]">
+                {displaySubtitle}
+              </p>
+
+              <div className="animate-hero-rise-delay-3 mt-4 grid grid-cols-2 gap-2.5">
+                <a
+                  href="/shop"
+                  onClick={(e) => {
+                    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                    e.preventDefault();
+                    playTapSound();
+                    onShopNow();
+                  }}
+                  className="cta-sheen motion-press inline-flex items-center justify-center gap-1.5 px-3 h-11 rounded-xl bg-[#087BFF] active:bg-[#0669DB] text-white text-[13px] font-semibold tracking-tight whitespace-nowrap shadow-[0_8px_20px_-8px_rgba(8,123,255,0.55)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#38BDF8]"
+                >
+                  <span>Shop Catalog</span>
+                  <ArrowRight className="w-3.5 h-3.5 shrink-0" />
+                </a>
+
+                <a
+                  href="/category/robotics-kits"
+                  onClick={(e) => {
+                    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                    e.preventDefault();
+                    playTapSound();
+                    onExploreKits();
+                  }}
+                  className="motion-press inline-flex items-center justify-center gap-1.5 px-3 h-11 rounded-xl bg-white/10 active:bg-white/15 text-white border border-white/20 text-[13px] font-semibold tracking-tight whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#38BDF8]"
+                >
+                  <span>Robotics Kits</span>
+                  <ArrowRight className="w-3.5 h-3.5 text-[#38BDF8] shrink-0" />
+                </a>
+              </div>
+            </div>
+
+            {/* Premium Studio Robotics Visual Showcase Card */}
+            <div className="animate-hero-image-reveal relative mt-5 aspect-[16/10] w-full rounded-2xl overflow-hidden bg-[#0A1E46] border border-white/15 shadow-[0_16px_34px_-12px_rgba(3,10,28,0.65)]">
+              <img
+                src={heroSrc}
+                alt="Robotera BD robotics arm, LiDAR scanner, Raspberry Pi, and ESP32 hardware showcase"
+                loading="eager"
+                decoding="async"
+                fetchPriority="high"
+                referrerPolicy="no-referrer"
+                onError={() => {
+                  if (heroSrc !== BRAND_STUDIO_MEDIA.roboticsArm) {
+                    setHeroSrc(BRAND_STUDIO_MEDIA.roboticsArm);
+                  }
+                }}
+                className="w-full h-full object-cover object-center block"
+              />
+
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-[#06132C]/90 via-[#06132C]/45 to-transparent"
+              />
+
+              {activeSpotlight && (
+                <div
+                  key={activeSpotlight.id}
+                  className="animate-slide-tilt-in absolute inset-x-2.5 bottom-2.5 z-10 flex items-center justify-between gap-2"
+                >
+                  <button
+                    type="button"
+                    onClick={() => {
+                      playTapSound();
+                      openProductOrCatalog(activeSpotlight);
+                    }}
+                    className="motion-press min-w-0 flex-1 inline-flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-[#071A3B]/90 backdrop-blur-md border border-white/20 text-left active:scale-[0.99] transition-transform"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-[10px] font-mono font-semibold uppercase tracking-wider text-[#38BDF8] leading-none mb-0.5 flex items-center gap-1.5">
+                        <span className="w-1.5 h-1.5 rounded-full bg-[#38BDF8] animate-pulse" />
+                        <span>Featured Hardware</span>
+                      </p>
+                      <p className="text-xs font-semibold text-white truncate">
+                        {activeSpotlight.name}
+                      </p>
+                    </div>
+                    <div className="inline-flex items-center gap-1.5 shrink-0">
+                      <span className="font-mono text-xs font-bold text-[#38BDF8] tabular-nums">
+                        ৳{activeSpotlight.price.toLocaleString('en-IN')}
+                      </span>
+                      <ArrowUpRight className="w-3.5 h-3.5 text-slate-300" />
+                    </div>
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* DESKTOP / PC HERO (>= 768px) — Unchanged */}
+          <div className="hidden md:block relative z-10 px-4 sm:px-8 lg:px-12 py-7 sm:py-12 lg:py-16">
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-10 lg:gap-12 items-center">
               {/* LEFT COLUMN: Clean Minimal Editorial Copy & Focused Actions */}
               <div className="lg:col-span-5 text-center lg:text-left">
@@ -540,10 +662,10 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
         </div>
       </section>
 
-      {/* Clean Minimal Dark Navy Trust Strip Framed to Match Lower Section Rails */}
+      {/* Clean Minimal Dark Navy Trust Strip Framed to Match Lower Section Rails (Desktop only) */}
       <section
         aria-label="Trust and store policies"
-        className="bg-[#0A1428] min-[1500px]:bg-transparent min-[1500px]:pointer-events-none border-y border-[rgba(100,150,255,0.14)] min-[1500px]:border-y-0"
+        className="hidden md:block bg-[#0A1428] min-[1500px]:bg-transparent min-[1500px]:pointer-events-none border-y border-[rgba(100,150,255,0.14)] min-[1500px]:border-y-0"
       >
         <div className="relative z-20 pointer-events-auto w-full max-w-[1440px] mx-auto bg-[#0A1428] text-[#F5F8FF] min-[1500px]:border-x min-[1500px]:border-x-[#1E3A6E]/60 min-[1500px]:border-y min-[1500px]:border-y-[rgba(100,150,255,0.18)] px-4 sm:px-8 lg:px-12 py-3.5 sm:py-4">
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-0 sm:divide-x divide-[rgba(100,150,255,0.14)]">

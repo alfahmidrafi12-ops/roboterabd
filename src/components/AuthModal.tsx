@@ -47,6 +47,7 @@ import {
   subscribeUserOrders,
 } from '../lib/firebase';
 import { downloadGiftCardPng } from '../lib/giftCard';
+import { getLoyaltyTierMeta } from '../lib/loyalty';
 import {
   buildOrderReceiptPdf,
   storedOrderToReceipt,
@@ -306,9 +307,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const availableRewardPoints = Math.max(0, effectiveRewardBalance?.availablePoints ?? 0);
   const pendingRewardPoints = Math.max(0, effectiveRewardBalance?.pendingPoints ?? 0);
   const rewardValueBdt = calculateRewardValueBdt(availableRewardPoints);
-  const rewardTierName =
-    effectiveRewardBalance?.tierName ||
-    getRewardTierName(Math.max(0, effectiveRewardBalance?.lifetimeEarned ?? 0));
+  const loyaltyTierMeta = getLoyaltyTierMeta(effectiveRewardBalance);
+  const LoyaltyTierIcon = loyaltyTierMeta.icon;
+  const rewardTierName = loyaltyTierMeta.name || getRewardTierName(Math.max(0, effectiveRewardBalance?.lifetimeEarned ?? 0));
   const rewardCycleSize = MIN_REWARD_REDEEM_POINTS;
   const rewardCyclePoints =
     availableRewardPoints > 0 && availableRewardPoints % rewardCycleSize === 0
@@ -423,7 +424,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-5">
       <div
         className="animate-fade-in fixed inset-0 bg-[#0F172A]/50 backdrop-blur-sm"
         onClick={onClose}
@@ -443,10 +444,17 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             <div className="flex items-center justify-between gap-3">
               <div className="flex items-center gap-2.5 min-w-0">
                 <BrandLogo size="xs" className="border-slate-200/90 shrink-0" />
-                <div className="min-w-0">
+                <div className="min-w-0 flex items-center gap-2 flex-wrap">
                   <h2 className="font-hero text-sm sm:text-base font-extrabold text-[#071A3B] tracking-[-0.02em] truncate">
                     Robotera Member Account
                   </h2>
+                  <span
+                    title={`Loyalty Level: ${rewardTierName} (${availableRewardPoints.toLocaleString('en-IN')} pts available)`}
+                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[10.5px] font-semibold leading-tight shrink-0 ${loyaltyTierMeta.pillClass}`}
+                  >
+                    <LoyaltyTierIcon className={`w-3 h-3 shrink-0 ${loyaltyTierMeta.iconClass}`} />
+                    <span>{rewardTierName}</span>
+                  </span>
                 </div>
               </div>
 
@@ -605,8 +613,11 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                           <h3 className="font-hero text-lg sm:text-[21px] font-extrabold text-[#071A3B] tracking-[-0.02em] truncate">
                             {user.displayName || (user.phoneNumber ? 'Mobile Member' : 'Engineering Account')}
                           </h3>
-                          <span className="px-2 py-0.5 rounded-md bg-white/95 border border-blue-200/80 text-[10.5px] font-semibold text-[#0866F5] shadow-[0_1px_2px_rgba(8,102,245,0.06)] shrink-0">
-                            {rewardTierName}
+                          <span
+                            className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border text-[11px] font-semibold shrink-0 ${loyaltyTierMeta.passBadgeClass}`}
+                          >
+                            <LoyaltyTierIcon className={`w-3 h-3 shrink-0 ${loyaltyTierMeta.iconClass}`} />
+                            <span>{rewardTierName}</span>
                           </span>
                         </div>
 
@@ -1370,7 +1381,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           role="dialog"
           aria-modal="true"
           aria-label="Account Sign In"
-          className="animate-auth-modal relative z-10 w-full max-w-[52rem] max-h-[92dvh] bg-white rounded-2xl border border-slate-200/90 shadow-[0_28px_64px_-16px_rgba(3,10,24,0.48)] overflow-hidden flex flex-col md:flex-row font-sans"
+          className="animate-auth-sheet md:animate-auth-modal relative z-10 w-full max-w-[26.5rem] md:max-w-[52rem] max-h-[91dvh] bg-white rounded-[24px] md:rounded-2xl border border-slate-200/90 shadow-[0_28px_64px_-16px_rgba(3,10,24,0.48)] overflow-hidden flex flex-col md:flex-row font-sans"
         >
           {/* Left Architectural Navy Wing (Desktop & Tablet) */}
           <div className="hidden md:flex md:w-[40%] relative overflow-hidden bg-[#06142E] bg-gradient-to-b from-[#06142E] via-[#071A3D] to-[#0B285C] text-white p-8 flex-col justify-between shrink-0 border-r border-white/10">
@@ -1449,27 +1460,113 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             </div>
           </div>
 
-          {/* Mobile Compact Header (< md) */}
-          <div className="md:hidden px-5 py-4 bg-[#071A3D] text-white flex items-center justify-between shrink-0 border-b border-white/10">
-            <div className="flex items-center gap-2.5">
-              <BrandLogo size="xs" className="border-white/20" />
-              <span className="font-display text-sm font-bold tracking-tight">ROBOTERA BD</span>
-            </div>
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label="Close account dialog"
-              className="p-1.5 rounded-lg text-slate-200 hover:text-white bg-white/10 transition-colors"
+          {/* Mobile Compact Animated Header (< md) */}
+          <div className="md:hidden relative overflow-hidden bg-gradient-to-br from-[#040E22] via-[#071A3D] to-[#0D2E6A] text-white px-4 pt-3.5 pb-6 shrink-0">
+            {/* Animated PCB Grid, Ambient Orb, Signal Sweep & Orbital Ring */}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 bg-lab-grid-dark animate-blueprint-drift opacity-45"
+            />
+            <div
+              aria-hidden="true"
+              className="animate-signal-sweep pointer-events-none absolute top-0 left-0 right-0 h-px z-10"
+            />
+            <div
+              aria-hidden="true"
+              className="animate-auth-orb pointer-events-none absolute -top-14 -right-10 w-44 h-44 rounded-full bg-[radial-gradient(circle,rgba(56,189,248,0.28)_0%,rgba(8,123,255,0.12)_48%,transparent_72%)]"
+            />
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute -right-7 top-3 w-28 h-28 rounded-full border border-[#38BDF8]/20 animate-spin-slow"
             >
-              <X className="w-4 h-4" />
-            </button>
+              <span className="absolute -top-1 left-1/2 -translate-x-1/2 w-2 h-2 rounded-full bg-[#38BDF8] shadow-[0_0_10px_#38BDF8]" />
+            </div>
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute -right-4 top-6 w-[5.5rem] h-[5.5rem] rounded-full border border-dashed border-white/15 animate-spin-reverse-slow"
+            />
+
+            {/* Top Bar: Brand + Live TLS Pill + Close */}
+            <div className="relative z-10 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <div className="relative shrink-0">
+                  <BrandLogo
+                    size="xs"
+                    className="border-white/25 shadow-[0_4px_14px_rgba(8,123,255,0.45)]"
+                  />
+                </div>
+                <span className="font-display text-[13.5px] font-bold tracking-tight text-white flex items-center gap-1.5 truncate">
+                  <span>ROBOTERA</span>
+                  <span className="bg-white/15 text-[#7DD3FC] text-[9.5px] font-mono font-bold px-1.5 py-0.5 rounded">
+                    BD
+                  </span>
+                </span>
+                <span className="animate-auth-shield-pulse inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#0A224D]/90 border border-[#38BDF8]/30 text-[9.5px] font-mono font-semibold text-[#7DD3FC] shrink-0">
+                  <span className="w-1.5 h-1.5 rounded-full bg-[#38BDF8] animate-pulse" />
+                  <span>ESD Auth</span>
+                </span>
+              </div>
+
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label="Close account dialog"
+                className="w-8 h-8 rounded-full text-slate-200 hover:text-white bg-white/10 hover:bg-white/20 border border-white/15 backdrop-blur-md flex items-center justify-center active:scale-90 transition-all shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Animated Dynamic Mode Headline */}
+            <div
+              key={`mobile-copy-${mode}`}
+              className="relative z-10 mt-3 animate-auth-headline"
+            >
+              <h3 className="font-display text-[19px] font-bold tracking-[-0.02em] leading-tight text-white">
+                {mode === 'login'
+                  ? 'Welcome Back, Maker'
+                  : mode === 'signup'
+                  ? 'Join Robotera BD'
+                  : 'Recover Account'}
+              </h3>
+              <p className="text-[11.5px] text-slate-300/95 mt-0.5 leading-snug">
+                {mode === 'login'
+                  ? 'Access live courier tracking, reward points & gift cards.'
+                  : mode === 'signup'
+                  ? 'Create your customer or university robotics club profile.'
+                  : 'Enter your registered email to receive a password reset link.'}
+              </p>
+            </div>
+
+            {/* Compact Staggered Animated Benefit Strip */}
+            <div className="relative z-10 mt-2.5 grid grid-cols-3 gap-1.5">
+              {[
+                { icon: Truck, label: 'Live Track', delay: '45ms' },
+                { icon: Award, label: '100+ Pts', delay: '95ms' },
+                { icon: Gift, label: 'Gift Cards', delay: '145ms' },
+              ].map((chip) => {
+                const ChipIcon = chip.icon;
+                return (
+                  <div
+                    key={chip.label}
+                    style={{ '--stagger-delay': chip.delay } as React.CSSProperties}
+                    className="animate-auth-chip flex items-center justify-center gap-1 rounded-lg bg-white/[0.08] border border-white/12 px-1.5 py-1.5 backdrop-blur-sm"
+                  >
+                    <ChipIcon className="w-3 h-3 text-[#38BDF8] shrink-0" />
+                    <span className="text-[10px] font-semibold text-slate-100 whitespace-nowrap truncate">
+                      {chip.label}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
           </div>
 
           {/* Right Clean Form Surface */}
-          <div className="flex-1 p-6 sm:p-8 overflow-y-auto flex flex-col justify-between bg-white">
-            <div className="space-y-5">
-              {/* Top Heading + Desktop Close */}
-              <div className="flex items-start justify-between gap-4">
+          <div className="relative z-10 -mt-3.5 md:mt-0 rounded-t-[20px] md:rounded-none flex-1 px-4 pt-4 pb-3.5 md:p-8 overflow-y-auto flex flex-col justify-between bg-white shadow-[0_-10px_24px_-12px_rgba(3,10,24,0.3)] md:shadow-none">
+            <div className="space-y-3 md:space-y-5">
+              {/* Top Heading + Desktop Close (desktop only; mobile shows animated headline above) */}
+              <div className="hidden md:flex items-start justify-between gap-4">
                 <div
                   key={`header-${mode}`}
                   className="animate-form-stagger"
@@ -1503,17 +1600,17 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
               {/* Mode Switch */}
               {mode !== 'reset' && (
-                <div className="relative grid grid-cols-2 p-1 bg-[#F1F5F9] rounded-xl">
+                <div className="relative grid grid-cols-2 p-1 bg-[#F1F5F9] border border-slate-200/70 md:border-transparent rounded-xl">
                   <span
                     aria-hidden="true"
-                    className={`pointer-events-none absolute top-1 bottom-1 left-1 w-[calc(50%-0.25rem)] rounded-lg bg-white shadow-xs transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+                    className={`pointer-events-none absolute top-1 bottom-1 left-1 w-[calc(50%-0.25rem)] rounded-[10px] md:rounded-lg bg-white shadow-xs transition-transform duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] ${
                       mode === 'signup' ? 'translate-x-full' : 'translate-x-0'
                     }`}
                   />
                   <button
                     type="button"
                     onClick={() => switchMode('login')}
-                    className={`relative z-10 py-2 rounded-lg text-[13px] font-semibold whitespace-nowrap transition-colors ${
+                    className={`relative z-10 py-1.5 md:py-2 rounded-lg text-[12.5px] md:text-[13px] font-semibold whitespace-nowrap transition-colors ${
                       mode === 'login' ? 'text-[#071A3B]' : 'text-[#64748B] hover:text-[#071A3B]'
                     }`}
                   >
@@ -1522,7 +1619,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   <button
                     type="button"
                     onClick={() => switchMode('signup')}
-                    className={`relative z-10 py-2 rounded-lg text-[13px] font-semibold whitespace-nowrap transition-colors ${
+                    className={`relative z-10 py-1.5 md:py-2 rounded-lg text-[12.5px] md:text-[13px] font-semibold whitespace-nowrap transition-colors ${
                       mode === 'signup' ? 'text-[#071A3B]' : 'text-[#64748B] hover:text-[#071A3B]'
                     }`}
                   >
@@ -1534,7 +1631,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               <form
                 key={mode}
                 onSubmit={handleSubmit}
-                className="space-y-3.5"
+                className="space-y-2.5 md:space-y-3.5"
               >
                 {mode === 'signup' && (
                   <div
@@ -1543,12 +1640,12 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   >
                     <label
                       htmlFor="auth-name"
-                      className="block text-xs font-semibold text-[#0F172A] mb-1.5"
+                      className="block text-xs font-semibold text-[#0F172A] mb-1 md:mb-1.5"
                     >
                       Full Name
                     </label>
-                    <div className="group flex items-center gap-2.5 h-11 px-3.5 rounded-xl bg-white border border-slate-300 hover:border-slate-400 focus-within:border-[#0866F5] focus-within:ring-3 focus-within:ring-[#0866F5]/12 transition-all">
-                      <UserIcon className="w-4 h-4 text-slate-400 group-focus-within:text-[#0866F5] transition-colors shrink-0" />
+                    <div className="group flex items-center gap-2.5 h-10.5 md:h-11 px-3.5 rounded-xl bg-white border border-slate-300 hover:border-slate-400 focus-within:border-[#0866F5] focus-within:ring-3 focus-within:ring-[#0866F5]/14 focus-within:scale-[1.005] transition-all">
+                      <UserIcon className="w-4 h-4 text-slate-400 group-focus-within:text-[#0866F5] group-focus-within:scale-110 transition-all duration-200 shrink-0" />
                       <input
                         id="auth-name"
                         type="text"
@@ -1579,12 +1676,12 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     >
                       <label
                         htmlFor="auth-email"
-                        className="block text-xs font-semibold text-[#0F172A] mb-1.5"
+                        className="block text-xs font-semibold text-[#0F172A] mb-1 md:mb-1.5"
                       >
                         Email Address
                       </label>
-                      <div className="group flex items-center gap-2.5 h-11 px-3.5 rounded-xl bg-white border border-slate-300 hover:border-slate-400 focus-within:border-[#0866F5] focus-within:ring-3 focus-within:ring-[#0866F5]/12 transition-all">
-                        <Mail className="w-4 h-4 text-slate-400 group-focus-within:text-[#0866F5] transition-colors shrink-0" />
+                      <div className="group flex items-center gap-2.5 h-10.5 md:h-11 px-3.5 rounded-xl bg-white border border-slate-300 hover:border-slate-400 focus-within:border-[#0866F5] focus-within:ring-3 focus-within:ring-[#0866F5]/14 focus-within:scale-[1.005] transition-all">
+                        <Mail className="w-4 h-4 text-slate-400 group-focus-within:text-[#0866F5] group-focus-within:scale-110 transition-all duration-200 shrink-0" />
                         <input
                           id="auth-email"
                           type="email"
@@ -1612,7 +1709,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                         className="animate-form-stagger"
                         style={{ '--stagger-delay': '90ms' } as React.CSSProperties}
                       >
-                        <div className="flex items-center justify-between mb-1.5">
+                        <div className="flex items-center justify-between mb-1 md:mb-1.5">
                           <label
                             htmlFor="auth-pass"
                             className="block text-xs font-semibold text-[#0F172A]"
@@ -1629,8 +1726,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                             </button>
                           )}
                         </div>
-                        <div className="group flex items-center gap-2.5 h-11 px-3.5 rounded-xl bg-white border border-slate-300 hover:border-slate-400 focus-within:border-[#0866F5] focus-within:ring-3 focus-within:ring-[#0866F5]/12 transition-all">
-                          <Lock className="w-4 h-4 text-slate-400 group-focus-within:text-[#0866F5] transition-colors shrink-0" />
+                        <div className="group flex items-center gap-2.5 h-10.5 md:h-11 px-3.5 rounded-xl bg-white border border-slate-300 hover:border-slate-400 focus-within:border-[#0866F5] focus-within:ring-3 focus-within:ring-[#0866F5]/14 focus-within:scale-[1.005] transition-all">
+                          <Lock className="w-4 h-4 text-slate-400 group-focus-within:text-[#0866F5] group-focus-within:scale-110 transition-all duration-200 shrink-0" />
                           <input
                             id="auth-pass"
                             type={showPassword ? 'text' : 'password'}
@@ -1688,7 +1785,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 {/* Terms & Policies shown strictly ONLY during Create Account */}
                 {mode === 'signup' && (
                   <div
-                    className="animate-form-stagger rounded-xl border border-slate-200 bg-[#F8FAFC] p-3.5 space-y-2.5"
+                    className="animate-form-stagger rounded-xl border border-slate-200 bg-[#F8FAFC] p-2.5 md:p-3.5 space-y-2 md:space-y-2.5"
                     style={{ '--stagger-delay': '125ms' } as React.CSSProperties}
                   >
                     <div className="flex items-center justify-between gap-2">
@@ -1846,7 +1943,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   type="submit"
                   disabled={loading || (mode === 'signup' && !agreedToTerms)}
                   style={{ '--stagger-delay': '140ms' } as React.CSSProperties}
-                  className="animate-form-stagger cta-sheen motion-press group w-full h-11 rounded-xl bg-[#0866F5] hover:bg-[#0654CC] text-white shadow-[0_10px_20px_-8px_rgba(8,102,245,0.45)] transition-all disabled:bg-slate-200 disabled:text-slate-500 disabled:shadow-none disabled:cursor-not-allowed text-[14px] font-semibold inline-flex items-center justify-center gap-2"
+                  className="animate-form-stagger cta-sheen motion-press group w-full h-10.5 md:h-11 rounded-xl bg-[#0866F5] hover:bg-[#0654CC] active:scale-[0.985] text-white shadow-[0_10px_20px_-8px_rgba(8,102,245,0.45)] transition-all disabled:bg-slate-200 disabled:text-slate-500 disabled:shadow-none disabled:cursor-not-allowed text-[13.5px] md:text-[14px] font-semibold inline-flex items-center justify-center gap-2"
                 >
                   {loading ? (
                     <>
@@ -1871,7 +1968,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   <button
                     type="button"
                     onClick={() => switchMode('login')}
-                    className="motion-press w-full h-11 rounded-xl border border-slate-200 bg-[#F8FAFC] hover:bg-slate-100 text-xs font-semibold text-[#071A3B] inline-flex items-center justify-center gap-1.5 transition-colors"
+                    className="motion-press w-full h-10.5 md:h-11 rounded-xl border border-slate-200 bg-[#F8FAFC] hover:bg-slate-100 text-xs font-semibold text-[#071A3B] inline-flex items-center justify-center gap-1.5 transition-colors"
                   >
                     <ArrowLeft className="w-3.5 h-3.5" />
                     <span>Back to Sign In</span>
@@ -1892,7 +1989,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 type="button"
                 onClick={handleGoogleSignIn}
                 disabled={loading || (mode === 'signup' && !agreedToTerms)}
-                className="motion-press w-full h-11 rounded-xl bg-white hover:bg-[#F8FAFC] text-[#0F172A] border border-slate-300 hover:border-slate-400 text-[13.5px] font-semibold inline-flex items-center justify-center gap-2.5 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+                style={{ '--stagger-delay': '175ms' } as React.CSSProperties}
+                className="animate-form-stagger motion-press w-full h-10.5 md:h-11 rounded-xl bg-white hover:bg-[#F8FAFC] active:scale-[0.985] text-[#0F172A] border border-slate-300 hover:border-slate-400 text-[13px] md:text-[13.5px] font-semibold inline-flex items-center justify-center gap-2.5 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 <svg viewBox="0 0 24 24" className="w-4 h-4 shrink-0" aria-hidden="true">
                   <path
@@ -1916,8 +2014,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               </button>
             </div>
 
-            <p className="mt-5 pt-3 border-t border-slate-100 text-[11px] text-slate-400 text-center">
-              Secured by Firebase Authentication · Robotera BD
+            <p className="mt-3 pt-2.5 md:mt-5 md:pt-3 border-t border-slate-100 text-[10.5px] md:text-[11px] text-slate-400 flex items-center justify-center gap-1.5">
+              <ShieldCheck className="w-3.5 h-3.5 text-[#0866F5] shrink-0" />
+              <span>Secured by Firebase Authentication · Robotera BD</span>
             </p>
           </div>
         </div>

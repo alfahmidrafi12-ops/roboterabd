@@ -122,7 +122,8 @@ export const BlogSection: React.FC<BlogSectionProps> = ({
   }, [activePost]);
 
   return (
-    <section id="lab-guides" className="cv-section scroll-mt-[108px] bg-gradient-to-b from-[#F5F8FC] to-white min-[1500px]:bg-transparent min-[1500px]:pointer-events-none">
+    <>
+    <section id="lab-guides" className="hidden md:block cv-section scroll-mt-[108px] bg-gradient-to-b from-[#F5F8FC] to-white min-[1500px]:bg-transparent min-[1500px]:pointer-events-none">
       <div className="relative z-20 pointer-events-auto w-full max-w-[1440px] mx-auto bg-gradient-to-b from-[#F5F8FC] to-white min-[1500px]:border-x min-[1500px]:border-slate-200/90 px-4 sm:px-6 lg:px-10 py-12 sm:py-16">
         <Reveal>
           <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 mb-8">
@@ -231,9 +232,10 @@ export const BlogSection: React.FC<BlogSectionProps> = ({
           })}
         </div>
       </div>
+    </section>
 
-      {/* Article Reader Modal */}
-      {activePost && (
+    {/* Article Reader Modal */}
+    {activePost && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
           <div
             className="animate-fade-in fixed inset-0 bg-[#071A3D]/65 backdrop-blur-sm"
@@ -348,7 +350,7 @@ export const BlogSection: React.FC<BlogSectionProps> = ({
           </div>
         </div>
       )}
-    </section>
+    </>
   );
 };
 

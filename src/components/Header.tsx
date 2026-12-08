@@ -15,10 +15,12 @@ import { DEFAULT_SITE_SETTINGS } from '../data/catalog';
 import { t } from '../lib/i18n';
 import { MCU_COMPATIBILITY_PLATFORMS } from '../lib/makerTools';
 import { playTapSound } from '../lib/sound';
+import { getLoyaltyTierMeta } from '../lib/loyalty';
 import {
   AvailabilityFilter,
   CategoryId,
   CategoryItem,
+  CustomerRewardBalance,
   McuCompatibilityId,
   Product,
   StoreLanguage,
@@ -36,6 +38,7 @@ interface HeaderProps {
   cartPulseKey?: number;
   wishlistCount: number;
   isSignedIn: boolean;
+  rewardBalance?: CustomerRewardBalance | null;
   searchQuery: string;
   minPrice: string;
   maxPrice: string;
@@ -73,6 +76,7 @@ export const Header: React.FC<HeaderProps> = ({
   cartPulseKey = 0,
   wishlistCount,
   isSignedIn,
+  rewardBalance = null,
   searchQuery,
   minPrice,
   maxPrice,
@@ -99,6 +103,8 @@ export const Header: React.FC<HeaderProps> = ({
   onOpenTracking,
   onOpenCommandPalette,
 }) => {
+  const loyaltyTier = getLoyaltyTierMeta(rewardBalance);
+  const LoyaltyTierIcon = loyaltyTier.icon;
   const [searchOpen, setSearchOpen] = useState(false);
   const [categoriesOpen, setCategoriesOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
@@ -276,16 +282,16 @@ export const Header: React.FC<HeaderProps> = ({
             scrolled ? 'border-slate-200/90' : 'border-slate-200/75'
           }`}
         >
-          <div className="max-w-[1440px] mx-auto px-2.5 sm:px-5 lg:px-6 xl:px-8 h-14 sm:h-16 flex items-center justify-between gap-1.5 sm:gap-3 xl:gap-5 2xl:gap-8">
-        {/* Zone 1: Menu Trigger + Clean Architectural Robotera BD Brand Lockup */}
-        <div className="flex items-center gap-1 sm:gap-2.5 shrink-0">
+          <div className="max-w-[1440px] mx-auto px-2 md:px-6 lg:px-8 h-12 md:h-16 flex items-center justify-between gap-1.5 md:gap-4 xl:gap-5 2xl:gap-8">
+        {/* Zone 1: Menu Trigger + Condensed Mobile / Full Desktop Brand Lockup */}
+        <div className="flex items-center gap-0.5 md:gap-2.5 shrink-0">
           <button
             type="button"
             onClick={onOpenSidebar}
             aria-label="Open department categories menu"
-            className="motion-press group p-1.5 sm:p-2 -ml-0.5 sm:-ml-1.5 rounded-xl text-[#071A3D] hover:text-[#087BFF] hover:bg-[#F3F7FC] border border-transparent hover:border-slate-200/80 transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087BFF]"
+            className="motion-press group w-7 h-7 md:w-auto md:h-auto p-0 md:p-2 md:-ml-1.5 inline-flex items-center justify-center rounded-lg md:rounded-xl text-[#071A3D] hover:text-[#087BFF] hover:bg-[#F3F7FC] border border-transparent hover:border-slate-200/80 transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087BFF]"
           >
-            <Menu className="motion-icon-tilt w-5 h-5" />
+            <Menu className="motion-icon-tilt w-4 h-4 md:w-5 md:h-5" />
           </button>
 
           <a
@@ -295,15 +301,15 @@ export const Header: React.FC<HeaderProps> = ({
               e.preventDefault();
               onGoHome();
             }}
-            className="font-hero text-[13.5px] min-[390px]:text-[15px] sm:text-[17px] xl:text-[18px] font-extrabold tracking-tight text-[#071A3D] whitespace-nowrap shrink-0 flex items-center gap-1.5 sm:gap-2 group"
+            className="font-hero text-[12px] min-[390px]:text-[13px] md:text-[17px] xl:text-[18px] font-extrabold tracking-tight text-[#071A3D] whitespace-nowrap shrink-0 flex items-center gap-1 md:gap-2 group"
           >
             <BrandLogo
               size="sm"
-              className="motion-icon-tilt !w-7 !h-7 sm:!w-8 sm:!h-8 shadow-[0_4px_12px_-4px_rgba(7,26,61,0.22)] group-hover:border-[#087BFF]/60 transition-colors"
+              className="motion-icon-tilt !w-[22px] !h-[22px] md:!w-8 md:!h-8 shadow-[0_3px_10px_-3px_rgba(7,26,61,0.22)] group-hover:border-[#087BFF]/60 transition-colors"
             />
-            <span className="inline-flex items-baseline gap-1 whitespace-nowrap">
+            <span className="inline-flex items-center md:items-baseline gap-0.5 md:gap-1 whitespace-nowrap">
               <span>ROBOTERA</span>
-              <span className="text-[#087BFF] font-mono text-[11px] min-[390px]:text-[12px] sm:text-[13px] font-bold tracking-wider">
+              <span className="text-[#087BFF] font-mono text-[10px] md:text-[13px] font-bold tracking-wider">
                 BD
               </span>
             </span>
@@ -418,8 +424,8 @@ export const Header: React.FC<HeaderProps> = ({
           ))}
         </nav>
 
-        {/* Zone 3: Install App, Smart Search, Wishlist, Account & Primary Cart Action */}
-        <div className="flex items-center gap-0.5 sm:gap-1.5 shrink-0">
+        {/* Zone 3: Install App, Compact Mobile Utility Grid (Search + Account + Cart) */}
+        <div className="grid grid-cols-[minmax(0,1fr)_auto] md:flex items-center justify-end flex-1 md:flex-none gap-1 md:gap-1.5 min-w-0 md:shrink-0">
           <PWAInstallButton variant="header" />
 
           <button
@@ -430,13 +436,20 @@ export const Header: React.FC<HeaderProps> = ({
             }}
             aria-label="Toggle product search"
             aria-expanded={searchOpen}
-            className={`motion-press group h-9 sm:h-10 px-2.5 sm:px-3.5 rounded-xl inline-flex items-center gap-2 border transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087BFF] ${
+            className={`motion-press group w-full max-w-[144px] justify-self-end md:w-auto md:flex-none min-w-[34px] md:max-w-none h-7 md:h-10 px-2 md:px-3.5 rounded-lg md:rounded-xl inline-flex items-center justify-center min-[350px]:justify-start md:justify-center gap-1 md:gap-2 border transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087BFF] ${
               searchOpen || hasActiveSearchFilters
                 ? 'text-[#087BFF] bg-[#EFF6FF] border-[#087BFF]/45'
                 : 'bg-[#F3F7FC] hover:bg-[#E7EFFA] border-slate-200/90 text-[#071A3D]'
             }`}
           >
-            {searchOpen ? <X className="w-4 h-4 sm:w-[18px] sm:h-[18px]" /> : <Search className="motion-icon-tilt w-4 h-4 sm:w-[18px] sm:h-[18px]" />}
+            {searchOpen ? (
+              <X className="w-3.5 h-3.5 md:w-[18px] md:h-[18px] shrink-0" />
+            ) : (
+              <Search className="motion-icon-tilt w-3.5 h-3.5 md:w-[18px] md:h-[18px] text-[#087BFF] md:text-current shrink-0" />
+            )}
+            <span className="hidden min-[350px]:inline md:hidden text-[11px] font-medium text-[#64748B] truncate">
+              Search
+            </span>
             <span className="hidden xl:inline 2xl:hidden text-xs font-medium text-[#475569]">
               {t(language, 'nav.search')}
             </span>
@@ -448,89 +461,114 @@ export const Header: React.FC<HeaderProps> = ({
             </kbd>
           </button>
 
-          <button
-            type="button"
-            onClick={() => {
-              playTapSound();
-              onOpenWishlist();
-            }}
-            aria-label={`Saved items (${wishlistCount})`}
-            className="group/heart motion-press relative p-1.5 sm:p-2.5 rounded-xl text-[#071A3D] hover:text-[#087BFF] hover:bg-[#F3F7FC] transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087BFF]"
-          >
-            <Heart className={`icon-hover-beat w-[18px] h-[18px] sm:w-5 sm:h-5 ${wishlistCount > 0 ? 'text-[#087BFF]' : ''}`} />
-            {wishlistCount > 0 && (
-              <span
-                key={wishlistCount}
-                className="animate-badge-flip absolute top-0.5 right-0.5 sm:top-1 sm:right-1 min-w-[16px] h-4 px-1 rounded-full bg-[#087BFF] text-white text-[10px] font-mono font-semibold flex items-center justify-center tabular-nums"
-              >
-                {wishlistCount}
-              </span>
-            )}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              playTapSound();
-              onOpenAuth();
-            }}
-            aria-label={isSignedIn ? 'Open account settings' : 'Sign in to Robotera BD'}
-            className={`group motion-press p-1.5 sm:p-2.5 rounded-xl transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087BFF] ${
-              isSignedIn
-                ? 'text-[#087BFF] bg-[#EFF6FF] hover:bg-blue-100/80'
-                : 'text-[#071A3D] hover:text-[#087BFF] hover:bg-[#F3F7FC]'
-            }`}
-          >
-            <UserIcon className="motion-icon-tilt w-[18px] h-[18px] sm:w-5 sm:h-5" />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              playTapSound();
-              onOpenCart();
-            }}
-            aria-label={`Open shopping cart (${cartCount} items)`}
-            className={`cta-sheen motion-press group/cart relative inline-flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3.5 h-9 sm:h-10 rounded-xl bg-gradient-to-r from-[#071A3D] via-[#0B2350] to-[#0E2E68] hover:from-[#0A224F] hover:to-[#113A82] border text-white text-xs sm:text-sm font-semibold transition-all duration-300 whitespace-nowrap shrink-0 shadow-[0_8px_20px_-8px_rgba(7,26,61,0.45)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087BFF] focus-visible:ring-offset-2 ${
-              cartPulsing
-                ? 'border-[#00CFFF] shadow-[0_0_22px_rgba(0,207,255,0.4)]'
-                : 'border-[#16366E] hover:border-[#00CFFF]/60'
-            }`}
-          >
-            <span className="relative inline-flex items-center justify-center transition-transform duration-200 group-hover/cart:scale-110 group-hover/cart:-rotate-6">
-              {cartPulsing && (
+          <div className="grid grid-flow-col auto-cols-max items-center gap-0.5 md:flex md:items-center md:gap-1.5 bg-[#F3F7FC]/90 md:bg-transparent border border-slate-200/80 md:border-transparent rounded-lg md:rounded-none p-0.5 md:p-0 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                playTapSound();
+                onOpenWishlist();
+              }}
+              aria-label={`Saved items (${wishlistCount})`}
+              className="group/heart motion-press relative w-6 h-6 md:w-auto md:h-auto p-0 md:p-2.5 inline-flex items-center justify-center rounded-md md:rounded-xl text-[#071A3D] hover:text-[#087BFF] hover:bg-white md:hover:bg-[#F3F7FC] transition-all duration-200 shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087BFF]"
+            >
+              <Heart className={`icon-hover-beat w-3.5 h-3.5 md:w-5 md:h-5 ${wishlistCount > 0 ? 'text-[#087BFF]' : ''}`} />
+              {wishlistCount > 0 && (
                 <span
-                  aria-hidden="true"
-                  className="pointer-events-none absolute -inset-2 rounded-full bg-[#00CFFF]/30 ring-1 ring-[#00CFFF]/70 animate-cart-pulse-ring"
-                />
+                  key={wishlistCount}
+                  className="animate-badge-flip absolute -top-0.5 -right-0.5 md:top-1 md:right-1 min-w-[13px] md:min-w-[16px] h-[13px] md:h-4 px-0.5 md:px-1 rounded-full bg-[#087BFF] text-white text-[8.5px] md:text-[10px] font-mono font-semibold flex items-center justify-center tabular-nums"
+                >
+                  {wishlistCount}
+                </span>
               )}
-              <AnimatedCartIcon
-                className="w-4 h-4 sm:w-[18px] sm:h-[18px] transition-colors duration-200"
-                pulsing={cartPulsing}
-                hasItems={cartCount > 0}
-                accentColor="#00CFFF"
-              />
-            </span>
-            <span className="hidden sm:inline tracking-tight">{t(language, 'nav.cart')}</span>
-            <span className="relative inline-flex items-center justify-center">
-              {cartCount > 0 && (
-                <span
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-0 rounded-md bg-[#00CFFF]/45 animate-badge-beacon"
-                />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                playTapSound();
+                onOpenAuth();
+              }}
+              title={
+                isSignedIn
+                  ? `${loyaltyTier.name} (${Math.max(0, rewardBalance?.availablePoints ?? 0).toLocaleString('en-IN')} pts) — Open account`
+                  : 'Sign in to Robotera BD'
+              }
+              aria-label={
+                isSignedIn
+                  ? `Open account settings (${loyaltyTier.name})`
+                  : 'Sign in to Robotera BD'
+              }
+              className={`group motion-press relative inline-flex items-center justify-center md:justify-start gap-1.5 rounded-md md:rounded-xl transition-all duration-200 shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087BFF] ${
+                isSignedIn
+                  ? 'w-6 h-6 md:w-auto md:h-10 p-0 md:px-2.5 text-[#087BFF] bg-[#EFF6FF] hover:bg-blue-100/80 border border-blue-200/80'
+                  : 'w-6 h-6 md:w-auto md:h-auto p-0 md:p-2.5 text-[#071A3D] hover:text-[#087BFF] hover:bg-white md:hover:bg-[#F3F7FC]'
+              }`}
+            >
+              <UserIcon className="motion-icon-tilt w-3.5 h-3.5 md:w-5 md:h-5 shrink-0" />
+              {isSignedIn && (
+                <>
+                  <span
+                    aria-hidden="true"
+                    className={`md:hidden absolute top-0.5 right-0.5 w-1.5 h-1.5 rounded-full ring-1 ring-white ${loyaltyTier.dotClass}`}
+                  />
+                  <span
+                    className={`hidden md:inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border text-[10.5px] font-semibold leading-none whitespace-nowrap ${loyaltyTier.pillClass}`}
+                  >
+                    <LoyaltyTierIcon className={`w-3 h-3 shrink-0 ${loyaltyTier.iconClass}`} />
+                    <span>{loyaltyTier.shortLabel}</span>
+                  </span>
+                </>
               )}
-              <span
-                key={cartCount}
-                className={`relative animate-badge-bounce font-mono text-[11px] px-1.5 py-0.5 rounded-md tabular-nums font-bold ${
-                  cartCount > 0
-                    ? 'bg-gradient-to-r from-[#087BFF] to-[#00B8F4] text-white shadow-[0_2px_8px_rgba(0,207,255,0.35)]'
-                    : 'bg-white/15 text-white'
-                }`}
-              >
-                {cartCount}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                playTapSound();
+                onOpenCart();
+              }}
+              aria-label={`Open shopping cart (${cartCount} items)`}
+              className={`cta-sheen motion-press group/cart relative inline-flex items-center gap-1 md:gap-2 px-1.5 md:px-3.5 h-6 md:h-10 rounded-md md:rounded-xl bg-[#071A3D] md:bg-gradient-to-r md:from-[#071A3D] md:via-[#0B2350] md:to-[#0E2E68] hover:from-[#0A224F] hover:to-[#113A82] border text-white text-[11px] md:text-sm font-semibold transition-all duration-300 whitespace-nowrap shrink-0 shadow-[0_4px_12px_-4px_rgba(7,26,61,0.38)] md:shadow-[0_8px_20px_-8px_rgba(7,26,61,0.45)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087BFF] focus-visible:ring-offset-2 ${
+                cartPulsing
+                  ? 'border-[#00CFFF] shadow-[0_0_22px_rgba(0,207,255,0.4)]'
+                  : 'border-[#16366E] hover:border-[#00CFFF]/60'
+              }`}
+            >
+              <span className="relative inline-flex items-center justify-center transition-transform duration-200 group-hover/cart:scale-110 group-hover/cart:-rotate-6">
+                {cartPulsing && (
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute -inset-2 rounded-full bg-[#00CFFF]/30 ring-1 ring-[#00CFFF]/70 animate-cart-pulse-ring"
+                  />
+                )}
+                <AnimatedCartIcon
+                  className="w-3.5 h-3.5 md:w-[18px] md:h-[18px] transition-colors duration-200"
+                  pulsing={cartPulsing}
+                  hasItems={cartCount > 0}
+                  accentColor="#00CFFF"
+                />
               </span>
-            </span>
-          </button>
+              <span className="hidden md:inline tracking-tight">{t(language, 'nav.cart')}</span>
+              <span className="relative inline-flex items-center justify-center">
+                {cartCount > 0 && (
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0 rounded-md bg-[#00CFFF]/45 animate-badge-beacon"
+                  />
+                )}
+                <span
+                  key={cartCount}
+                  className={`relative animate-badge-bounce font-mono text-[9.5px] md:text-[11px] px-1 md:px-1.5 py-0 md:py-0.5 rounded md:rounded-md tabular-nums font-bold ${
+                    cartCount > 0
+                      ? 'bg-[#087BFF] md:bg-gradient-to-r md:from-[#087BFF] md:to-[#00B8F4] text-white shadow-[0_2px_8px_rgba(0,207,255,0.35)]'
+                      : 'bg-white/15 text-white'
+                  }`}
+                >
+                  {cartCount}
+                </span>
+              </span>
+            </button>
+          </div>
         </div>
       </div>
 
@@ -550,18 +588,18 @@ export const Header: React.FC<HeaderProps> = ({
       {showNewsTicker && (
         <div
           aria-label="Store news and hardware updates"
-          className="ticker-container relative w-full h-8 sm:h-9 bg-[#071A3D] text-[#F5F8FF] border-t border-[#16346B]/80 border-b border-[rgba(100,150,255,0.2)] overflow-hidden"
+          className="ticker-container relative w-full h-6 md:h-9 bg-[#071A3D] text-[#F5F8FF] border-t border-[#16346B]/80 border-b border-[rgba(100,150,255,0.2)] overflow-hidden"
         >
           <div className="max-w-[1440px] mx-auto h-full flex items-center relative">
-            <div className="relative z-10 h-full px-3 sm:px-4 bg-[#0A1428] border-r border-[rgba(100,150,255,0.22)] flex items-center gap-1.5 shrink-0">
+            <div className="relative z-10 h-full px-2 md:px-4 bg-[#0A1428] border-r border-[rgba(100,150,255,0.22)] flex items-center gap-1 md:gap-1.5 shrink-0">
               <span className="relative inline-flex items-center justify-center">
                 <span
                   aria-hidden="true"
-                  className="pointer-events-none absolute -inset-1 rounded-full bg-[#00C8FF]/35 animate-radar-ping"
+                  className="hidden md:block pointer-events-none absolute -inset-1 rounded-full bg-[#00C8FF]/35 animate-radar-ping"
                 />
-                <Radio className="relative w-3 h-3 text-[#00C8FF] shrink-0" aria-hidden="true" />
+                <Radio className="relative w-2.5 h-2.5 md:w-3 md:h-3 text-[#00C8FF] shrink-0" aria-hidden="true" />
               </span>
-              <span className="font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-[#00C8FF] whitespace-nowrap">
+              <span className="font-mono text-[9px] md:text-[10px] font-bold uppercase tracking-[0.1em] md:tracking-[0.14em] text-[#00C8FF] whitespace-nowrap">
                 Updates
               </span>
             </div>
@@ -577,7 +615,7 @@ export const Header: React.FC<HeaderProps> = ({
                     {resolvedTickerItems.map((item, idx) => (
                       <span
                         key={`${dupIndex}-${idx}`}
-                        className="inline-flex items-center gap-3.5 px-4 py-0.5 font-sans text-[12px] sm:text-[12.5px] leading-[1.6] font-medium text-[#E2ECFF] whitespace-nowrap"
+                        className="inline-flex items-center gap-2.5 md:gap-3.5 px-2.5 md:px-4 py-0.5 font-sans text-[10.5px] md:text-[12.5px] leading-[1.35] md:leading-[1.6] font-medium text-[#E2ECFF] whitespace-nowrap"
                       >
                         <span>{item}</span>
                         <span className="text-[#00C8FF] font-bold" aria-hidden="true">
@@ -590,11 +628,11 @@ export const Header: React.FC<HeaderProps> = ({
               </div>
               <div
                 aria-hidden="true"
-                className="pointer-events-none absolute inset-y-0 left-0 w-6 bg-gradient-to-r from-[#071A3D] to-transparent"
+                className="pointer-events-none absolute inset-y-0 left-0 w-4 md:w-6 bg-gradient-to-r from-[#071A3D] to-transparent"
               />
               <div
                 aria-hidden="true"
-                className="pointer-events-none absolute inset-y-0 right-0 w-8 bg-gradient-to-l from-[#071A3D] to-transparent"
+                className="pointer-events-none absolute inset-y-0 right-0 w-6 md:w-8 bg-gradient-to-l from-[#071A3D] to-transparent"
               />
             </div>
           </div>
@@ -606,7 +644,7 @@ export const Header: React.FC<HeaderProps> = ({
       {searchOpen && (
         <div
           className={`animate-slide-down border-b border-slate-200/90 bg-white/98 backdrop-blur-xl shadow-[0_24px_48px_-16px_rgba(7,26,61,0.16)] overflow-y-auto overscroll-contain ${
-            showNewsTicker ? 'max-h-[calc(100dvh-6.5rem)]' : 'max-h-[calc(100dvh-4.25rem)]'
+            showNewsTicker ? 'max-h-[calc(100dvh-5.5rem)] md:max-h-[calc(100dvh-6.5rem)]' : 'max-h-[calc(100dvh-3.75rem)] md:max-h-[calc(100dvh-4.25rem)]'
           }`}
         >
           <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-4 space-y-3">
@@ -687,7 +725,7 @@ export const Header: React.FC<HeaderProps> = ({
                   <Cpu className="w-3.5 h-3.5 text-[#087BFF]" />
                   Tech Specs:
                 </span>
-                {TECH_KEYWORD_CHIPS.map((kw) => {
+                {TECH_KEYWORD_CHIPS.map((kw, idx) => {
                   const active = searchQuery
                     .toLowerCase()
                     .split(/\s+/)
@@ -697,9 +735,10 @@ export const Header: React.FC<HeaderProps> = ({
                       key={kw}
                       type="button"
                       onClick={() => handleKeywordChip(kw)}
-                      className={`motion-pill px-2.5 py-1 rounded-lg text-[11px] font-mono font-semibold border transition-colors whitespace-nowrap shrink-0 ${
+                      style={{ '--stagger-delay': `${Math.min(idx * 25, 225)}ms` } as React.CSSProperties}
+                      className={`animate-chip-bounce motion-pill px-2.5 py-1 rounded-lg text-[11px] font-mono font-semibold border transition-colors whitespace-nowrap shrink-0 ${
                         active
-                          ? 'bg-[#087BFF] border-[#087BFF] text-white'
+                          ? 'animate-spring-pop bg-[#087BFF] border-[#087BFF] text-white'
                           : 'bg-[#F5F8FC] border-slate-200 text-[#071A3D] hover:border-[#087BFF]/60'
                       }`}
                     >
@@ -869,7 +908,7 @@ export const Header: React.FC<HeaderProps> = ({
 
       <div
         aria-hidden="true"
-        className={`w-full shrink-0 ${showNewsTicker ? 'h-[91px] sm:h-[103px]' : 'h-[59px] sm:h-[67px]'}`}
+        className={`w-full shrink-0 ${showNewsTicker ? 'h-[74px] md:h-[103px]' : 'h-[50px] md:h-[67px]'}`}
         style={barHeight !== null ? { height: `${barHeight}px` } : undefined}
       />
     </>

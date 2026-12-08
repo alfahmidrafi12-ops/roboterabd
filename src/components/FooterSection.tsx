@@ -55,17 +55,17 @@ export const FooterSection: React.FC<FooterSectionProps> = ({
   return (
     <footer className="cv-section bg-white min-[1500px]:bg-transparent min-[1500px]:pointer-events-none border-t border-slate-200/90 min-[1500px]:border-t-0">
       {/* Popular Engineering Queries & Store Guarantees */}
-      <div className="relative z-20 pointer-events-auto w-full max-w-[1440px] mx-auto bg-white min-[1500px]:border-x min-[1500px]:border-t min-[1500px]:border-slate-200/90 px-4 sm:px-6 lg:px-10 py-11 border-b border-slate-200/80">
+      <div className="relative z-20 pointer-events-auto w-full max-w-[1440px] mx-auto bg-white min-[1500px]:border-x min-[1500px]:border-t min-[1500px]:border-slate-200/90 px-3.5 md:px-6 lg:px-10 py-3.5 md:py-11 border-b border-slate-200/80">
         <Reveal>
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
-            <h2 className="font-hero text-lg sm:text-xl font-extrabold text-[#071A3D] tracking-tight">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 md:gap-2 mb-2 md:mb-4">
+            <h2 className="font-hero text-[13px] md:text-xl font-extrabold text-[#071A3D] tracking-tight">
               Popular Hardware Searches
             </h2>
-            <span className="text-[11px] font-mono uppercase tracking-[0.14em] text-[#64748B]">
+            <span className="hidden md:inline text-[11px] font-mono uppercase tracking-[0.14em] text-[#64748B]">
               Quick Catalog Filters
             </span>
           </div>
-          <div className="flex flex-wrap gap-2">
+          <div className="flex overflow-x-auto no-scrollbar md:flex-wrap gap-1.5 md:gap-2 pb-0.5 md:pb-0">
             {QUICK_SEARCH_TAGS.map((term, idx) => (
               <a
                 key={term}
@@ -76,7 +76,7 @@ export const FooterSection: React.FC<FooterSectionProps> = ({
                   onQuickSearch(term);
                 }}
                 style={{ '--stagger-delay': `${Math.min(idx * 22, 220)}ms` } as React.CSSProperties}
-                className="animate-stagger-up motion-pill px-3.5 py-2 rounded-xl bg-[#F3F7FC] hover:bg-[#087BFF] text-[#071A3D] hover:text-white text-xs sm:text-sm font-medium border border-slate-200/90 hover:border-[#087BFF] transition-colors whitespace-nowrap"
+                className="animate-stagger-up motion-pill px-2.5 py-1 md:px-3.5 md:py-2 rounded-lg md:rounded-xl bg-[#F3F7FC] hover:bg-[#087BFF] text-[#071A3D] hover:text-white text-[11px] md:text-sm font-medium border border-slate-200/90 hover:border-[#087BFF] transition-colors whitespace-nowrap shrink-0 md:shrink"
               >
                 {term}
               </a>
@@ -84,8 +84,8 @@ export const FooterSection: React.FC<FooterSectionProps> = ({
           </div>
         </Reveal>
 
-        {/* Store Guarantees */}
-        <div className="mt-10 pt-10 border-t border-slate-200/80 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 lg:gap-0 lg:divide-x divide-slate-200/80">
+        {/* Store Guarantees (Desktop only — hidden on mobile per request) */}
+        <div className="hidden md:grid mt-10 pt-10 border-t border-slate-200/80 grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 lg:gap-0 lg:divide-x divide-slate-200/80">
           {[
             {
               icon: Truck,
@@ -126,9 +126,151 @@ export const FooterSection: React.FC<FooterSectionProps> = ({
         </div>
       </div>
 
-      {/* Multi-Column Deep Navy Footer */}
-      <div className="relative z-20 pointer-events-auto bg-gradient-to-b from-[#071A3D] to-[#05122B] text-slate-300 border-t border-[#087BFF]/20">
-        <div className="w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-12 sm:py-14 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-8">
+      {/* Deep Navy Footer: Clean Compact E-Commerce Info Layout on Mobile (<768px), Original Multi-Column on Desktop (>=768px) */}
+      <div className="relative z-20 pointer-events-auto bg-[#071A3B] md:bg-gradient-to-b md:from-[#071A3D] md:to-[#05122B] text-slate-300 border-t border-[#143061] md:border-[#087BFF]/20">
+        {/* MOBILE-ONLY COMPACT INFO FOOTER (< 768px) */}
+        <div className="md:hidden px-4 pt-5 pb-20 space-y-4">
+          {/* Brand & Concise Store Info */}
+          <div className="space-y-1.5">
+            <div className="font-hero text-base font-extrabold text-white tracking-tight flex items-center gap-2">
+              <BrandLogo size="sm" className="border-white/20" />
+              <span className="tracking-tight">
+                ROBOTERA <span className="text-[#38BDF8]">BD</span>
+              </span>
+            </div>
+            <p className="text-xs text-slate-300/90 leading-relaxed">
+              Genuine robotics, microcontrollers, sensors &amp; embedded components across Bangladesh.
+            </p>
+            <p className="text-[11px] text-slate-400">
+              Level 4, Multiplan &amp; Mirpur-10 Hub, Dhaka 1216 · Sat–Thu, 10 AM – 8 PM
+            </p>
+          </div>
+
+          {/* Standard 2-Column Web Info Links */}
+          <div className="grid grid-cols-2 gap-5 py-3.5 border-y border-white/10">
+            <div>
+              <h3 className="font-hero text-xs font-bold text-white uppercase tracking-wider mb-2">
+                Departments
+              </h3>
+              <ul className="space-y-1.5 text-xs text-slate-300">
+                {categories
+                  .filter((c) => c.active !== false)
+                  .slice(0, 4)
+                  .map((cat) => (
+                    <li key={cat.id}>
+                      <a
+                        href={`/category/${encodeURIComponent(cat.id)}`}
+                        onClick={(e) => {
+                          if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                          e.preventDefault();
+                          onSelectCategory(cat.id);
+                        }}
+                        className="block truncate py-0.5 hover:text-[#38BDF8]"
+                      >
+                        {cat.name}
+                      </a>
+                    </li>
+                  ))}
+              </ul>
+            </div>
+
+            <div>
+              <h3 className="font-hero text-xs font-bold text-white uppercase tracking-wider mb-2">
+                Store Info
+              </h3>
+              <ul className="space-y-1.5 text-xs text-slate-300">
+                <li>
+                  <a
+                    href="/shop"
+                    onClick={(e) => {
+                      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                      e.preventDefault();
+                      onNavigateSection('best-selling');
+                    }}
+                    className="block py-0.5 hover:text-[#38BDF8]"
+                  >
+                    Shop Catalog
+                  </a>
+                </li>
+                <li>
+                  <a
+                    href="/just-arrived"
+                    onClick={(e) => {
+                      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                      e.preventDefault();
+                      onNavigateSection('just-arrived');
+                    }}
+                    className="block py-0.5 hover:text-[#38BDF8]"
+                  >
+                    New Arrivals
+                  </a>
+                </li>
+                <li>
+                  <a
+                    href="/#maker-deals"
+                    onClick={(e) => {
+                      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                      e.preventDefault();
+                      onNavigateSection('maker-deals');
+                    }}
+                    className="block py-0.5 hover:text-[#38BDF8]"
+                  >
+                    Flash Deals
+                  </a>
+                </li>
+                <li>
+                  <a
+                    href="/track-order"
+                    onClick={(e) => {
+                      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                      e.preventDefault();
+                      onOpenTracking();
+                    }}
+                    className="block py-0.5 hover:text-[#38BDF8]"
+                  >
+                    Track Order
+                  </a>
+                </li>
+              </ul>
+            </div>
+          </div>
+
+          {/* Compact Restock Newsletter */}
+          {subscribed ? (
+            <div className="flex items-center gap-2 text-xs text-[#38BDF8] bg-[#0F274D] border border-[#254A85] rounded-xl px-3 py-2">
+              <Check className="w-4 h-4 shrink-0" />
+              <span>Subscribed to Robotera BD stock updates.</span>
+            </div>
+          ) : (
+            <form onSubmit={handleSubscribe} className="flex gap-2">
+              <input
+                type="email"
+                required
+                value={newsletterEmail}
+                onChange={(e) => setNewsletterEmail(e.target.value)}
+                placeholder="Email for restock alerts"
+                className="flex-1 min-w-0 h-9 px-3 rounded-xl bg-[#0F274D] border border-[#254A85] text-xs text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#38BDF8]"
+              />
+              <button
+                type="submit"
+                className="h-9 px-3.5 rounded-xl bg-[#087BFF] text-white text-xs font-semibold whitespace-nowrap shrink-0"
+              >
+                Subscribe
+              </button>
+            </form>
+          )}
+
+          {/* Minimal Mobile Copyright */}
+          <p
+            onClick={handleSecretTap}
+            className="text-center text-[11px] text-slate-400 select-none cursor-default"
+          >
+            © {new Date().getFullYear()} Robotera BD. All rights reserved.
+          </p>
+        </div>
+
+        {/* DESKTOP FOOTER (>= 768px) — Unchanged */}
+        <div className="hidden md:grid w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-12 sm:py-14 grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-8">
           <div className="lg:col-span-4 space-y-4">
             <div className="font-hero text-xl font-extrabold text-white tracking-tight flex items-center gap-2.5">
               <BrandLogo
@@ -313,7 +455,7 @@ export const FooterSection: React.FC<FooterSectionProps> = ({
           </div>
         </div>
 
-        <div className="border-t border-white/10">
+        <div className="hidden md:block border-t border-white/10">
           <div className="w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-5 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-400">
             <p onClick={handleSecretTap} className="select-none cursor-default">
               © {new Date().getFullYear()} Robotera BD. All rights reserved.

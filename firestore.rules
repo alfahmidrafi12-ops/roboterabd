@@ -31,7 +31,7 @@ service cloud.firestore {
     }
 
     function isDelegatedAdmin() {
-      return isSignedIn()
+      return isVerifiedUser()
         && request.auth.token.email != null
         && exists(/databases/$(database)/documents/admins/$(request.auth.uid))
         && get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.active == true
@@ -43,7 +43,12 @@ service cloud.firestore {
     }
 
     function isValidImageUrl(val) {
-      return val is string && val.size() <= 300000;
+      return val is string
+        && val.size() <= 300000
+        && (
+          val.size() == 0
+          || val.matches('^(/$|/[^/].*|https?://.*|data:image/(png|jpeg|jpg|webp|gif|avif);base64,[A-Za-z0-9+/=]+)$')
+        );
     }
 
     function isValidVideoUrl(val) {
@@ -121,7 +126,10 @@ service cloud.firestore {
     }
 
     function isValidBannerLinkUrl(val) {
-      return val is string && val.size() >= 1 && val.size() <= 500 && val.matches('^(https?://|/|#).*');
+      return val is string
+        && val.size() >= 1
+        && val.size() <= 500
+        && val.matches('^(/$|/[^/].*|https?://.*|#.*)');
     }
 
     function isValidBanner(data) {
@@ -207,10 +215,13 @@ service cloud.firestore {
         && isValidOrderStatus(data.status)
         && data.items is list && data.items.size() >= 1 && data.items.size() <= 50
         && data.items[0] is map
+        && ('price' in data.items[0]) && data.items[0].price is number && data.items[0].price >= 0 && data.items[0].price <= 5000000
+        && ('quantity' in data.items[0]) && data.items[0].quantity is int && data.items[0].quantity >= 1 && data.items[0].quantity <= 500
         && data.subtotal is number && data.subtotal >= 0 && data.subtotal <= 50000000
-        && data.discount is number && data.discount >= 0 && data.discount <= 50000000
+        && data.discount is number && data.discount >= 0 && data.discount <= data.subtotal
         && data.deliveryFee is number && data.deliveryFee >= 0 && data.deliveryFee <= 50000
         && data.total is number && data.total >= 0 && data.total <= 50000000
+        && data.total == (data.subtotal - data.discount) + data.deliveryFee
         && (!('couponCode' in data) || (data.couponCode is string && data.couponCode.size() <= 40))
         && (!('rewardPointsRedeemed' in data) || (data.rewardPointsRedeemed is int && data.rewardPointsRedeemed >= 0 && data.rewardPointsRedeemed <= 10000000))
         && (!('rewardDiscount' in data) || (data.rewardDiscount is number && data.rewardDiscount >= 0 && data.rewardDiscount <= 50000000))
@@ -469,7 +480,7 @@ service cloud.firestore {
       allow delete: if isAdmin() && isValidId(settingId);
     }
 
-    // Customer orders (PII protected: customers can create Pending orders atomically with tracking doc; owners can read/list their own orders; Admins can manage all orders)
+    // Customer orders (PII protected: customers create Pending orders owned by their UID atomically with tracking doc; owners/admins read; admins update/delete)
     match /orders/{orderId} {
       allow get: if isValidId(orderId) && (
         (isSignedIn() && ('userId' in existing()) && existing().userId == request.auth.uid) ||
@@ -477,9 +488,11 @@ service cloud.firestore {
       );
       allow list: if (isSignedIn() && existing().userId == request.auth.uid) || isAdmin();
       allow create: if isValidId(orderId)
+        && isSignedIn()
         && isValidOrder(incoming())
         && incoming().orderId == orderId
-        && (!('userId' in incoming()) || (isSignedIn() && incoming().userId == request.auth.uid))
+        && ('userId' in incoming())
+        && incoming().userId == request.auth.uid
         && incoming().status == 'Pending'
         && incoming().createdAt == request.time
         && existsAfter(/databases/$(database)/documents/order_tracking/$(orderId))
@@ -497,9 +510,10 @@ service cloud.firestore {
           )
         )
         && (
-          !('rewardPointsRedeemed' in incoming())
-          || incoming().rewardPointsRedeemed == 0
-          || (
+          (
+            (!('rewardPointsRedeemed' in incoming()) || incoming().rewardPointsRedeemed == 0)
+            && (!('rewardDiscount' in incoming()) || incoming().rewardDiscount == 0)
+          ) || (
             isSignedIn()
             && ('userId' in incoming())
             && incoming().userId == request.auth.uid
@@ -507,6 +521,7 @@ service cloud.firestore {
             && incoming().rewardPointsRedeemed % 100 == 0
             && ('rewardDiscount' in incoming())
             && incoming().rewardDiscount == (incoming().rewardPointsRedeemed / 100) * 8
+            && incoming().rewardDiscount <= incoming().discount
             && incoming().rewardDiscount <= incoming().subtotal
             && existsAfter(/databases/$(database)/documents/reward_transactions/$('redeem_' + orderId))
             && getAfter(/databases/$(database)/documents/customer_reward_balances/$(request.auth.uid)).data.availablePoints
@@ -533,11 +548,13 @@ service cloud.firestore {
       allow get: if isValidId(orderId);
       allow list: if false;
       allow create: if isValidId(orderId)
+        && isSignedIn()
         && isValidOrderTracking(incoming())
         && incoming().orderId == orderId
         && incoming().status == 'Pending'
         && incoming().createdAt == request.time
-        && existsAfter(/databases/$(database)/documents/orders/$(orderId));
+        && existsAfter(/databases/$(database)/documents/orders/$(orderId))
+        && getAfter(/databases/$(database)/documents/orders/$(orderId)).data.userId == request.auth.uid;
       allow update: if isAdmin()
         && isValidId(orderId)
         && isValidOrderTracking(incoming())
@@ -713,7 +730,7 @@ service cloud.firestore {
       return hashing.sha256(request.auth.token.email.lower().trim()).toHexString().lower();
     }
 
-    // Delegated admin registry (Primary owner manages delegated admins; invited users may claim their own active invite on sign-in)
+    // Delegated admin registry (Primary owner manages delegated admins; verified invited users may claim their own active invite on sign-in)
     match /admins/{adminUid} {
       allow get: if isValidId(adminUid) && ((isSignedIn() && request.auth.uid == adminUid) || isAdmin());
       allow list: if isAdmin();
@@ -727,7 +744,7 @@ service cloud.firestore {
             isPrimaryAdmin()
             && incoming().addedBy == request.auth.token.email.lower()
           ) || (
-            isSignedIn()
+            isVerifiedUser()
             && request.auth.uid == adminUid
             && request.auth.token.email != null
             && incoming().email == request.auth.token.email.lower()
@@ -751,12 +768,12 @@ service cloud.firestore {
       allow delete: if isPrimaryAdmin() && isValidId(adminUid);
     }
 
-    // Owner-issued admin invitations keyed by SHA-256 of lowercase email
+    // Owner-issued admin invitations keyed by SHA-256 of lowercase verified email
     match /admin_invites/{inviteId} {
       allow get: if isValidId(inviteId) && (
         isPrimaryAdmin() ||
         (
-          isSignedIn()
+          isVerifiedUser()
           && request.auth.token.email != null
           && inviteId == myEmailInviteId()
         )
@@ -783,7 +800,7 @@ service cloud.firestore {
               'displayName', 'active', 'claimedUid', 'updatedAt'
             ])
           ) || (
-            isSignedIn()
+            isVerifiedUser()
             && request.auth.token.email != null
             && inviteId == myEmailInviteId()
             && existing().email == request.auth.token.email.lower()
@@ -991,6 +1008,44 @@ service cloud.firestore {
       allow delete: if isAdmin() && isValidId(userId);
     }
 
+    function isValidGiftCardIssuance(data) {
+      return data.keys().hasAll(['orderId', 'code', 'userId', 'value', 'createdAt'])
+        && data.keys().hasOnly(['orderId', 'code', 'userId', 'value', 'createdAt'])
+        && isValidId(data.orderId) && data.orderId.size() <= 40
+        && isValidId(data.code) && data.code.size() >= 4 && data.code.size() <= 32
+        && isValidId(data.userId)
+        && data.value is int && data.value >= 1 && data.value <= 150000
+        && data.createdAt is timestamp;
+    }
+
+    // Immutable per-order issuance lock enforcing one 3% gift card per qualifying order
+    match /gift_card_issuances/{orderId} {
+      allow get: if isValidId(orderId) && (
+        isAdmin() || (isSignedIn() && existing().userId == request.auth.uid)
+      );
+      allow list: if isAdmin() || (isSignedIn() && existing().userId == request.auth.uid);
+      allow create: if isValidId(orderId)
+        && isValidGiftCardIssuance(incoming())
+        && incoming().orderId == orderId
+        && incoming().createdAt == request.time
+        && (
+          isAdmin() ||
+          (
+            isSignedIn()
+            && incoming().userId == request.auth.uid
+            && existsAfter(/databases/$(database)/documents/orders/$(orderId))
+            && getAfter(/databases/$(database)/documents/orders/$(orderId)).data.userId == request.auth.uid
+            && (getAfter(/databases/$(database)/documents/orders/$(orderId)).data.subtotal - getAfter(/databases/$(database)/documents/orders/$(orderId)).data.discount) >= 500
+            && (incoming().value * 100) <= ((getAfter(/databases/$(database)/documents/orders/$(orderId)).data.subtotal - getAfter(/databases/$(database)/documents/orders/$(orderId)).data.discount) * 3)
+            && existsAfter(/databases/$(database)/documents/gift_cards/$(incoming().code))
+            && getAfter(/databases/$(database)/documents/gift_cards/$(incoming().code)).data.orderId == orderId
+            && getAfter(/databases/$(database)/documents/gift_cards/$(incoming().code)).data.userId == request.auth.uid
+          )
+        );
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(orderId);
+    }
+
     function isValidGiftCard(data) {
       return data.keys().hasAll([
           'code', 'userId', 'value', 'orderId', 'recipientName', 'issuedAt', 'tierLabel', 'redeemed', 'createdAt'
@@ -1012,7 +1067,7 @@ service cloud.firestore {
         && data.createdAt is timestamp;
     }
 
-    // Per-user isolated digital gift cards earned from qualifying orders
+    // Per-user isolated digital gift cards earned from qualifying orders (capped at 3% of net spend and locked 1-per-order)
     match /gift_cards/{code} {
       allow get: if isValidId(code) && (
         (isSignedIn() && existing().userId == request.auth.uid) || isAdmin()
@@ -1030,9 +1085,16 @@ service cloud.firestore {
             && incoming().redeemed == false
             && !('redeemedOrderId' in incoming())
             && !('redeemedAt' in incoming())
+            && incoming().value is int
+            && incoming().value >= 1
             && existsAfter(/databases/$(database)/documents/orders/$(incoming().orderId))
             && getAfter(/databases/$(database)/documents/orders/$(incoming().orderId)).data.userId == request.auth.uid
             && (getAfter(/databases/$(database)/documents/orders/$(incoming().orderId)).data.subtotal - getAfter(/databases/$(database)/documents/orders/$(incoming().orderId)).data.discount) >= 500
+            && (incoming().value * 100) <= ((getAfter(/databases/$(database)/documents/orders/$(incoming().orderId)).data.subtotal - getAfter(/databases/$(database)/documents/orders/$(incoming().orderId)).data.discount) * 3)
+            && existsAfter(/databases/$(database)/documents/gift_card_issuances/$(incoming().orderId))
+            && getAfter(/databases/$(database)/documents/gift_card_issuances/$(incoming().orderId)).data.code == code
+            && getAfter(/databases/$(database)/documents/gift_card_issuances/$(incoming().orderId)).data.userId == request.auth.uid
+            && getAfter(/databases/$(database)/documents/gift_card_issuances/$(incoming().orderId)).data.value == incoming().value
           )
         );
       allow update: if isValidId(code)
@@ -1115,7 +1177,7 @@ service cloud.firestore {
         && data.specSummary is string && data.specSummary.size() >= 4 && data.specSummary.size() <= 300
         && data.estimatedBdt is number && data.estimatedBdt >= 50 && data.estimatedBdt <= 1000000
         && data.materialOrLayers is string && data.materialOrLayers.size() >= 1 && data.materialOrLayers.size() <= 80
-        && (!('fileLink' in data) || (data.fileLink is string && data.fileLink.size() <= 400))
+        && (!('fileLink' in data) || (data.fileLink is string && data.fileLink.size() <= 400 && (data.fileLink.size() == 0 || data.fileLink.matches('^https?://.*'))))
         && (!('notes' in data) || (data.notes is string && data.notes.size() <= 500))
         && (data.status == 'Pending' || data.status == 'Reviewed' || data.status == 'Quoted' || data.status == 'Completed')
         && data.createdAt is timestamp

@@ -116,7 +116,7 @@
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
-      "required": ["orderId", "customerName", "phone", "address", "district", "paymentMethod", "status", "items", "subtotal", "discount", "deliveryFee", "total", "createdAt", "updatedAt"]
+      "required": ["orderId", "userId", "customerName", "phone", "address", "district", "paymentMethod", "status", "items", "subtotal", "discount", "deliveryFee", "total", "createdAt", "updatedAt"]
     },
     "AdminUser": {
       "title": "AdminUser",
@@ -397,13 +397,26 @@
         "specSummary": { "type": "string", "minLength": 4, "maxLength": 300 },
         "estimatedBdt": { "type": "number" },
         "materialOrLayers": { "type": "string", "minLength": 1, "maxLength": 80 },
-        "fileLink": { "type": "string", "maxLength": 400 },
+        "fileLink": { "type": "string", "maxLength": 400, "pattern": "^https?://.*" },
         "notes": { "type": "string", "maxLength": 500 },
         "status": { "type": "string", "enum": ["Pending", "Reviewed", "Quoted", "Completed"] },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["id", "quoteType", "customerName", "phone", "specSummary", "estimatedBdt", "materialOrLayers", "status", "createdAt", "updatedAt"]
+    },
+    "GiftCardIssuance": {
+      "title": "GiftCardIssuance",
+      "description": "Immutable per-order lock record ensuring at most one digital gift card can be minted per qualifying order.",
+      "type": "object",
+      "properties": {
+        "orderId": { "type": "string", "minLength": 1, "maxLength": 40, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "code": { "type": "string", "minLength": 4, "maxLength": 32, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "value": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orderId", "code", "userId", "value", "createdAt"]
     }
   },
   "firestore": {
@@ -474,6 +487,10 @@
     "/gift_cards/{code}": {
       "schema": { "$ref": "#/entities/GiftCard" },
       "description": "Per-user isolated digital gift cards earned from orders; readable/creatable/redeemable strictly by owning user or admins."
+    },
+    "/gift_card_issuances/{orderId}": {
+      "schema": { "$ref": "#/entities/GiftCardIssuance" },
+      "description": "Immutable per-order issuance lock enforcing one 3% digital gift card per qualifying order."
     },
     "/product_reviews/{reviewId}": {
       "schema": { "$ref": "#/entities/ProductReview" },

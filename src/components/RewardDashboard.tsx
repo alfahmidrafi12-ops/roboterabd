@@ -26,6 +26,7 @@ import {
   subscribeCustomerRewardBalance,
   subscribeCustomerRewardTransactions,
 } from '../lib/firebase';
+import { getLoyaltyTierMeta } from '../lib/loyalty';
 import { playTapSound } from '../lib/sound';
 import {
   CustomerRewardBalance,
@@ -195,7 +196,9 @@ export const RewardDashboard: React.FC<RewardDashboardProps> = ({ user }) => {
   const unlockedRewardBlocks = Math.floor(availablePoints / cycleSize);
 
   // Loyalty Tier calculation
-  const currentTierName = balance?.tierName || getRewardTierName(lifetimeEarned);
+  const loyaltyTierMeta = getLoyaltyTierMeta(balance);
+  const LoyaltyTierIcon = loyaltyTierMeta.icon;
+  const currentTierName = loyaltyTierMeta.name || getRewardTierName(lifetimeEarned);
   const currentTierIdx = Math.max(
     0,
     LOYALTY_TIERS.findIndex((t) => t.name === currentTierName)
@@ -272,8 +275,13 @@ export const RewardDashboard: React.FC<RewardDashboardProps> = ({ user }) => {
               <Award className="w-5 h-5" />
             </div>
             <div className="min-w-0">
-              <span className="text-xs font-semibold text-[#0866F5]">{currentTierName}</span>
-              <div className="mt-0.5 flex items-baseline gap-2 flex-wrap">
+              <span
+                className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border text-[11px] font-semibold ${loyaltyTierMeta.passBadgeClass}`}
+              >
+                <LoyaltyTierIcon className={`w-3 h-3 shrink-0 ${loyaltyTierMeta.iconClass}`} />
+                <span>{currentTierName}</span>
+              </span>
+              <div className="mt-1 flex items-baseline gap-2 flex-wrap">
                 <span className="font-mono text-3xl sm:text-[34px] font-extrabold tracking-tight text-[#071A3B] tabular-nums leading-none">
                   {availablePoints.toLocaleString('en-IN')}
                 </span>

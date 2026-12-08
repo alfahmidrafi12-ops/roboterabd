@@ -7,6 +7,7 @@ import {
   Check,
   Cog,
   Cpu,
+  Eye,
   GitCompareArrows,
   Heart,
   Minus,
@@ -35,6 +36,7 @@ import { playStepTickSound, playTapSound } from '../lib/sound';
 import { AddToCartResult, ArtworkKind, Product, StoreLanguage } from '../types/store';
 import { AnimatedCartIcon } from './AnimatedCartIcon';
 import { HighlightMatch } from './HighlightMatch';
+import { QuickViewModal } from './QuickViewModal';
 
 interface ProductCardProps {
   product: Product;
@@ -167,8 +169,14 @@ export const ProductCard: React.FC<ProductCardProps> = React.memo(({
   const [justAdded, setJustAdded] = useState(false);
   const [heartBurstKey, setHeartBurstKey] = useState(0);
   const [heartPopKey, setHeartPopKey] = useState(0);
+  const [quickViewOpen, setQuickViewOpen] = useState(false);
+  const [touchHolding, setTouchHolding] = useState(false);
   const timerRef = useRef<number | null>(null);
   const lastAddTsRef = useRef<number>(0);
+  const longPressTimerRef = useRef<number | null>(null);
+  const holdCueTimerRef = useRef<number | null>(null);
+  const touchStartPosRef = useRef<{ x: number; y: number } | null>(null);
+  const suppressNextClickRef = useRef(false);
 
   const galleryOptions = getProductGalleryOptions(product);
   const selectionModeActive = isImageSelectionActive(product);
@@ -207,8 +215,69 @@ export const ProductCard: React.FC<ProductCardProps> = React.memo(({
       if (timerRef.current) {
         window.clearTimeout(timerRef.current);
       }
+      if (longPressTimerRef.current) {
+        window.clearTimeout(longPressTimerRef.current);
+      }
+      if (holdCueTimerRef.current) {
+        window.clearTimeout(holdCueTimerRef.current);
+      }
     };
   }, []);
+
+  const clearLongPressTimers = () => {
+    if (longPressTimerRef.current) {
+      window.clearTimeout(longPressTimerRef.current);
+      longPressTimerRef.current = null;
+    }
+    if (holdCueTimerRef.current) {
+      window.clearTimeout(holdCueTimerRef.current);
+      holdCueTimerRef.current = null;
+    }
+    touchStartPosRef.current = null;
+    setTouchHolding(false);
+  };
+
+  const handleStageTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
+    const targetEl = e.target as HTMLElement | null;
+    if (targetEl?.closest('button')) return;
+    if (e.touches.length !== 1) return;
+    const touch = e.touches[0];
+    touchStartPosRef.current = { x: touch.clientX, y: touch.clientY };
+    suppressNextClickRef.current = false;
+
+    if (holdCueTimerRef.current) window.clearTimeout(holdCueTimerRef.current);
+    holdCueTimerRef.current = window.setTimeout(() => {
+      setTouchHolding(true);
+    }, 110);
+
+    if (longPressTimerRef.current) window.clearTimeout(longPressTimerRef.current);
+    longPressTimerRef.current = window.setTimeout(() => {
+      suppressNextClickRef.current = true;
+      setTouchHolding(false);
+      playTapSound();
+      if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+        navigator.vibrate(12);
+      }
+      setQuickViewOpen(true);
+    }, 420);
+  };
+
+  const handleStageTouchMove = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (!touchStartPosRef.current || e.touches.length !== 1) return;
+    const touch = e.touches[0];
+    const dx = Math.abs(touch.clientX - touchStartPosRef.current.x);
+    const dy = Math.abs(touch.clientY - touchStartPosRef.current.y);
+    if (dx > 10 || dy > 10) {
+      clearLongPressTimers();
+    }
+  };
+
+  const handleOpenQuickView = (e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    playTapSound();
+    setQuickViewOpen(true);
+  };
 
   const handleAdd = (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -248,11 +317,38 @@ export const ProductCard: React.FC<ProductCardProps> = React.memo(({
 
   const productHref = `/product/${encodeURIComponent(product.id)}`;
   const handleProductNav = (e: React.MouseEvent<HTMLAnchorElement>) => {
+    if (suppressNextClickRef.current) {
+      e.preventDefault();
+      suppressNextClickRef.current = false;
+      return;
+    }
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
     e.preventDefault();
     playTapSound();
     onOpenDetail(product);
   };
+
+  const quickViewOverlayNode = quickViewOpen ? (
+    <QuickViewModal
+      product={product}
+      categoryLabel={displayCategory}
+      activeImageUrl={activeImageUrl}
+      activePrice={activePrice}
+      activeOriginalPrice={activeOriginalPrice}
+      activeVariantLabel={cardVariantForCart}
+      isWishlisted={isWishlisted}
+      isOutOfStock={isOutOfStock}
+      isLowStock={isLowStock}
+      isAtCartLimit={isAtCartLimit}
+      inCartQty={inCartQty}
+      isRestockWatched={isRestockWatched}
+      onClose={() => setQuickViewOpen(false)}
+      onToggleWishlist={onToggleWishlist}
+      onAddToCart={onAddToCart}
+      onOpenFullDetail={onOpenDetail}
+      onRequestRestockAlert={onRequestRestockAlert}
+    />
+  ) : null;
 
   const badge = isOutOfStock
     ? { label: 'OUT OF STOCK', cls: 'bg-[#0F172A] text-white' }
@@ -264,17 +360,45 @@ export const ProductCard: React.FC<ProductCardProps> = React.memo(({
 
   if (layout === 'list') {
     return (
+      <>
       <article className="motion-card group bg-white rounded-2xl border border-slate-200/90 hover:border-[#087BFF]/75 shadow-[0_4px_16px_-8px_rgba(7,26,61,0.08)] hover:shadow-[0_16px_32px_-12px_rgba(8,123,255,0.16)] flex flex-col sm:flex-row overflow-hidden">
         {/* Clean Light Product Image Stage */}
-        <div className="card-shine card-scan relative bg-[#F7FAFE] border-b sm:border-b-0 sm:border-r border-slate-100 w-full sm:w-56 h-48 sm:h-auto shrink-0 overflow-hidden">
+        <div
+          onTouchStart={handleStageTouchStart}
+          onTouchMove={handleStageTouchMove}
+          onTouchEnd={clearLongPressTimers}
+          onTouchCancel={clearLongPressTimers}
+          onContextMenu={(e) => {
+            if (touchHolding || suppressNextClickRef.current) e.preventDefault();
+          }}
+          className={`card-shine card-scan relative bg-[#F7FAFE] border-b sm:border-b-0 sm:border-r border-slate-100 w-full sm:w-56 h-48 sm:h-auto shrink-0 overflow-hidden transition-transform duration-200 ${
+            touchHolding ? 'scale-[0.985]' : ''
+          }`}
+        >
           <a
             href={productHref}
             onClick={handleProductNav}
             aria-label={`View details for ${product.name}`}
             className="w-full h-full p-4 flex items-center justify-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#087BFF]"
           >
-            <ProductMedia product={product} imageOverride={activeImageUrl} eagerImage={eagerImage} />
+            <div key={activeImageUrl || 'default'} className="animate-media-flip w-full h-full flex items-center justify-center">
+              <ProductMedia product={product} imageOverride={activeImageUrl} eagerImage={eagerImage} />
+            </div>
           </a>
+
+          <button
+            type="button"
+            onClick={handleOpenQuickView}
+            aria-label={`Quick view specs for ${product.name}`}
+            className={`group/qv motion-press absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-10 inline-flex items-center gap-1.5 px-3 h-8 rounded-full bg-[#071A3B]/88 hover:bg-[#087BFF] backdrop-blur-md text-white text-[11px] font-semibold tracking-wide border border-white/25 shadow-[0_10px_24px_-8px_rgba(7,26,61,0.5)] transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#38BDF8] ${
+              touchHolding
+                ? 'opacity-100 scale-100 pointer-events-auto'
+                : 'opacity-0 scale-95 pointer-events-none md:group-hover:opacity-100 md:group-hover:scale-100 md:group-hover:pointer-events-auto md:group-focus-within:opacity-100 md:group-focus-within:scale-100 md:group-focus-within:pointer-events-auto'
+            }`}
+          >
+            <Eye className="w-3.5 h-3.5 text-[#38BDF8] group-hover/qv:text-white transition-colors" />
+            <span>Quick View</span>
+          </button>
 
           {badge && (
             <span
@@ -384,9 +508,9 @@ export const ProductCard: React.FC<ProductCardProps> = React.memo(({
                   }`}
                 >
                   {isCompared ? (
-                    <Check className="w-3.5 h-3.5 shrink-0 animate-icon-pop" />
+                    <Check className="w-3.5 h-3.5 shrink-0 animate-compare-snap" />
                   ) : (
-                    <GitCompareArrows className="w-3.5 h-3.5 shrink-0" />
+                    <GitCompareArrows className="w-3.5 h-3.5 shrink-0 transition-transform duration-200 group-hover:rotate-12" />
                   )}
                   <span>{isCompared ? 'Comparing' : 'Compare'}</span>
                 </button>
@@ -394,11 +518,15 @@ export const ProductCard: React.FC<ProductCardProps> = React.memo(({
 
               <button
                 type="button"
-                onClick={() => {
+                onClick={(e) => {
+                  e.stopPropagation();
+                  playTapSound();
                   setHeartPopKey((k) => k + 1);
                   if (!isWishlisted) setHeartBurstKey((k) => k + 1);
                   onToggleWishlist(product.id);
                 }}
+                aria-pressed={isWishlisted}
+                title={isWishlisted ? 'Remove from wishlist' : 'Save to wishlist'}
                 aria-label={isWishlisted ? `Remove ${product.name} from wishlist` : `Save ${product.name} to wishlist`}
                 className={`group/heart motion-press relative w-9 h-9 rounded-xl flex items-center justify-center border transition-all ${
                   isWishlisted
@@ -518,16 +646,28 @@ export const ProductCard: React.FC<ProductCardProps> = React.memo(({
           </div>
         </div>
       </article>
+      {quickViewOverlayNode}
+      </>
     );
   }
 
   return (
+    <>
     <article className="motion-card-rich group bg-white rounded-2xl border border-slate-200/90 hover:border-[#087BFF]/75 shadow-[0_4px_16px_-8px_rgba(7,26,61,0.08)] hover:shadow-[0_20px_38px_-14px_rgba(8,123,255,0.2)] flex flex-col overflow-hidden h-full">
       {/* Consistent Clean Studio Product Image Area */}
       <div
         onMouseEnter={() => setMediaHovered(true)}
         onMouseLeave={() => setMediaHovered(false)}
-        className="card-shine card-scan relative bg-[#F7FAFE] border-b border-slate-100 h-[168px] sm:h-[200px] overflow-hidden shrink-0"
+        onTouchStart={handleStageTouchStart}
+        onTouchMove={handleStageTouchMove}
+        onTouchEnd={clearLongPressTimers}
+        onTouchCancel={clearLongPressTimers}
+        onContextMenu={(e) => {
+          if (touchHolding || suppressNextClickRef.current) e.preventDefault();
+        }}
+        className={`card-shine card-scan relative bg-[#F7FAFE] border-b border-slate-100 h-[168px] sm:h-[200px] overflow-hidden shrink-0 transition-transform duration-200 ${
+          touchHolding ? 'scale-[0.985]' : ''
+        }`}
       >
         {/* Precision Corner Reticles Reveal on Hover */}
         <span aria-hidden="true" className="pointer-events-none absolute top-2 left-2 w-2.5 h-2.5 border-t border-l border-[#087BFF]/0 group-hover:border-[#087BFF]/45 transition-all duration-300 group-hover:translate-x-0.5 group-hover:translate-y-0.5 z-10" />
@@ -539,8 +679,24 @@ export const ProductCard: React.FC<ProductCardProps> = React.memo(({
           aria-label={`View details for ${product.name}`}
           className="w-full h-full p-3.5 sm:p-4 flex items-center justify-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#087BFF]"
         >
-          <ProductMedia product={product} imageOverride={activeImageUrl} eagerImage={eagerImage} />
+          <div key={activeImageUrl || 'default'} className="animate-media-flip w-full h-full flex items-center justify-center">
+            <ProductMedia product={product} imageOverride={activeImageUrl} eagerImage={eagerImage} />
+          </div>
         </a>
+
+        <button
+          type="button"
+          onClick={handleOpenQuickView}
+          aria-label={`Quick view specs for ${product.name}`}
+          className={`group/qv motion-press absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-10 inline-flex items-center gap-1.5 px-3 h-8 rounded-full bg-[#071A3B]/88 hover:bg-[#087BFF] backdrop-blur-md text-white text-[11px] font-semibold tracking-wide border border-white/25 shadow-[0_10px_24px_-8px_rgba(7,26,61,0.5)] transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#38BDF8] whitespace-nowrap ${
+            touchHolding
+              ? 'opacity-100 scale-100 pointer-events-auto'
+              : 'opacity-0 scale-95 pointer-events-none md:group-hover:opacity-100 md:group-hover:scale-100 md:group-hover:pointer-events-auto md:group-focus-within:opacity-100 md:group-focus-within:scale-100 md:group-focus-within:pointer-events-auto'
+          }`}
+        >
+          <Eye className="w-3.5 h-3.5 text-[#38BDF8] group-hover/qv:text-white transition-colors" />
+          <span>Quick View</span>
+        </button>
 
         {badge && (
           <span
@@ -552,17 +708,21 @@ export const ProductCard: React.FC<ProductCardProps> = React.memo(({
 
         <button
           type="button"
-          onClick={() => {
+          onClick={(e) => {
+            e.stopPropagation();
+            playTapSound();
             setHeartPopKey((k) => k + 1);
             if (!isWishlisted) setHeartBurstKey((k) => k + 1);
             onToggleWishlist(product.id);
           }}
+          aria-pressed={isWishlisted}
+          title={isWishlisted ? 'Remove from wishlist' : 'Save to wishlist'}
           aria-label={
             isWishlisted
               ? `Remove ${product.name} from wishlist`
               : `Save ${product.name} to wishlist`
           }
-          className={`group/heart motion-press absolute top-2.5 right-2.5 w-8 h-8 rounded-full flex items-center justify-center border transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087BFF] ${
+          className={`group/heart motion-press absolute top-2.5 right-2.5 z-10 w-7 h-7 sm:w-8 sm:h-8 rounded-full flex items-center justify-center border shadow-xs transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087BFF] ${
             isWishlisted
               ? 'bg-[#071A3D] border-[#071A3D] text-white'
               : 'bg-white/95 border-slate-200 text-[#64748B] hover:text-[#087BFF] hover:border-[#087BFF]/50'
@@ -631,9 +791,9 @@ export const ProductCard: React.FC<ProductCardProps> = React.memo(({
             }`}
           >
             {isCompared ? (
-              <Check className="w-3 h-3 shrink-0 animate-icon-pop" />
+              <Check className="w-3 h-3 shrink-0 animate-compare-snap" />
             ) : (
-              <GitCompareArrows className="w-3 h-3 shrink-0" />
+              <GitCompareArrows className="w-3 h-3 shrink-0 transition-transform duration-200 group-hover:rotate-12" />
             )}
             <span>{isCompared ? 'Comparing' : 'Compare'}</span>
           </button>
@@ -730,7 +890,7 @@ export const ProductCard: React.FC<ProductCardProps> = React.memo(({
                   className={`w-7 h-7 rounded-md border p-0.5 shrink-0 bg-[#F8FAFC] overflow-hidden transition-all ${
                     isSelected
                       ? 'border-[#087BFF] ring-1 ring-[#087BFF]'
-                      : 'border-slate-200 hover:border-slate-400 opacity-80 hover:opacity-100'
+                      : 'border-slate-200 hover:border-slate-400 opacity-85 hover:opacity-100'
                   }`}
                 >
                   <img
@@ -894,6 +1054,8 @@ export const ProductCard: React.FC<ProductCardProps> = React.memo(({
         </div>
       </div>
     </article>
+    {quickViewOverlayNode}
+    </>
   );
 });
 

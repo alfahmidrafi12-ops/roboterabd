@@ -67,7 +67,7 @@ export const FeaturedCarousel: React.FC<FeaturedCarouselProps> = ({
       <div className="relative z-20 pointer-events-auto w-full max-w-[1440px] mx-auto bg-white min-[1500px]:border-x min-[1500px]:border-slate-200/90 px-4 sm:px-6 lg:px-10 py-11 sm:py-14">
         <Reveal>
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-7 sm:mb-8">
-            <div>
+            <div key={`spotlight-head-${activeTab}`} className="animate-slide-tilt-in">
               <p className="text-[11px] font-mono font-bold uppercase tracking-[0.16em] text-[#087BFF] mb-1.5">
                 Curated Hardware Spotlights
               </p>
@@ -93,9 +93,9 @@ export const FeaturedCarousel: React.FC<FeaturedCarouselProps> = ({
                     key={tab.id}
                     type="button"
                     onClick={() => setActiveTab(tab.id)}
-                    className={`motion-press px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors duration-200 whitespace-nowrap ${
+                    className={`motion-press px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all duration-200 whitespace-nowrap ${
                       activeTab === tab.id
-                        ? 'bg-white text-[#071A3D] shadow-[0_2px_8px_rgba(7,26,61,0.08)]'
+                        ? 'animate-spring-pop bg-white text-[#071A3D] shadow-[0_2px_8px_rgba(7,26,61,0.08)]'
                         : 'text-[#475569] hover:text-[#071A3D]'
                     }`}
                   >
@@ -109,7 +109,7 @@ export const FeaturedCarousel: React.FC<FeaturedCarouselProps> = ({
                   type="button"
                   onClick={() => scrollByAmount('left')}
                   aria-label="Scroll products left"
-                  className="motion-press w-9 h-9 rounded-full bg-[#F3F7FC] hover:bg-[#071A3D] text-[#071A3D] hover:text-white border border-slate-200/90 hover:border-[#071A3D] transition-colors flex items-center justify-center"
+                  className="motion-press w-9 h-9 rounded-full bg-[#F3F7FC] hover:bg-[#071A3D] text-[#071A3D] hover:text-white border border-slate-200/90 hover:border-[#071A3D] active:-translate-x-0.5 transition-all flex items-center justify-center"
                 >
                   <ChevronLeft className="w-4 h-4" />
                 </button>
@@ -117,7 +117,7 @@ export const FeaturedCarousel: React.FC<FeaturedCarouselProps> = ({
                   type="button"
                   onClick={() => scrollByAmount('right')}
                   aria-label="Scroll products right"
-                  className="motion-press w-9 h-9 rounded-full bg-[#F3F7FC] hover:bg-[#071A3D] text-[#071A3D] hover:text-white border border-slate-200/90 hover:border-[#071A3D] transition-colors flex items-center justify-center"
+                  className="motion-press w-9 h-9 rounded-full bg-[#F3F7FC] hover:bg-[#071A3D] text-[#071A3D] hover:text-white border border-slate-200/90 hover:border-[#071A3D] active:translate-x-0.5 transition-all flex items-center justify-center"
                 >
                   <ChevronRight className="w-4 h-4" />
                 </button>
@@ -126,13 +126,15 @@ export const FeaturedCarousel: React.FC<FeaturedCarouselProps> = ({
           </div>
 
           <div
+            key={activeTab}
             ref={trackRef}
-            className="flex gap-3.5 sm:gap-5 overflow-x-auto no-scrollbar scroll-smooth pb-2 pt-1"
+            className="animate-spotlight-glide flex gap-3.5 sm:gap-5 overflow-x-auto no-scrollbar scroll-smooth pb-2 pt-1"
           >
             {displayedList.map((product, idx) => (
               <div
                 key={product.id}
-                className="shrink-0 w-[72%] min-w-[215px] max-w-[260px] sm:w-[254px] sm:max-w-none lg:w-[276px]"
+                style={{ '--stagger-delay': `${Math.min(idx * 35, 210)}ms` } as React.CSSProperties}
+                className="animate-card-waterfall shrink-0 w-[72%] min-w-[215px] max-w-[260px] sm:w-[254px] sm:max-w-none lg:w-[276px]"
               >
                 <ProductCard
                   product={product}

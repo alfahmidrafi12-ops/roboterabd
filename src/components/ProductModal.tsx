@@ -69,6 +69,7 @@ import {
   getSelectionOptionDisplayLabel,
   isImageSelectionActive,
 } from '../lib/productMedia';
+import { sanitizeSafeExternalHref, sanitizeSafeImageUrl } from '../lib/security';
 import {
   AddToCartResult,
   CartItem,
@@ -398,6 +399,14 @@ export const ProductModal: React.FC<ProductModalProps> = ({
   const handleCompressReviewPhoto = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    if (
+      file.type.toLowerCase() === 'image/svg+xml' ||
+      file.name.toLowerCase().endsWith('.svg')
+    ) {
+      setReviewMsg('SVG images are not allowed. Please attach a PNG, JPG, or WebP photo.');
+      e.target.value = '';
+      return;
+    }
     const reader = new FileReader();
     reader.onload = () => {
       const img = new Image();
@@ -549,8 +558,69 @@ export const ProductModal: React.FC<ProductModalProps> = ({
     }
   };
 
+  const cleanMobileDescription = (product.shortDesc || '')
+    .replace(/^#{1,6}\s+/gm, '')
+    .replace(/\*\*(.*?)\*\*/g, '$1')
+    .replace(/__(.*?)__/g, '$1')
+    .trim();
+
+  const deliveryEtaCard = (
+    <div className="bg-[#F1F5F9] rounded-xl border border-slate-200/80 p-3.5 space-y-2.5 text-xs text-[#64748B]">
+      <div className="flex items-center justify-between gap-2">
+        <span className="font-bold text-[#071A3D] flex items-center gap-1.5">
+          <Truck className="w-4 h-4 text-[#0866F5]" />
+          <span>Delivery &amp; Courier ETA</span>
+        </span>
+        <span className="font-mono font-bold text-[#0866F5] tabular-nums">
+          ৳{deliveryQuote.fee} · {deliveryQuote.etaWindowLabel}
+        </span>
+      </div>
+
+      <div className="grid grid-cols-2 gap-2">
+        <select
+          value={etaZone}
+          onChange={(e) => setEtaZone(e.target.value)}
+          aria-label="Select Bangladesh District"
+          className="bg-white border border-slate-200 rounded-lg px-2 py-1.5 text-[11px] font-medium text-[#071A3D]"
+        >
+          {BD_DELIVERY_ZONES.map((z) => (
+            <option key={z.id} value={z.name}>
+              {z.name} (৳{z.fee})
+            </option>
+          ))}
+        </select>
+        <select
+          value={etaCourier}
+          onChange={(e) => setEtaCourier(e.target.value as CourierPartner)}
+          aria-label="Select Courier Partner"
+          className="bg-white border border-slate-200 rounded-lg px-2 py-1.5 text-[11px] font-medium text-[#071A3D]"
+        >
+          {COURIER_PARTNERS.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.label}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      <p className="text-[11px] text-slate-500">{deliveryQuote.dispatchNote}</p>
+
+      <div className="pt-2 border-t border-slate-200/90 space-y-1">
+        <div className="flex items-start gap-2">
+          <ShieldCheck className="w-4 h-4 text-[#0D9488] shrink-0 mt-0.5" />
+          <span className="text-[11px] text-[#071A3D] font-medium">
+            {t(language, 'product.warrantyBadge')}
+          </span>
+        </div>
+        <p className="text-[11px] text-slate-500 pl-6">
+          Pins, regulator output &amp; continuity bench-checked in Dhaka before sealing.
+        </p>
+      </div>
+    </div>
+  );
+
   return (
-    <div className={`fixed inset-0 ${zIndexClass} flex items-center justify-center p-2 sm:p-4`}>
+    <div className={`fixed inset-0 ${zIndexClass} flex items-center justify-center p-0 md:p-4`}>
       <div
         className="animate-fade-in fixed inset-0 bg-[#071A3B]/65 backdrop-blur-sm"
         onClick={onClose}
@@ -560,10 +630,10 @@ export const ProductModal: React.FC<ProductModalProps> = ({
         role="dialog"
         aria-modal="true"
         aria-labelledby="pdp-title"
-        className="animate-pop-in relative z-10 w-full max-w-4xl max-h-[92dvh] bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col"
+        className="animate-pop-in relative z-10 w-full max-w-4xl h-[100dvh] md:h-auto md:max-h-[92dvh] bg-white rounded-none md:rounded-2xl shadow-2xl border-0 md:border md:border-slate-200 overflow-hidden flex flex-col"
       >
         {/* Modal Top Bar */}
-        <div className="px-4 sm:px-6 py-3.5 sm:py-4 border-b border-slate-200 flex items-center justify-between gap-3 shrink-0 bg-[#F5F8FC]">
+        <div className="px-4 md:px-6 pt-[max(0.75rem,env(safe-area-inset-top))] pb-3 md:py-4 border-b border-slate-200 flex items-center justify-between gap-3 shrink-0 bg-[#F5F8FC]">
           <div className="flex items-center gap-2 text-xs text-[#64748B] min-w-0">
             <span className="font-semibold text-[#0866F5] truncate">
               {categoryDisplayName || product.categoryLabel}
@@ -581,10 +651,10 @@ export const ProductModal: React.FC<ProductModalProps> = ({
           </button>
         </div>
 
-        <div className="overflow-y-auto overflow-x-hidden p-4 sm:p-8 pb-[max(1.5rem,env(safe-area-inset-bottom))] space-y-8">
-          <div className="grid grid-cols-1 md:grid-cols-12 gap-6 sm:gap-8">
+        <div className="flex-1 overflow-y-auto overflow-x-hidden p-4 md:p-8 pb-[max(1.5rem,env(safe-area-inset-bottom))] space-y-6 md:space-y-8">
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-4 md:gap-8">
             {/* Left Gallery & Shipping Summary */}
-            <div className="md:col-span-5 space-y-3.5">
+            <div className="md:col-span-5 space-y-3 md:space-y-3.5">
               {resolvedVideo && (
                 <div className="grid grid-cols-2 gap-1 p-1 bg-[#F5F8FC] rounded-xl border border-slate-200">
                   <button
@@ -621,7 +691,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
               )}
 
               {mediaTab === 'video' && resolvedVideo ? (
-                <div className="rounded-xl border border-slate-200 overflow-hidden bg-slate-950">
+                <div key="video-stage" className="animate-catalog-morph rounded-xl border border-slate-200 overflow-hidden bg-slate-950">
                   {resolvedVideo.kind === 'iframe' ? (
                     <div className="aspect-video w-full">
                       <iframe
@@ -654,15 +724,17 @@ export const ProductModal: React.FC<ProductModalProps> = ({
                           Watch this hardware bench demonstration in your player
                         </p>
                       </div>
-                      <a
-                        href={resolvedVideo.originalUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-white text-[#071A3B] text-xs font-bold hover:bg-blue-50 transition-colors"
-                      >
-                        <span>Open Demo Video</span>
-                        <ExternalLink className="w-3.5 h-3.5" />
-                      </a>
+                      {sanitizeSafeExternalHref(resolvedVideo.originalUrl) && (
+                        <a
+                          href={sanitizeSafeExternalHref(resolvedVideo.originalUrl)!}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-white text-[#071A3B] text-xs font-bold hover:bg-blue-50 transition-colors"
+                        >
+                          <span>Open Demo Video</span>
+                          <ExternalLink className="w-3.5 h-3.5" />
+                        </a>
+                      )}
                     </div>
                   )}
                   <div className="px-3 py-2 bg-[#071A3B] text-[11px] text-slate-300 flex items-center justify-between gap-2">
@@ -670,15 +742,17 @@ export const ProductModal: React.FC<ProductModalProps> = ({
                       <Video className="w-3.5 h-3.5 text-[#1685FF]" />
                       <span>Bench Demonstration</span>
                     </span>
-                    <a
-                      href={resolvedVideo.originalUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="text-blue-300 hover:text-white inline-flex items-center gap-1 font-semibold"
-                    >
-                      <span>Source</span>
-                      <ExternalLink className="w-3 h-3" />
-                    </a>
+                    {sanitizeSafeExternalHref(resolvedVideo.originalUrl) && (
+                      <a
+                        href={sanitizeSafeExternalHref(resolvedVideo.originalUrl)!}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-blue-300 hover:text-white inline-flex items-center gap-1 font-semibold"
+                      >
+                        <span>Source</span>
+                        <ExternalLink className="w-3 h-3" />
+                      </a>
+                    )}
                   </div>
                 </div>
               ) : (
@@ -707,11 +781,12 @@ export const ProductModal: React.FC<ProductModalProps> = ({
                   }}
                   className={`group card-scan bg-[#F1F5F9] rounded-2xl border border-slate-200/80 ${
                     activeImageUrl
-                      ? 'p-3 sm:p-4 min-h-[250px] sm:min-h-[300px] cursor-zoom-in'
-                      : 'p-6 aspect-square'
+                      ? 'p-3 md:p-4 min-h-[210px] md:min-h-[300px] cursor-zoom-in'
+                      : 'p-5 md:p-6 aspect-square'
                   } flex items-center justify-center relative overflow-hidden`}
                 >
                   <div
+                    key={`pdp-img-${safeImageIndex}`}
                     style={
                       activeImageUrl && isHoverZooming
                         ? {
@@ -720,7 +795,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
                           }
                         : undefined
                     }
-                    className="w-full h-full flex items-center justify-center transition-transform duration-150 ease-out"
+                    className="animate-media-flip w-full h-full flex items-center justify-center transition-transform duration-150 ease-out"
                   >
                     <HardwareArtwork
                       kind={product.artwork}
@@ -733,7 +808,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
                       fit="contain"
                       className={
                         activeImageUrl
-                          ? 'w-full h-auto max-h-[340px]'
+                          ? 'w-full h-auto max-h-[240px] md:max-h-[340px]'
                           : 'w-full h-full'
                       }
                     />
@@ -895,68 +970,17 @@ export const ProductModal: React.FC<ProductModalProps> = ({
                 </div>
               )}
 
-              {/* Interactive District/Courier ETA Estimator & Lab QC Breakdown */}
-              <div className="bg-[#F1F5F9] rounded-xl border border-slate-200/80 p-3.5 space-y-2.5 text-xs text-[#64748B]">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-bold text-[#071A3D] flex items-center gap-1.5">
-                    <Truck className="w-4 h-4 text-[#0866F5]" />
-                    <span>Delivery &amp; Courier ETA</span>
-                  </span>
-                  <span className="font-mono font-bold text-[#0866F5] tabular-nums">
-                    ৳{deliveryQuote.fee} · {deliveryQuote.etaWindowLabel}
-                  </span>
-                </div>
-
-                <div className="grid grid-cols-2 gap-2">
-                  <select
-                    value={etaZone}
-                    onChange={(e) => setEtaZone(e.target.value)}
-                    aria-label="Select Bangladesh District"
-                    className="bg-white border border-slate-200 rounded-lg px-2 py-1.5 text-[11px] font-medium text-[#071A3D]"
-                  >
-                    {BD_DELIVERY_ZONES.map((z) => (
-                      <option key={z.id} value={z.name}>
-                        {z.name} (৳{z.fee})
-                      </option>
-                    ))}
-                  </select>
-                  <select
-                    value={etaCourier}
-                    onChange={(e) => setEtaCourier(e.target.value as CourierPartner)}
-                    aria-label="Select Courier Partner"
-                    className="bg-white border border-slate-200 rounded-lg px-2 py-1.5 text-[11px] font-medium text-[#071A3D]"
-                  >
-                    {COURIER_PARTNERS.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <p className="text-[11px] text-slate-500">{deliveryQuote.dispatchNote}</p>
-
-                <div className="pt-2 border-t border-slate-200/90 space-y-1">
-                  <div className="flex items-start gap-2">
-                    <ShieldCheck className="w-4 h-4 text-[#0D9488] shrink-0 mt-0.5" />
-                    <span className="text-[11px] text-[#071A3D] font-medium">
-                      {t(language, 'product.warrantyBadge')}
-                    </span>
-                  </div>
-                  <p className="text-[11px] text-slate-500 pl-6">
-                    Pins, regulator output &amp; continuity bench-checked in Dhaka before sealing.
-                  </p>
-                </div>
-              </div>
+              {/* Interactive District/Courier ETA Estimator & Lab QC Breakdown (Desktop column placement) */}
+              <div className="hidden md:block">{deliveryEtaCard}</div>
             </div>
 
             {/* Right Purchase Module & Technical Specs */}
             <div className="md:col-span-7 flex flex-col min-w-0">
-              <h2 id="pdp-title" className="font-display text-xl sm:text-2xl font-bold text-[#071A3B] leading-snug">
+              <h2 id="pdp-title" className="order-1 md:order-none font-display text-xl sm:text-2xl font-bold text-[#071A3B] leading-snug">
                 {product.name}
               </h2>
 
-              <div className="mt-2.5 flex flex-wrap items-center gap-2 text-xs text-[#64748B]">
+              <div className="order-1 md:order-none mt-2 md:mt-2.5 flex flex-wrap items-center gap-2 text-xs text-[#64748B]">
                 <Star className="w-4 h-4 text-amber-500 fill-amber-500" />
                 <span className="font-semibold text-[#101828] tabular-nums">{product.rating.toFixed(1)}</span>
                 <span className="text-slate-400 tabular-nums">({product.reviews} reviews)</span>
@@ -974,7 +998,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
                 )}
               </div>
 
-              <div className="mt-4 flex items-baseline gap-3 flex-wrap">
+              <div className="order-1 md:order-none mt-3 md:mt-4 flex items-baseline gap-3 flex-wrap">
                 <span
                   key={`${safeImageIndex}-${activeUnitPrice}`}
                   className="animate-price-flash inline-block font-mono text-2xl sm:text-3xl font-bold text-[#071A3B] tabular-nums"
@@ -1004,7 +1028,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
 
               {/* University & Bulk Tier Pricing Table */}
               {!isOutOfStock && (
-                <div className="mt-3 grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                <div className="order-1 md:order-none mt-3 grid grid-cols-2 sm:grid-cols-4 gap-1.5">
                   {BULK_PRICING_TIERS.map((tier) => {
                     const tierUnit = getBulkUnitPrice(activeBasePrice, tier.minQty);
                     const isActiveTier =
@@ -1042,11 +1066,25 @@ export const ProductModal: React.FC<ProductModalProps> = ({
                 </div>
               )}
 
-              <p className="mt-4 text-sm text-[#64748B] leading-relaxed">{product.shortDesc}</p>
+              {/* Desktop Description (Unchanged placement above variants) */}
+              <p className="hidden md:block mt-4 text-sm text-[#64748B] leading-relaxed">{product.shortDesc}</p>
+
+              {/* Mobile Description (Appears AFTER Buy & Cart controls on mobile) */}
+              <div className="md:hidden order-4 mt-4 pt-3.5 border-t border-slate-200">
+                <h3 className="font-display text-xs font-bold uppercase tracking-wider text-[#071A3B] mb-1.5">
+                  Product Description
+                </h3>
+                <p className="text-[13px] text-[#64748B] leading-relaxed whitespace-pre-line">
+                  {cleanMobileDescription}
+                </p>
+              </div>
+
+              {/* Mobile Delivery & Courier ETA (After description on mobile) */}
+              <div className="md:hidden order-5 mt-4">{deliveryEtaCard}</div>
 
               {/* Selectable Image Options (Selection Mode ON in Admin) */}
               {selectionModeActive && (
-                <div className="mt-5">
+                <div className="order-2 md:order-none mt-4 md:mt-5">
                   <div className="flex items-center justify-between gap-2 mb-2">
                     <p className="text-xs font-semibold text-[#101828]">
                       Select Image Option
@@ -1105,7 +1143,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
 
               {/* Variant Picker */}
               {product.variants && product.variants.length > 0 && (
-                <div className="mt-5">
+                <div className="order-2 md:order-none mt-4 md:mt-5">
                   <p className="text-xs font-semibold text-[#101828] mb-2">Configuration</p>
                   <div className="flex flex-wrap gap-2">
                     {product.variants.map((variant) => {
@@ -1133,7 +1171,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
               )}
 
               {/* Purchase Controls */}
-              <div className="mt-5 pt-4 border-t border-slate-200 space-y-2.5">
+              <div className="order-3 md:order-none mt-4 pt-3.5 md:mt-5 md:pt-4 border-t border-slate-200 space-y-2.5">
                 <div className="flex items-center gap-2 sm:gap-2.5">
                   <div className="flex items-center border border-slate-200 rounded-xl bg-[#F5F8FC] h-11 shrink-0">
                     <button
@@ -1682,9 +1720,9 @@ export const ProductModal: React.FC<ProductModalProps> = ({
                           )}
                         </div>
                         <p className="text-xs text-slate-600 leading-relaxed">{rev.comment}</p>
-                        {rev.buildPhotoUrl && (
+                        {sanitizeSafeImageUrl(rev.buildPhotoUrl) && (
                           <img
-                            src={rev.buildPhotoUrl}
+                            src={sanitizeSafeImageUrl(rev.buildPhotoUrl)}
                             alt={rev.title}
                             referrerPolicy="no-referrer"
                             className="h-32 w-auto rounded-lg border border-slate-200 object-cover mt-2"
@@ -1737,7 +1775,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
                         <span>{reviewPhotoUrl ? 'Photo Attached' : 'Attach Build Photo'}</span>
                         <input
                           type="file"
-                          accept="image/*"
+                          accept="image/png,image/jpeg,image/webp,image/gif,image/avif"
                           onChange={handleCompressReviewPhoto}
                           className="hidden"
                         />

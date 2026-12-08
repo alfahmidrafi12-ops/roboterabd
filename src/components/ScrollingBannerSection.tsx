@@ -1,5 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ArrowRight, ChevronLeft, ChevronRight, ExternalLink } from 'lucide-react';
+import {
+  isSafeImageUrl,
+  sanitizeSafeExternalHref,
+  sanitizeSafeRelativeOrHttpHref,
+} from '../lib/security';
 import { BannerItem, BannerTheme, CategoryId } from '../types/store';
 import { playStepTickSound, playTapSound } from '../lib/sound';
 import { HardwareArtwork } from './HardwareArtwork';
@@ -7,19 +12,21 @@ import { Reveal } from './Reveal';
 
 function resolveBannerLink(raw?: string): { kind: 'external' | 'internal'; href: string } | null {
   if (!raw) return null;
-  let trimmed = raw.trim();
-  if (!trimmed || /^(javascript|data|vbscript):/i.test(trimmed)) return null;
+  let candidate = raw.trim();
+  if (!candidate) return null;
   if (
-    !/^(https?:\/\/|\/|#)/i.test(trimmed) &&
-    /^[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/.test(trimmed)
+    !/^(https?:\/\/|\/|#)/i.test(candidate) &&
+    /^[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/.test(candidate)
   ) {
-    trimmed = `https://${trimmed}`;
+    candidate = `https://${candidate}`;
   }
-  if (/^https?:\/\//i.test(trimmed)) {
-    return { kind: 'external', href: trimmed };
+  const external = sanitizeSafeExternalHref(candidate);
+  if (external) {
+    return { kind: 'external', href: external };
   }
-  if (trimmed.startsWith('#') || trimmed.startsWith('/')) {
-    return { kind: 'internal', href: trimmed };
+  const internal = sanitizeSafeRelativeOrHttpHref(candidate);
+  if (internal && (internal.startsWith('#') || internal.startsWith('/'))) {
+    return { kind: 'internal', href: internal };
   }
   return null;
 }
@@ -83,7 +90,7 @@ const ARTWORK_BACKDROPS: Record<
   },
 };
 
-const AUTO_INTERVAL_MS = 2000;
+const AUTO_INTERVAL_MS = 2800;
 
 interface BannerVisualStageProps {
   banner: BannerItem;
@@ -93,7 +100,7 @@ const BannerVisualStage: React.FC<BannerVisualStageProps> = ({ banner }) => {
   const customImg = banner.imageUrl?.trim();
   const theme = ARTWORK_BACKDROPS[banner.theme] ?? ARTWORK_BACKDROPS.navy;
 
-  if (customImg) {
+  if (customImg && isSafeImageUrl(customImg)) {
     return (
       <div className="w-full h-full bg-[#F8FAFC] flex items-center justify-center overflow-hidden">
         <img
@@ -109,7 +116,7 @@ const BannerVisualStage: React.FC<BannerVisualStageProps> = ({ banner }) => {
 
   return (
     <div
-      className={`relative w-full h-full p-5 sm:p-7 flex items-center justify-between gap-4 sm:gap-6 overflow-hidden ${theme.surface}`}
+      className={`relative w-full h-full p-5 sm:p-6 md:p-7 flex items-center justify-between gap-4 sm:gap-5 md:gap-6 overflow-hidden ${theme.surface}`}
     >
       <div aria-hidden="true" className={`pointer-events-none absolute inset-0 ${theme.grid}`} />
       <div
@@ -124,17 +131,17 @@ const BannerVisualStage: React.FC<BannerVisualStageProps> = ({ banner }) => {
           {banner.kicker}
         </p>
         <h3
-          className={`font-display text-lg sm:text-xl lg:text-2xl font-bold leading-snug line-clamp-2 [text-wrap:balance] ${theme.titleColor}`}
+          className={`font-display text-xl md:text-xl lg:text-2xl font-bold leading-snug line-clamp-2 [text-wrap:balance] ${theme.titleColor}`}
         >
           {banner.title}
         </h3>
-        <p className={`text-xs sm:text-sm leading-relaxed line-clamp-2 ${theme.subColor}`}>
+        <p className={`text-[13px] md:text-sm leading-relaxed line-clamp-2 ${theme.subColor}`}>
           {banner.subtitle}
         </p>
       </div>
 
       <div
-        className={`relative z-10 w-24 h-24 sm:w-32 sm:h-32 lg:w-36 lg:h-36 shrink-0 rounded-2xl border p-3 flex items-center justify-center overflow-hidden transition-transform duration-500 ease-out group-hover:scale-[1.05] ${theme.stageBox}`}
+        className={`relative z-10 w-28 h-28 sm:w-32 sm:h-32 lg:w-36 lg:h-36 shrink-0 rounded-2xl border p-3 flex items-center justify-center overflow-hidden transition-transform duration-500 ease-out group-hover:scale-[1.05] ${theme.stageBox}`}
       >
         <HardwareArtwork
           kind={banner.artwork}
@@ -191,8 +198,8 @@ const CampaignCardSlot: React.FC<CampaignCardSlotProps> = ({
 
   const cardInnerContent = (
     <>
-      {/* Large 16:9 Uncropped Visual Artwork Viewport */}
-      <div className="card-scan relative w-full aspect-[16/9] bg-[#F8FAFC] overflow-hidden border-b border-slate-200/80">
+      {/* Clean 16:9 Rounded Banner Viewport on Mobile & Desktop */}
+      <div className="card-scan relative w-full aspect-[16/10] min-h-[188px] md:min-h-0 md:aspect-[16/9] bg-[#F8FAFC] overflow-hidden border-b border-slate-200/80">
         {outgoingBanner && (
           <div
             key={`out-${cycleKey}-${outgoingBanner.id}`}
@@ -211,12 +218,12 @@ const CampaignCardSlot: React.FC<CampaignCardSlotProps> = ({
       </div>
 
       {/* Refined Minimal Footer Caption Strip */}
-      <div className="w-full px-4 sm:px-5 py-3.5 bg-white flex items-center justify-between gap-3">
+      <div className="w-full px-3.5 py-3 md:px-5 md:py-3.5 bg-white flex items-center justify-between gap-3">
         <div className="min-w-0 flex-1">
-          <p className="text-[11px] font-mono font-semibold text-[#087BFF] uppercase tracking-wider truncate">
+          <p className="text-[10.5px] md:text-[11px] font-mono font-semibold text-[#087BFF] uppercase tracking-wider truncate">
             {activeBanner.kicker}
           </p>
-          <h3 className="font-display text-sm sm:text-base font-bold text-[#071A3B] group-hover:text-[#087BFF] transition-all duration-200 group-hover:translate-x-0.5 truncate mt-0.5">
+          <h3 className="font-display text-[14.5px] md:text-base font-bold text-[#071A3B] group-hover:text-[#087BFF] transition-all duration-200 group-hover:translate-x-0.5 truncate mt-0.5">
             {activeBanner.title}
           </h3>
         </div>
@@ -356,10 +363,10 @@ export const ScrollingBannerSection: React.FC<ScrollingBannerSectionProps> = ({
       aria-label="Featured campaigns"
       className="cv-section scroll-mt-[108px] bg-white min-[1500px]:bg-transparent min-[1500px]:pointer-events-none"
     >
-      <div className="relative z-20 pointer-events-auto w-full max-w-[1440px] mx-auto bg-white min-[1500px]:border-x min-[1500px]:border-slate-200/90 px-4 sm:px-6 lg:px-10 py-8 sm:py-11">
+      <div className="relative z-20 pointer-events-auto w-full max-w-[1440px] mx-auto bg-white min-[1500px]:border-x min-[1500px]:border-slate-200/90 px-3.5 pt-4 pb-4 md:px-6 lg:px-10 md:py-11">
         <Reveal>
-          {/* Clean Header + Circular Navigation Controls */}
-          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-6">
+          {/* Clean Header + Circular Navigation Controls (Hidden on Mobile per request; Desktop >= 768px Unchanged) */}
+          <div className="hidden md:flex md:flex-row md:items-end justify-between gap-4 mb-6">
             <div className="space-y-1.5 max-w-2xl">
               <div className="flex items-center gap-2.5">
                 <span className="w-5 h-[2px] bg-[#087BFF]" aria-hidden="true" />
@@ -406,7 +413,7 @@ export const ScrollingBannerSection: React.FC<ScrollingBannerSectionProps> = ({
             )}
           </div>
 
-          {/* 2 Balanced Campaign Cards Side by Side on Desktop/Tablet, 1 Full-Width on Mobile */}
+          {/* 2 Balanced Campaign Cards Side by Side on Desktop/Tablet, 1 Full-Width Larger Banner on Mobile */}
           <div
             onMouseEnter={() => setIsPaused(true)}
             onMouseLeave={() => setIsPaused(false)}
@@ -440,7 +447,7 @@ export const ScrollingBannerSection: React.FC<ScrollingBannerSectionProps> = ({
 
           {/* Modern Pagination Indicators with Animated Progress Fill */}
           {count > 1 && (
-            <div className="mt-5 flex items-center justify-center gap-2">
+            <div className="mt-3 md:mt-5 flex items-center justify-center gap-1.5 md:gap-2">
               {activeBanners.map((banner, idx) => {
                 const isActive = idx === activeIndex;
                 return (
@@ -453,10 +460,10 @@ export const ScrollingBannerSection: React.FC<ScrollingBannerSectionProps> = ({
                     }}
                     aria-label={`View campaign ${idx + 1}: ${banner.title}`}
                     aria-current={isActive ? 'true' : undefined}
-                    className={`motion-press relative h-2 rounded-full overflow-hidden transition-[width,background-color] duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087BFF] ${
+                    className={`motion-press relative h-1 md:h-2 rounded-full overflow-hidden transition-[width,background-color] duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087BFF] ${
                       isActive
-                        ? 'w-10 bg-slate-200'
-                        : 'w-2 bg-slate-300 hover:bg-[#087BFF]/55'
+                        ? 'w-4 md:w-10 bg-slate-200'
+                        : 'w-1 md:w-2 bg-slate-300 hover:bg-[#087BFF]/55'
                     }`}
                   >
                     {isActive && (

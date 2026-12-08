@@ -127,19 +127,27 @@ export const WhatsAppButton: React.FC = () => {
   return (
     <div
       ref={rootRef}
-      className="fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom))] md:bottom-5 right-3 sm:right-5 z-40 flex flex-col items-end gap-2 font-sans"
+      className="fixed bottom-[calc(4.4rem+env(safe-area-inset-bottom))] md:bottom-5 right-3.5 md:right-5 z-40 flex flex-col items-end gap-2 font-sans"
     >
       {open && (
         <div
           role="dialog"
           aria-label="Robotera BD WhatsApp Support"
-          className="animate-pop-in w-[min(calc(100vw-1.5rem),22.5rem)] rounded-2xl bg-white text-[#0F172A] border border-emerald-200/90 shadow-[0_24px_56px_-12px_rgba(7,94,84,0.34)] overflow-hidden"
+          className="animate-whatsapp-panel-in w-[min(calc(100vw-1.75rem),22.5rem)] rounded-2xl bg-white text-[#0F172A] border border-[#25D366]/35 shadow-[0_24px_56px_-12px_rgba(18,140,126,0.34)] overflow-hidden"
         >
           {/* Authentic WhatsApp Green Header */}
-          <div className="px-4 py-3.5 bg-gradient-to-r from-[#075E54] via-[#0F766E] to-[#128C7E] text-white flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <span className="w-10 h-10 rounded-xl bg-white/15 border border-white/25 flex items-center justify-center text-white shrink-0">
-                <WhatsAppGlyph className="w-5 h-5" />
+          <div className="relative overflow-hidden px-4 py-3.5 bg-gradient-to-r from-[#00A884] via-[#128C7E] to-[#075E54] text-white flex items-center justify-between gap-3">
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute -top-10 -right-8 w-28 h-28 rounded-full bg-[#25D366]/25 blur-xl"
+            />
+            <div className="relative z-10 flex items-center gap-2.5 min-w-0">
+              <span className="relative w-10 h-10 rounded-xl bg-[#25D366] border border-white/35 shadow-[0_6px_14px_-4px_rgba(37,211,102,0.65)] flex items-center justify-center text-white shrink-0">
+                <WhatsAppGlyph className="w-5 h-5 animate-whatsapp-wiggle" />
+                <span
+                  aria-hidden="true"
+                  className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-[#EA580C] ring-2 ring-[#00A884]"
+                />
               </span>
               <div className="min-w-0">
                 <p className="font-display text-sm font-bold text-white leading-tight truncate">
@@ -155,7 +163,7 @@ export const WhatsAppButton: React.FC = () => {
                   >
                     {copiedNumber ? (
                       <>
-                        <Check className="w-2.5 h-2.5 text-[#86EFAC]" />
+                        <Check className="w-2.5 h-2.5 text-[#86EFAC] animate-icon-pop" />
                         <span>Copied</span>
                       </>
                     ) : (
@@ -172,19 +180,25 @@ export const WhatsAppButton: React.FC = () => {
               type="button"
               onClick={() => setOpen(false)}
               aria-label="Close WhatsApp support menu"
-              className="p-1.5 rounded-xl text-white/85 hover:text-white bg-white/10 hover:bg-white/20 transition-colors shrink-0"
+              className="relative z-10 p-1.5 rounded-xl text-white/85 hover:text-white bg-white/10 hover:bg-white/20 active:scale-90 transition-all shrink-0"
             >
               <X className="w-4 h-4" />
             </button>
           </div>
 
           {/* Support Hours Strip */}
-          <div className="px-4 py-2 bg-[#F0FDF4] border-b border-emerald-100 flex items-center justify-between text-[11px] text-[#166534]">
+          <div className="px-4 py-2 bg-[#ECFDF3] border-b border-[#25D366]/20 flex items-center justify-between text-[11px] text-[#075E54]">
             <span className="inline-flex items-center gap-1.5 font-medium">
-              <Clock className="w-3 h-3 text-[#15803D] shrink-0" />
+              <Clock className="w-3 h-3 text-[#1EBE57] shrink-0" />
               <span>Support Hours: 10 AM – 10 PM</span>
             </span>
-            <span className="font-mono text-[#075E54] font-semibold">Quick Reply</span>
+            <span className="inline-flex items-center gap-1 font-mono text-[#128C7E] font-semibold">
+              <span className="relative flex h-2 w-2">
+                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#25D366] opacity-75" />
+                <span className="relative inline-flex rounded-full h-2 w-2 bg-[#25D366]" />
+              </span>
+              <span>Online</span>
+            </span>
           </div>
 
           {/* Quick Inquiry Options + Custom Message Input */}
@@ -208,10 +222,10 @@ export const WhatsAppButton: React.FC = () => {
                       playTapSound();
                       setOpen(false);
                     }}
-                    style={{ '--stagger-delay': `${idx * 35}ms` } as React.CSSProperties}
-                    className="animate-form-stagger group flex items-center gap-3 p-2.5 rounded-xl bg-[#F8FAFC] hover:bg-[#F0FDF4] border border-slate-200/80 hover:border-[#25D366]/65 transition-all duration-200 hover:translate-x-0.5"
+                    style={{ '--stagger-delay': `${idx * 40}ms` } as React.CSSProperties}
+                    className="animate-form-stagger group flex items-center gap-3 p-2.5 rounded-xl bg-[#F8FAFC] hover:bg-[#ECFDF3] border border-slate-200/80 hover:border-[#25D366]/70 transition-all duration-200 hover:translate-x-0.5"
                   >
-                    <span className="w-8 h-8 rounded-lg bg-white border border-emerald-200/80 group-hover:bg-[#128C7E] group-hover:border-[#128C7E] group-hover:text-white flex items-center justify-center text-[#075E54] shrink-0 transition-colors duration-200">
+                    <span className="w-8 h-8 rounded-lg bg-white border border-emerald-200/80 group-hover:bg-[#25D366] group-hover:border-[#25D366] group-hover:text-white group-hover:scale-105 flex items-center justify-center text-[#128C7E] shrink-0 transition-all duration-200">
                       <Icon className="w-4 h-4" />
                     </span>
                     <span className="flex-1 min-w-0">
@@ -222,7 +236,7 @@ export const WhatsAppButton: React.FC = () => {
                         {topic.subtitle}
                       </span>
                     </span>
-                    <ArrowUpRight className="w-3.5 h-3.5 text-slate-400 group-hover:text-[#128C7E] group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-all shrink-0" />
+                    <ArrowUpRight className="w-3.5 h-3.5 text-slate-400 group-hover:text-[#1EBE57] group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-all shrink-0" />
                   </a>
                 );
               })}
@@ -237,12 +251,12 @@ export const WhatsAppButton: React.FC = () => {
                 onChange={(e) => setCustomMessage(e.target.value)}
                 placeholder="Type your question or Order ID..."
                 aria-label="Write a message for Robotera BD WhatsApp Support"
-                className="flex-1 h-10 px-3 rounded-xl bg-[#F8FAFC] border border-slate-200 text-xs text-[#0F172A] placeholder:text-slate-400 focus:bg-white focus:border-[#128C7E] focus:outline-none transition-colors"
+                className="flex-1 h-10 px-3 rounded-xl bg-[#F8FAFC] border border-slate-200 text-xs text-[#0F172A] placeholder:text-slate-400 focus:bg-white focus:border-[#25D366] focus:outline-none transition-colors"
               />
               <button
                 type="submit"
                 aria-label="Send message on WhatsApp"
-                className="h-10 px-3.5 rounded-xl bg-[#128C7E] hover:bg-[#075E54] active:scale-95 text-white font-semibold text-xs inline-flex items-center justify-center gap-1.5 transition-all shrink-0"
+                className="h-10 px-3.5 rounded-xl bg-[#25D366] hover:bg-[#1EBE57] active:scale-95 text-white font-semibold text-xs inline-flex items-center justify-center gap-1.5 shadow-[0_6px_14px_-4px_rgba(37,211,102,0.5)] transition-all shrink-0"
               >
                 <Send className="w-3.5 h-3.5" />
                 <span>Send</span>
@@ -257,7 +271,7 @@ export const WhatsAppButton: React.FC = () => {
                 playTapSound();
                 setOpen(false);
               }}
-              className="cta-sheen w-full h-10 rounded-xl bg-gradient-to-r from-[#075E54] via-[#128C7E] to-[#15803D] hover:brightness-110 text-white text-xs font-bold inline-flex items-center justify-center gap-2 transition-all shadow-md"
+              className="cta-sheen w-full h-10 rounded-xl bg-gradient-to-r from-[#25D366] via-[#20BD5A] to-[#128C7E] hover:brightness-105 text-white text-xs font-bold inline-flex items-center justify-center gap-2 transition-all shadow-[0_8px_18px_-6px_rgba(37,211,102,0.55)]"
             >
               <WhatsAppGlyph className="w-4 h-4 shrink-0" />
               <span className="whitespace-nowrap">Start WhatsApp Chat</span>
@@ -267,43 +281,81 @@ export const WhatsAppButton: React.FC = () => {
         </div>
       )}
 
-      {/* Sleek Authentic WhatsApp Green Floating Trigger */}
-      <button
-        type="button"
-        onClick={() => {
-          playTapSound();
-          setOpen((prev) => !prev);
-        }}
-        aria-expanded={open}
-        aria-label="Open Robotera BD WhatsApp Support (+880 1624-987366)"
-        className={`group cta-sheen inline-flex items-center gap-2 sm:gap-2.5 h-10 sm:h-12 pl-2 pr-3 sm:pl-3 sm:pr-4 rounded-xl sm:rounded-2xl bg-gradient-to-r from-[#075E54] via-[#128C7E] to-[#15803D] hover:brightness-110 hover:-translate-y-0.5 active:scale-[0.97] border border-[#25D366]/60 text-white shadow-[0_14px_28px_-8px_rgba(7,94,84,0.55)] transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#25D366] focus-visible:ring-offset-2 ${
-          !open ? 'md:animate-whatsapp-bob' : ''
-        }`}
-      >
-        <span className="relative w-6 h-6 sm:w-7 sm:h-7 rounded-lg sm:rounded-xl bg-white/15 border border-white/25 flex items-center justify-center shrink-0">
+      {/* Authentic Bright WhatsApp Green (#25D366) Floating Button with Multi-Layer Animations */}
+      <div className="relative flex items-center justify-center">
+        {!open && (
+          <>
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 rounded-full md:rounded-2xl border-2 border-[#25D366]/75 animate-whatsapp-halo"
+            />
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 rounded-full md:rounded-2xl bg-[#25D366]/25 animate-whatsapp-halo-delayed"
+            />
+          </>
+        )}
+
+        <button
+          type="button"
+          onClick={() => {
+            playTapSound();
+            setOpen((prev) => !prev);
+          }}
+          aria-expanded={open}
+          aria-label="Open Robotera BD WhatsApp Support (+880 1624-987366)"
+          className={`group relative overflow-hidden inline-flex items-center justify-center md:justify-start md:gap-2.5 w-11 h-11 md:w-auto md:h-12 md:pl-3 md:pr-4 rounded-full md:rounded-2xl bg-gradient-to-br from-[#2EE673] via-[#25D366] to-[#16A34A] hover:brightness-105 md:hover:-translate-y-0.5 active:scale-90 border border-white/45 md:border-[#4ADE80]/70 ring-2 ring-white/90 md:ring-0 text-white transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#25D366] focus-visible:ring-offset-2 ${
+            !open ? 'animate-whatsapp-bob animate-whatsapp-glow' : 'shadow-[0_12px_28px_-6px_rgba(37,211,102,0.65)]'
+          }`}
+        >
+          {/* Auto Sweeping Diagonal Gloss Reflection */}
           {!open && (
             <span
               aria-hidden="true"
-              className="pointer-events-none absolute inset-0 rounded-lg sm:rounded-xl border border-[#86EFAC]/85 animate-whatsapp-halo"
+              className="animate-whatsapp-sheen pointer-events-none absolute inset-y-0 -left-1/2 w-1/2 bg-gradient-to-r from-transparent via-white/45 to-transparent"
             />
           )}
-          <WhatsAppGlyph className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-white transition-transform duration-200 group-hover:scale-110 group-hover:-rotate-6" />
-        </span>
 
-        <span className="hidden sm:inline text-[13px] font-bold tracking-tight whitespace-nowrap">
-          WhatsApp Support
-        </span>
+          {/* Mobile Compact Icon */}
+          <span className="md:hidden relative z-10 flex items-center justify-center">
+            {open ? (
+              <X className="w-5 h-5 text-white animate-spring-pop" />
+            ) : (
+              <WhatsAppGlyph className="w-5 h-5 text-white animate-whatsapp-wiggle drop-shadow-[0_1px_2px_rgba(7,94,84,0.35)]" />
+            )}
+          </span>
 
-        <span className="sm:hidden text-[11.5px] font-bold whitespace-nowrap">
-          WhatsApp
-        </span>
+          {/* Desktop Icon + Text + Chevron */}
+          <span className="hidden md:flex relative z-10 w-7 h-7 rounded-xl bg-white/20 border border-white/35 items-center justify-center shrink-0">
+            {open ? (
+              <X className="w-4 h-4 text-white animate-spring-pop" />
+            ) : (
+              <WhatsAppGlyph className="w-4 h-4 text-white animate-whatsapp-wiggle transition-transform duration-200 group-hover:scale-110" />
+            )}
+          </span>
 
-        <ChevronUp
-          className={`w-3.5 h-3.5 text-emerald-100 transition-transform duration-200 shrink-0 ${
-            open ? 'rotate-180' : 'group-hover:-translate-y-0.5'
-          }`}
-        />
-      </button>
+          <span className="hidden md:inline relative z-10 text-[13px] font-bold tracking-tight whitespace-nowrap drop-shadow-[0_1px_2px_rgba(7,94,84,0.28)]">
+            WhatsApp Support
+          </span>
+
+          <ChevronUp
+            className={`hidden md:block relative z-10 w-3.5 h-3.5 text-white/95 transition-transform duration-200 shrink-0 ${
+              open ? 'rotate-180' : 'group-hover:-translate-y-0.5'
+            }`}
+          />
+        </button>
+
+        {/* Live Dark Orange Notification Dot */}
+        {!open && (
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute -top-0.5 -right-0.5 flex h-3 w-3"
+          >
+            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#F97316] opacity-85" />
+            <span className="relative inline-flex rounded-full h-3 w-3 bg-[#C2410C] ring-2 ring-white shadow-xs" />
+          </span>
+        )}
+      </div>
     </div>
   );
 };

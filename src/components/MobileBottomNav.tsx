@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Home, LayoutGrid, PackageSearch, User as UserIcon } from 'lucide-react';
+import { LayoutGrid, Store, Truck, UserRound } from 'lucide-react';
 import { AnimatedCartIcon } from './AnimatedCartIcon';
 
 interface MobileBottomNavProps {
@@ -55,72 +55,110 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
   return (
     <nav
       aria-label="Mobile app navigation"
-      className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur-xl border-t border-slate-200/90 shadow-[0_-6px_22px_rgba(6,20,46,0.08)] pb-[env(safe-area-inset-bottom)]"
+      className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur-xl border-t border-slate-200/85 shadow-[0_-8px_26px_-8px_rgba(7,26,61,0.12)] pb-[env(safe-area-inset-bottom)]"
     >
-      <div className="grid grid-cols-5 h-[62px]">
+      <div className="grid grid-cols-5 h-[60px] px-1">
         <button
           type="button"
           onClick={onGoHome}
-          className={`group motion-press relative flex flex-col items-center justify-center gap-0.5 transition-colors ${
-            activePage === 'shop' ? 'text-[#0866F5]' : 'text-slate-600 hover:text-[#0866F5]'
+          className={`group relative flex flex-col items-center justify-center gap-0.5 active:scale-95 transition-all duration-150 ${
+            activePage === 'shop' ? 'text-[#087BFF]' : 'text-slate-500 hover:text-[#071A3D]'
           }`}
         >
           {activePage === 'shop' && (
-            <span className="animate-spring-pop absolute top-0 w-8 h-[2.5px] rounded-b-full bg-[#0866F5]" aria-hidden="true" />
+            <span
+              className="animate-spring-pop absolute top-0 w-7 h-[2.5px] rounded-full bg-[#087BFF]"
+              aria-hidden="true"
+            />
           )}
-          <span className={`px-3 py-1 rounded-xl transition-colors ${activePage === 'shop' ? 'bg-[#EFF6FF]' : ''}`}>
-            <Home className="motion-icon-tilt w-[19px] h-[19px]" />
+          <span
+            className={`w-11 h-7 rounded-full flex items-center justify-center transition-colors ${
+              activePage === 'shop' ? 'bg-[#EFF6FF]' : 'group-hover:bg-slate-100/80'
+            }`}
+          >
+            <Store
+              className="w-[18px] h-[18px]"
+              strokeWidth={activePage === 'shop' ? 2.2 : 1.8}
+            />
           </span>
-          <span className="text-[10px] font-semibold leading-none">Shop</span>
+          <span
+            className={`text-[10px] leading-none tracking-tight ${
+              activePage === 'shop' ? 'font-bold text-[#071A3D]' : 'font-medium text-slate-600'
+            }`}
+          >
+            Shop
+          </span>
         </button>
 
         <button
           type="button"
           onClick={onOpenDepartments}
-          className="group motion-press flex flex-col items-center justify-center gap-0.5 text-slate-600 hover:text-[#0866F5] active:text-[#0866F5] transition-colors"
+          className="group relative flex flex-col items-center justify-center gap-0.5 text-slate-500 hover:text-[#071A3D] active:scale-95 transition-all duration-150"
         >
-          <span className="px-3 py-1 rounded-xl">
-            <LayoutGrid className="motion-icon-tilt w-[19px] h-[19px]" />
+          <span className="w-11 h-7 rounded-full flex items-center justify-center group-hover:bg-slate-100/80 transition-colors">
+            <LayoutGrid className="w-[18px] h-[18px]" strokeWidth={1.8} />
           </span>
-          <span className="text-[10px] font-semibold leading-none">Depts</span>
+          <span className="text-[10px] font-medium leading-none tracking-tight text-slate-600">
+            Depts
+          </span>
         </button>
 
         <button
           type="button"
           onClick={onTrackOrder}
-          className={`group motion-press relative flex flex-col items-center justify-center gap-0.5 transition-colors ${
-            activePage === 'track' ? 'text-[#0866F5]' : 'text-slate-600 hover:text-[#0866F5]'
+          className={`group relative flex flex-col items-center justify-center gap-0.5 active:scale-95 transition-all duration-150 ${
+            activePage === 'track' ? 'text-[#087BFF]' : 'text-slate-500 hover:text-[#071A3D]'
           }`}
         >
           {activePage === 'track' && (
-            <span className="animate-spring-pop absolute top-0 w-8 h-[2.5px] rounded-b-full bg-[#0866F5]" aria-hidden="true" />
+            <span
+              className="animate-spring-pop absolute top-0 w-7 h-[2.5px] rounded-full bg-[#087BFF]"
+              aria-hidden="true"
+            />
           )}
-          <span className={`px-3 py-1 rounded-xl transition-colors ${activePage === 'track' ? 'bg-[#EFF6FF]' : ''}`}>
-            <PackageSearch className="motion-icon-tilt w-[19px] h-[19px]" />
+          <span
+            className={`w-11 h-7 rounded-full flex items-center justify-center transition-colors ${
+              activePage === 'track' ? 'bg-[#EFF6FF]' : 'group-hover:bg-slate-100/80'
+            }`}
+          >
+            <Truck
+              className="w-[18px] h-[18px]"
+              strokeWidth={activePage === 'track' ? 2.2 : 1.8}
+            />
           </span>
-          <span className="text-[10px] font-semibold leading-none">Track</span>
+          <span
+            className={`text-[10px] leading-none tracking-tight ${
+              activePage === 'track' ? 'font-bold text-[#071A3D]' : 'font-medium text-slate-600'
+            }`}
+          >
+            Track
+          </span>
         </button>
 
         <button
           type="button"
           onClick={onOpenCart}
-          className={`group motion-press relative flex flex-col items-center justify-center gap-1 transition-colors ${
+          className={`group relative flex flex-col items-center justify-center gap-0.5 active:scale-95 transition-all duration-150 ${
             cartPulsing
               ? 'text-[#087BFF]'
               : cartCount > 0
               ? 'text-[#071A3D]'
-              : 'text-slate-600 hover:text-[#0866F5] active:text-[#0866F5]'
+              : 'text-slate-500 hover:text-[#071A3D]'
           }`}
         >
-          <div className="relative transition-transform duration-200 group-hover:scale-105">
+          <span
+            className={`relative w-11 h-7 rounded-full flex items-center justify-center transition-colors ${
+              cartPulsing || cartCount > 0 ? 'bg-[#F0F7FF]' : 'group-hover:bg-slate-100/80'
+            }`}
+          >
             {cartPulsing && (
               <span
                 aria-hidden="true"
-                className="pointer-events-none absolute -inset-2 rounded-full bg-[#087BFF]/25 ring-1 ring-[#087BFF]/50 animate-cart-pulse-ring"
+                className="pointer-events-none absolute inset-0 rounded-full bg-[#087BFF]/20 ring-1 ring-[#087BFF]/35 animate-cart-pulse-ring"
               />
             )}
             <AnimatedCartIcon
-              className="w-5 h-5"
+              className="w-[18px] h-[18px]"
               pulsing={cartPulsing}
               hasItems={cartCount > 0}
               accentColor="#087BFF"
@@ -128,24 +166,46 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
             {cartCount > 0 && (
               <span
                 key={cartCount}
-                className="animate-badge-bounce absolute -top-1.5 -right-2.5 min-w-[17px] h-[17px] px-1 rounded-full bg-gradient-to-r from-[#087BFF] to-[#00B8F4] text-white text-[9px] font-mono font-bold flex items-center justify-center tabular-nums shadow-[0_2px_6px_rgba(8,123,255,0.45)]"
+                className="animate-badge-bounce absolute -top-0.5 right-0.5 min-w-[16px] h-[16px] px-1 rounded-full bg-[#087BFF] text-white text-[9px] font-mono font-bold flex items-center justify-center tabular-nums shadow-[0_2px_6px_rgba(8,123,255,0.4)] ring-1 ring-white"
               >
                 {cartCount}
               </span>
             )}
-          </div>
-          <span className="text-[10px] font-semibold">Cart</span>
+          </span>
+          <span
+            className={`text-[10px] leading-none tracking-tight ${
+              cartCount > 0 ? 'font-bold text-[#071A3D]' : 'font-medium text-slate-600'
+            }`}
+          >
+            Cart
+          </span>
         </button>
 
         <button
           type="button"
           onClick={onOpenAuth}
-          className={`group motion-press flex flex-col items-center justify-center gap-1 transition-colors ${
-            isSignedIn ? 'text-[#0D9488]' : 'text-slate-600 hover:text-[#0866F5]'
+          className={`group relative flex flex-col items-center justify-center gap-0.5 active:scale-95 transition-all duration-150 ${
+            isSignedIn ? 'text-[#087BFF]' : 'text-slate-500 hover:text-[#071A3D]'
           }`}
         >
-          <UserIcon className="motion-icon-tilt w-5 h-5" />
-          <span className="text-[10px] font-semibold">
+          <span
+            className={`relative w-11 h-7 rounded-full flex items-center justify-center transition-colors ${
+              isSignedIn ? 'bg-[#EFF6FF]' : 'group-hover:bg-slate-100/80'
+            }`}
+          >
+            <UserRound className="w-[18px] h-[18px]" strokeWidth={isSignedIn ? 2.1 : 1.8} />
+            {isSignedIn && (
+              <span
+                aria-hidden="true"
+                className="absolute top-1 right-2.5 w-1.5 h-1.5 rounded-full bg-[#10B981] ring-1 ring-white"
+              />
+            )}
+          </span>
+          <span
+            className={`text-[10px] leading-none tracking-tight ${
+              isSignedIn ? 'font-bold text-[#071A3D]' : 'font-medium text-slate-600'
+            }`}
+          >
             {isSignedIn ? 'Orders' : 'Account'}
           </span>
         </button>

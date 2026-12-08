@@ -54,13 +54,13 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ variant = 'h
           type="button"
           onClick={handleClick}
           aria-label="Install Robotera BD App"
-          className={`hidden min-[400px]:inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+          className={`hidden md:inline-flex items-center justify-center gap-1.5 h-8 md:h-auto px-2 md:px-3 md:py-2 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
             isInstallable
               ? 'bg-[#071A3B] hover:bg-[#071A3B]/90 text-white border border-[#071A3B]'
               : 'border border-slate-200 bg-[#F1F5F9] hover:bg-slate-200/70 text-[#071A3B]'
           }`}
         >
-          <Smartphone className="w-4 h-4 text-[#0866F5] shrink-0" />
+          <Smartphone className="w-3.5 h-3.5 md:w-4 md:h-4 text-[#0866F5] shrink-0" />
           <span className="hidden md:inline lg:hidden xl:inline">
             {isInstallable ? 'Install App' : 'Android App'}
           </span>

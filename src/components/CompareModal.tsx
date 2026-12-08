@@ -112,9 +112,9 @@ export const CompareDock: React.FC<CompareDockProps> = ({
     <div
       role="region"
       aria-label="Product comparison tray"
-      className="animate-pop-in fixed bottom-[calc(8.35rem+env(safe-area-inset-bottom))] md:bottom-5 left-1/2 -translate-x-1/2 z-30 w-[calc(100%-1.5rem)] max-w-2xl md:max-w-[calc(100vw-24rem)] lg:max-w-2xl"
+      className="fixed bottom-[calc(8.35rem+env(safe-area-inset-bottom))] md:bottom-5 left-1/2 -translate-x-1/2 z-30 w-[calc(100%-1.5rem)] max-w-2xl md:max-w-[calc(100vw-24rem)] lg:max-w-2xl"
     >
-      <div className="bg-[#071A3D]/95 backdrop-blur-md text-white rounded-2xl border border-[#1E3A6E] shadow-[0_20px_44px_-12px_rgba(7,26,61,0.55)] p-3 sm:px-4 sm:py-3">
+      <div className="animate-dock-rise bg-[#071A3D]/95 backdrop-blur-md text-white rounded-2xl border border-[#1E3A6E] shadow-[0_20px_44px_-12px_rgba(7,26,61,0.55)] p-3 sm:px-4 sm:py-3">
         {limitNotice && (
           <div className="mb-2.5 px-3 py-1.5 rounded-xl bg-amber-500/15 border border-amber-400/35 text-amber-200 text-[11px] font-medium flex items-center justify-between gap-2">
             <span>Maximum 3 products can be compared side-by-side. Remove one to swap.</span>

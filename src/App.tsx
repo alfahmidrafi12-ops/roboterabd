@@ -11,7 +11,6 @@ import { CategoryCarousel } from './components/CategoryCarousel';
 import { DiscountBanner } from './components/DiscountBanner';
 import { FeaturedCarousel } from './components/FeaturedCarousel';
 import { FooterSection } from './components/FooterSection';
-import { FuturisticBootLoader } from './components/FuturisticBootLoader';
 import { Header } from './components/Header';
 import { HeroSection } from './components/HeroSection';
 import { MakerDealsStrip } from './components/MakerDealsStrip';
@@ -97,6 +96,7 @@ import {
   getSelectionOptionDisplayLabel,
   isImageSelectionActive,
 } from './lib/productMedia';
+import { reconcileCartItemsWithCatalog } from './lib/security';
 import {
   applyDocumentSeo,
   buildCategorySeo,
@@ -307,6 +307,7 @@ export default function App() {
       return [];
     }
   });
+  const layoutRootRef = useRef<HTMLDivElement>(null);
   const sharedCartLoadedRef = useRef(false);
   const cloudSiteInitializedRef = useRef(false);
   const hasSeenCloudProductsRef = useRef(false);
@@ -461,7 +462,8 @@ export default function App() {
   const [cartItems, setCartItems] = useState<CartItem[]>(() => {
     try {
       const saved = localStorage.getItem(STORAGE_CART_KEY);
-      return saved ? (JSON.parse(saved) as CartItem[]) : [];
+      if (!saved) return [];
+      return reconcileCartItemsWithCatalog(JSON.parse(saved), products);
     } catch {
       return [];
     }
@@ -681,34 +683,17 @@ export default function App() {
     }
   }, [appliedCoupon, authUser, hasPlacedOrderBefore, promoCodes, userOrders]);
 
-  // Synchronize persisted cart items with live product prices, images, and stock
+  // Synchronize persisted cart items with authoritative live catalog prices, images, and stock
   useEffect(() => {
     if (products.length === 0) return;
     setCartItems((prev) => {
       if (prev.length === 0) return prev;
-      let changed = false;
-      const next = prev.map((item) => {
-        const live = products.find((p) => p.id === item.product.id);
-        if (!live) return item;
-        const clampedQty =
-          live.stock > 0 ? Math.min(item.quantity, live.stock) : item.quantity;
-        if (
-          live.price !== item.product.price ||
-          live.stock !== item.product.stock ||
-          live.name !== item.product.name ||
-          live.imageUrl !== item.product.imageUrl ||
-          clampedQty !== item.quantity
-        ) {
-          changed = true;
-          return { ...item, product: live, quantity: clampedQty };
-        }
-        return item;
-      });
-      if (changed) {
-        cartItemsRef.current = next;
-        return next;
+      const next = reconcileCartItemsWithCatalog(prev, products);
+      if (buildStableSignature(next) === buildStableSignature(prev)) {
+        return prev;
       }
-      return prev;
+      cartItemsRef.current = next;
+      return next;
     });
   }, [products]);
 
@@ -1741,10 +1726,124 @@ export default function App() {
     siteSettings.blogImages,
   ]);
 
-  return (
-    <div className="min-h-screen flex flex-col bg-[#F5F8FC] text-[#071A3D] pb-[calc(5.5rem+env(safe-area-inset-bottom))] md:pb-0">
-      <FuturisticBootLoader />
+  // IntersectionObserver for subtle scroll-triggered stagger-up reveal across all layout sections
+  useEffect(() => {
+    const rootEl = layoutRootRef.current;
+    if (!rootEl || typeof window === 'undefined') return;
 
+    const getSections = () =>
+      Array.from(rootEl.querySelectorAll<HTMLElement>('[data-scroll-section]'));
+
+    const revealAllImmediately = () => {
+      getSections().forEach((el) => {
+        el.style.removeProperty('--stagger-delay');
+        el.classList.add('is-revealed');
+      });
+    };
+
+    const prefersReducedMotion =
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    if (prefersReducedMotion || typeof IntersectionObserver === 'undefined') {
+      revealAllImmediately();
+      return;
+    }
+
+    let observer: IntersectionObserver | null = null;
+
+    const revealBatch = (candidates: HTMLElement[]) => {
+      const visible = candidates
+        .filter((el) => {
+          if (el.classList.contains('is-revealed')) return false;
+          const rect = el.getBoundingClientRect();
+          return rect.height > 0;
+        })
+        .sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top);
+
+      visible.forEach((el, idx) => {
+        el.style.setProperty('--stagger-delay', `${Math.min(idx * 75, 225)}ms`);
+        el.classList.add('is-revealed');
+        observer?.unobserve(el);
+      });
+    };
+
+    observer = new IntersectionObserver(
+      (entries) => {
+        const entering: HTMLElement[] = [];
+        for (const entry of entries) {
+          const target = entry.target as HTMLElement;
+          if (target.classList.contains('is-revealed')) {
+            observer?.unobserve(target);
+            continue;
+          }
+          if (entry.isIntersecting || entry.boundingClientRect.top < window.innerHeight * 0.96) {
+            entering.push(target);
+          }
+        }
+        if (entering.length > 0) {
+          revealBatch(entering);
+        }
+      },
+      {
+        threshold: 0.01,
+        rootMargin: '0px 0px -32px 0px',
+      }
+    );
+
+    const syncObservedSections = () => {
+      const sections = getSections();
+      const alreadyInView: HTMLElement[] = [];
+      for (const el of sections) {
+        if (el.classList.contains('is-revealed')) continue;
+        const rect = el.getBoundingClientRect();
+        if (rect.height > 0 && rect.top < window.innerHeight * 0.96) {
+          alreadyInView.push(el);
+        } else {
+          observer?.observe(el);
+        }
+      }
+      if (alreadyInView.length > 0) {
+        revealBatch(alreadyInView);
+      }
+    };
+
+    syncObservedSections();
+
+    let rafId: number | null = null;
+    const scheduleSync = () => {
+      if (rafId !== null) return;
+      rafId = window.requestAnimationFrame(() => {
+        rafId = null;
+        syncObservedSections();
+      });
+    };
+
+    window.addEventListener('scroll', scheduleSync, { passive: true });
+    window.addEventListener('resize', scheduleSync, { passive: true });
+
+    const mutationObserver =
+      typeof MutationObserver !== 'undefined'
+        ? new MutationObserver(() => scheduleSync())
+        : null;
+    mutationObserver?.observe(rootEl, { childList: true, subtree: true });
+
+    return () => {
+      observer?.disconnect();
+      mutationObserver?.disconnect();
+      window.removeEventListener('scroll', scheduleSync);
+      window.removeEventListener('resize', scheduleSync);
+      if (rafId !== null) {
+        window.cancelAnimationFrame(rafId);
+      }
+    };
+  }, [activePage, recentlyViewedIds.length]);
+
+  return (
+    <div
+      ref={layoutRootRef}
+      className="min-h-screen flex flex-col bg-[#F5F8FC] text-[#071A3D] pb-[calc(5.5rem+env(safe-area-inset-bottom))] md:pb-0"
+    >
       <ArchitecturalSideRails />
 
       <Header
@@ -1755,6 +1854,7 @@ export default function App() {
         cartPulseKey={cartPulseTick}
         wishlistCount={wishlistedProducts.length}
         isSignedIn={Boolean(authUser)}
+        rewardBalance={rewardBalance}
         searchQuery={searchQuery}
         minPrice={minPrice}
         maxPrice={maxPrice}
@@ -1787,37 +1887,43 @@ export default function App() {
 
       <main className="flex-1">
         {activePage === 'track' ? (
-          <Suspense
-            fallback={
-              <div className="min-h-[60vh] flex items-center justify-center text-xs font-mono uppercase tracking-[0.16em] text-[#64748B]">
-                Loading Order Tracker...
-              </div>
-            }
-          >
-            <OrderTrackingSection
-              recentOrderIds={recentOrderIds}
-              userOrders={userOrders}
-              products={products}
-              isSignedIn={Boolean(authUser)}
-              autoTrackOrderId={autoTrackOrderId}
-              onBackToStore={() => scrollToSection()}
-            />
-          </Suspense>
+          <div data-scroll-section className="scroll-reveal-section min-[1500px]:pointer-events-none">
+            <Suspense
+              fallback={
+                <div className="min-h-[60vh] flex items-center justify-center text-xs font-mono uppercase tracking-[0.16em] text-[#64748B]">
+                  Loading Order Tracker...
+                </div>
+              }
+            >
+              <OrderTrackingSection
+                recentOrderIds={recentOrderIds}
+                userOrders={userOrders}
+                products={products}
+                isSignedIn={Boolean(authUser)}
+                autoTrackOrderId={autoTrackOrderId}
+                onBackToStore={() => scrollToSection()}
+              />
+            </Suspense>
+          </div>
         ) : (
           <>
-            <HeroSection
-              siteSettings={siteSettings}
-              products={products}
-              onShopNow={() => scrollToSection('best-selling')}
-              onExploreKits={() => {
-                const hasKits = categories.some((c) => c.id === 'robotics-kits');
-                handleSelectCategory(hasKits ? 'robotics-kits' : 'all');
-              }}
-              onSelectProduct={openProductDetail}
-            />
+            <div data-scroll-section className="scroll-reveal-section is-revealed min-[1500px]:pointer-events-none">
+              <HeroSection
+                siteSettings={siteSettings}
+                products={products}
+                onShopNow={() => scrollToSection('best-selling')}
+                onExploreKits={() => {
+                  const hasKits = categories.some((c) => c.id === 'robotics-kits');
+                  handleSelectCategory(hasKits ? 'robotics-kits' : 'all');
+                }}
+                onSelectProduct={openProductDetail}
+              />
+            </div>
 
             {!gpsBarDismissed &&
               gpsSnapshot.checked &&
+              !gpsSnapshot.blockedByPolicy &&
+              !gpsSnapshot.isEmbeddedIframe &&
               gpsSnapshot.state !== 'granted' &&
               gpsSnapshot.state !== 'unsupported' && (
                 <div className="bg-[#0B162C] text-[#E6EEFF] border-b border-[#1E3A6E]/60">
@@ -1873,188 +1979,226 @@ export default function App() {
                 </div>
               )}
 
-            <SectionDivider
-              indexCode="01"
-              label="Featured Campaigns"
-              fromBg="#FFFFFF"
-              toBg="#FFFFFF"
-              accent="cyan"
-            />
-
-            <ScrollingBannerSection
-              banners={banners}
-              onSelectCategory={handleSelectCategory}
-            />
-
-            <SectionDivider
-              indexCode="02"
-              label="Hardware Departments"
-              fromBg="#FFFFFF"
-              toBg="#E6ECF4"
-              accent="blue"
-            />
-
-            <CategoryCarousel
-              categories={categories}
-              products={products}
-              activeCategory={activeCategory}
-              onSelectCategory={handleSelectCategory}
-            />
-
-            <SectionDivider
-              indexCode="03"
-              label="Product Catalog"
-              fromBg="#E6ECF4"
-              toBg="#FFFFFF"
-              accent="emerald"
-            />
-
-            <BestSellingSection
-              products={filteredCatalog}
-              allProducts={products}
-              language={language}
-              categories={categories}
-              activeCategory={activeCategory}
-              compatibleMcus={compatibleMcus}
-              searchQuery={searchQuery}
-              minPrice={minPrice}
-              maxPrice={maxPrice}
-              availabilityFilter={availabilityFilter}
-              sortBy={sortBy}
-              wishlistIds={wishlistIds}
-              compareIds={compareIds}
-              cartQtyByProductId={defaultVariantCartQtyByProductId}
-              restockWatchedIds={restockWatchedIds}
-              onSelectCategory={(catId) => handleSelectCategory(catId, false)}
-              onToggleCompatibleMcu={handleToggleCompatibleMcu}
-              onClearCompatibleMcus={() => setCompatibleMcus([])}
-              onSearchChange={setSearchQuery}
-              onMinPriceChange={setMinPrice}
-              onMaxPriceChange={setMaxPrice}
-              onAvailabilityChange={setAvailabilityFilter}
-              onSortChange={setSortBy}
-              onClearFilters={handleClearFilters}
-              onToggleWishlist={handleToggleWishlist}
-              onToggleCompare={handleToggleCompare}
-              onAddToCart={handleAddToCart}
-              onOpenDetail={openProductDetail}
-              onRequestRestockAlert={openProductDetail}
-            />
-
-            <SectionDivider
-              indexCode="04"
-              label="Curated Spotlights"
-              fromBg="#FFFFFF"
-              toBg="#E6ECF4"
-              accent="amber"
-            />
-
-            <FeaturedCarousel
-              products={justArrivedProducts}
-              allProducts={products}
-              language={language}
-              categoryLabels={categoryLabels}
-              wishlistIds={wishlistIds}
-              compareIds={compareIds}
-              cartQtyByProductId={defaultVariantCartQtyByProductId}
-              restockWatchedIds={restockWatchedIds}
-              onToggleWishlist={handleToggleWishlist}
-              onToggleCompare={handleToggleCompare}
-              onAddToCart={handleAddToCart}
-              onOpenDetail={openProductDetail}
-              onRequestRestockAlert={openProductDetail}
-            />
-
-            <BrandPartnersStrip onSelectBrand={handleQuickSearch} />
-
-            <MakerDealsStrip
-              products={products}
-              language={language}
-              onSelectProduct={openProductDetail}
-              onAddToCart={handleStripAddToCart}
-            />
-
-            <SectionDivider
-              indexCode="05"
-              label="First-Order Benefit"
-              fromBg="#F5F8FC"
-              toBg="#FFFFFF"
-              accent="emerald"
-            />
-
-            <DiscountBanner
-              bannerImageUrl={siteSettings.discountBannerImageUrl}
-              promoCodes={promoCodes}
-              appliedCoupon={appliedCoupon}
-              user={authUser}
-              hasPlacedOrderBefore={hasPlacedOrderBefore}
-              onOpenAuth={() => setAuthModalOpen(true)}
-              onApplyCoupon={(code) => setAppliedCoupon(code)}
-              onOpenCart={() => {
-                setStartInCheckout(false);
-                setCartOpen(true);
-              }}
-              onBrowseCatalog={() => scrollToSection('best-selling')}
-            />
-
-            <Suspense
-              fallback={
-                <div className="py-12 text-center text-xs font-mono text-slate-500">
-                  Loading Maker Engineering Hub...
-                </div>
-              }
-            >
-              <MakerHubSection
-                products={products}
-                user={authUser}
-                language={language}
-                requestedTab={requestedMakerTab}
-                onAddToCart={handleAddToCart}
-                onSelectProduct={openProductDetail}
-                onNotify={(msg) => showAddedToast(msg, 1, 'info')}
+            <div data-scroll-section className="scroll-reveal-section hidden md:block min-[1500px]:pointer-events-none">
+              <SectionDivider
+                indexCode="01"
+                label="Featured Campaigns"
+                fromBg="#FFFFFF"
+                toBg="#FFFFFF"
+                accent="cyan"
               />
-            </Suspense>
+            </div>
 
-            <RecentlyViewedStrip
-              products={recentlyViewedProducts}
-              language={language}
-              onSelectProduct={openProductDetail}
-              onAddToCart={handleStripAddToCart}
-            />
+            <div data-scroll-section className="scroll-reveal-section min-[1500px]:pointer-events-none">
+              <ScrollingBannerSection
+                banners={banners}
+                onSelectCategory={handleSelectCategory}
+              />
+            </div>
 
-            <SectionDivider
-              indexCode="06"
-              label="Knowledge Center"
-              fromBg="#FFFFFF"
-              toBg="#E6ECF4"
-              accent="indigo"
-            />
+            <div data-scroll-section className="scroll-reveal-section min-[1500px]:pointer-events-none">
+              <SectionDivider
+                indexCode="02"
+                label="Hardware Departments"
+                fromBg="#FFFFFF"
+                toBg="#E6ECF4"
+                accent="blue"
+              />
+            </div>
 
-            <BlogSection
-              blogImages={siteSettings.blogImages}
-              initialGuideId={deepLinkGuideId}
-              onActiveGuideChange={setActiveGuide}
-              onGuideClosed={() => {
-                setDeepLinkGuideId(null);
-                setActiveGuide(null);
-                if (window.location.pathname.startsWith('/guides/')) {
-                  syncPublicUrl('/guides');
+            <div data-scroll-section className="scroll-reveal-section min-[1500px]:pointer-events-none">
+              <CategoryCarousel
+                categories={categories}
+                products={products}
+                activeCategory={activeCategory}
+                onSelectCategory={handleSelectCategory}
+              />
+            </div>
+
+            <div data-scroll-section className="scroll-reveal-section min-[1500px]:pointer-events-none">
+              <SectionDivider
+                indexCode="03"
+                label="Product Catalog"
+                fromBg="#E6ECF4"
+                toBg="#FFFFFF"
+                accent="emerald"
+              />
+            </div>
+
+            <div data-scroll-section className="scroll-reveal-section min-[1500px]:pointer-events-none">
+              <BestSellingSection
+                products={filteredCatalog}
+                allProducts={products}
+                language={language}
+                categories={categories}
+                activeCategory={activeCategory}
+                compatibleMcus={compatibleMcus}
+                searchQuery={searchQuery}
+                minPrice={minPrice}
+                maxPrice={maxPrice}
+                availabilityFilter={availabilityFilter}
+                sortBy={sortBy}
+                wishlistIds={wishlistIds}
+                compareIds={compareIds}
+                cartQtyByProductId={defaultVariantCartQtyByProductId}
+                restockWatchedIds={restockWatchedIds}
+                onSelectCategory={(catId) => handleSelectCategory(catId, false)}
+                onToggleCompatibleMcu={handleToggleCompatibleMcu}
+                onClearCompatibleMcus={() => setCompatibleMcus([])}
+                onSearchChange={setSearchQuery}
+                onMinPriceChange={setMinPrice}
+                onMaxPriceChange={setMaxPrice}
+                onAvailabilityChange={setAvailabilityFilter}
+                onSortChange={setSortBy}
+                onClearFilters={handleClearFilters}
+                onToggleWishlist={handleToggleWishlist}
+                onToggleCompare={handleToggleCompare}
+                onAddToCart={handleAddToCart}
+                onOpenDetail={openProductDetail}
+                onRequestRestockAlert={openProductDetail}
+              />
+            </div>
+
+            <div data-scroll-section className="scroll-reveal-section min-[1500px]:pointer-events-none">
+              <SectionDivider
+                indexCode="04"
+                label="Curated Spotlights"
+                fromBg="#FFFFFF"
+                toBg="#E6ECF4"
+                accent="amber"
+              />
+            </div>
+
+            <div data-scroll-section className="scroll-reveal-section min-[1500px]:pointer-events-none">
+              <FeaturedCarousel
+                products={justArrivedProducts}
+                allProducts={products}
+                language={language}
+                categoryLabels={categoryLabels}
+                wishlistIds={wishlistIds}
+                compareIds={compareIds}
+                cartQtyByProductId={defaultVariantCartQtyByProductId}
+                restockWatchedIds={restockWatchedIds}
+                onToggleWishlist={handleToggleWishlist}
+                onToggleCompare={handleToggleCompare}
+                onAddToCart={handleAddToCart}
+                onOpenDetail={openProductDetail}
+                onRequestRestockAlert={openProductDetail}
+              />
+            </div>
+
+            <div data-scroll-section className="scroll-reveal-section min-[1500px]:pointer-events-none">
+              <BrandPartnersStrip onSelectBrand={handleQuickSearch} />
+            </div>
+
+            <div data-scroll-section className="scroll-reveal-section min-[1500px]:pointer-events-none">
+              <MakerDealsStrip
+                products={products}
+                language={language}
+                wishlistIds={wishlistIds}
+                onToggleWishlist={handleToggleWishlist}
+                onSelectProduct={openProductDetail}
+                onAddToCart={handleStripAddToCart}
+              />
+            </div>
+
+            <div data-scroll-section className="scroll-reveal-section min-[1500px]:pointer-events-none">
+              <SectionDivider
+                indexCode="05"
+                label="First-Order Benefit"
+                fromBg="#F5F8FC"
+                toBg="#FFFFFF"
+                accent="emerald"
+              />
+            </div>
+
+            <div data-scroll-section className="scroll-reveal-section min-[1500px]:pointer-events-none">
+              <DiscountBanner
+                bannerImageUrl={siteSettings.discountBannerImageUrl}
+                promoCodes={promoCodes}
+                appliedCoupon={appliedCoupon}
+                user={authUser}
+                hasPlacedOrderBefore={hasPlacedOrderBefore}
+                onOpenAuth={() => setAuthModalOpen(true)}
+                onApplyCoupon={(code) => setAppliedCoupon(code)}
+                onOpenCart={() => {
+                  setStartInCheckout(false);
+                  setCartOpen(true);
+                }}
+                onBrowseCatalog={() => scrollToSection('best-selling')}
+              />
+            </div>
+
+            <div data-scroll-section className="scroll-reveal-section min-[1500px]:pointer-events-none">
+              <Suspense
+                fallback={
+                  <div className="py-12 text-center text-xs font-mono text-slate-500">
+                    Loading Maker Engineering Hub...
+                  </div>
                 }
-              }}
-            />
+              >
+                <MakerHubSection
+                  products={products}
+                  user={authUser}
+                  language={language}
+                  requestedTab={requestedMakerTab}
+                  onAddToCart={handleAddToCart}
+                  onSelectProduct={openProductDetail}
+                  onNotify={(msg) => showAddedToast(msg, 1, 'info')}
+                />
+              </Suspense>
+            </div>
+
+            <div data-scroll-section className="scroll-reveal-section min-[1500px]:pointer-events-none">
+              <RecentlyViewedStrip
+                products={recentlyViewedProducts}
+                language={language}
+                wishlistIds={wishlistIds}
+                onToggleWishlist={handleToggleWishlist}
+                onSelectProduct={openProductDetail}
+                onAddToCart={handleStripAddToCart}
+              />
+            </div>
+
+            <div data-scroll-section className="scroll-reveal-section min-[1500px]:pointer-events-none">
+              <SectionDivider
+                indexCode="06"
+                label="Knowledge Center"
+                fromBg="#FFFFFF"
+                toBg="#E6ECF4"
+                accent="indigo"
+              />
+            </div>
+
+            <div data-scroll-section className="scroll-reveal-section min-[1500px]:pointer-events-none">
+              <BlogSection
+                blogImages={siteSettings.blogImages}
+                initialGuideId={deepLinkGuideId}
+                onActiveGuideChange={setActiveGuide}
+                onGuideClosed={() => {
+                  setDeepLinkGuideId(null);
+                  setActiveGuide(null);
+                  if (window.location.pathname.startsWith('/guides/')) {
+                    syncPublicUrl('/guides');
+                  }
+                }}
+              />
+            </div>
           </>
         )}
       </main>
 
-      <FooterSection
-        categories={categories}
-        language={language}
-        onQuickSearch={handleQuickSearch}
-        onSelectCategory={handleSelectCategory}
-        onNavigateSection={scrollToSection}
-        onOpenTracking={() => openTrackingPage()}
-        onSecretAdminTrigger={() => setAdminOpen(true)}
-      />
+      <div data-scroll-section className="scroll-reveal-section min-[1500px]:pointer-events-none">
+        <FooterSection
+          categories={categories}
+          language={language}
+          onQuickSearch={handleQuickSearch}
+          onSelectCategory={handleSelectCategory}
+          onNavigateSection={scrollToSection}
+          onOpenTracking={() => openTrackingPage()}
+          onSecretAdminTrigger={() => setAdminOpen(true)}
+        />
+      </div>
 
       {/* Interactive Drawers & Modals (Code-Split Lazy Chunks) */}
       <Suspense
@@ -2105,6 +2249,7 @@ export default function App() {
             categories={categories}
             activeCategory={activeCategory}
             isSignedIn={Boolean(authUser)}
+            rewardBalance={rewardBalance}
             userEmail={authUser?.email}
             userPhone={authUser?.phoneNumber}
             onClose={() => setSidebarOpen(false)}
@@ -2491,14 +2636,15 @@ export default function App() {
 
           {toastProduct && (
             <div
+              key={`${toastProduct.name}-${toastProduct.qty}-${toastProduct.status}`}
               role="status"
               className="pointer-events-auto animate-toast-slide bg-[#071A3B] text-white rounded-xl shadow-2xl border border-white/15 p-3.5 flex items-center justify-between gap-3"
             >
               <div className="flex items-center gap-2.5 min-w-0">
                 {toastProduct.status === 'added' || toastProduct.status === 'info' ? (
-                  <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0" />
+                  <CheckCircle2 className="animate-icon-pop w-5 h-5 text-emerald-400 shrink-0" />
                 ) : (
-                  <AlertTriangle className="w-5 h-5 text-amber-400 shrink-0" />
+                  <AlertTriangle className="animate-spring-pop w-5 h-5 text-amber-400 shrink-0" />
                 )}
                 <div className="min-w-0">
                   <p className="text-xs font-bold truncate">{toastProduct.name}</p>

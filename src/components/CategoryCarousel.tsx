@@ -104,7 +104,7 @@ export const CategoryCarousel: React.FC<CategoryCarouselProps> = ({
       <div className="relative z-20 pointer-events-auto w-full max-w-[1440px] mx-auto bg-gradient-to-b from-[#F5F8FC] via-[#F3F7FC] to-[#F5F8FC] min-[1500px]:border-x min-[1500px]:border-slate-200/90 px-4 sm:px-6 lg:px-10 py-9 sm:py-12">
         <Reveal>
           {/* Editorial Section Header */}
-          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-6 sm:mb-8">
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 md:gap-4 mb-4 md:mb-8">
             <div className="max-w-2xl">
               <div className="inline-flex items-center gap-2 mb-1.5">
                 <span className="h-[2px] w-5 bg-[#087BFF]" aria-hidden="true" />
@@ -115,7 +115,7 @@ export const CategoryCarousel: React.FC<CategoryCarouselProps> = ({
               <h2 className="font-hero text-2xl sm:text-[32px] font-extrabold text-[#071A3D] tracking-[-0.025em] leading-[1.14] [text-wrap:balance]">
                 Shop by Category
               </h2>
-              <p className="mt-1.5 text-sm text-[#475569] leading-relaxed">
+              <p className="hidden md:block mt-1.5 text-sm text-[#475569] leading-relaxed">
                 Everything you need to build, prototype and bring your engineering ideas to life.
               </p>
             </div>
@@ -134,8 +134,8 @@ export const CategoryCarousel: React.FC<CategoryCarouselProps> = ({
             </a>
           </div>
 
-          {/* Balanced 4-Column Architectural Category Grid */}
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3.5 sm:gap-5">
+          {/* Balanced 3-Column Mobile / 3-to-4-Column Desktop Architectural Category Grid */}
+          <div className="grid grid-cols-3 md:grid-cols-3 lg:grid-cols-4 gap-2 md:gap-5">
             {visibleCategories.map((category, idx) => {
               const isSelected = activeCategory === category.id;
               const isFeaturedDept = idx < 2;
@@ -171,7 +171,7 @@ export const CategoryCarousel: React.FC<CategoryCarouselProps> = ({
                     onSelectCategory(isSelected ? 'all' : category.id);
                   }}
                   style={{ ['--stagger-delay' as string]: `${Math.min(idx * 32, 224)}ms` }}
-                  className={`animate-stagger-scale motion-card-rich group h-full flex-col text-left overflow-hidden rounded-2xl border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087BFF] focus-visible:ring-offset-2 focus-visible:ring-offset-[#F3F7FC] ${visibilityClass} ${
+                  className={`animate-stagger-scale motion-card-rich group h-full flex-col text-left overflow-hidden rounded-xl md:rounded-2xl border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087BFF] focus-visible:ring-offset-2 focus-visible:ring-offset-[#F3F7FC] ${visibilityClass} ${
                     isSelected
                       ? 'animate-kinetic-glow bg-[#071A3D] border-[#087BFF] text-white shadow-[0_14px_30px_-12px_rgba(8,123,255,0.32)] -translate-y-0.5'
                       : isFeaturedDept
@@ -180,7 +180,7 @@ export const CategoryCarousel: React.FC<CategoryCarouselProps> = ({
                   }`}
                 >
                   {/* Uniform Studio Image Frame */}
-                  <div className="card-shine card-scan relative w-full aspect-[4/3] bg-[#F7FAFE] overflow-hidden border-b border-slate-100/90 shrink-0 flex items-center justify-center">
+                  <div className="card-shine card-scan relative w-full aspect-[5/4] md:aspect-[4/3] bg-[#F7FAFE] overflow-hidden border-b border-slate-100/90 shrink-0 flex items-center justify-center">
                     {imgSrc ? (
                       <img
                         src={imgSrc}
@@ -196,11 +196,11 @@ export const CategoryCarousel: React.FC<CategoryCarouselProps> = ({
                         className="w-full h-full object-contain object-center block transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:scale-[1.06]"
                       />
                     ) : (
-                      <div className="flex flex-col items-center justify-center gap-1.5 text-slate-400 px-3 text-center">
-                        <div className="w-11 h-11 rounded-xl bg-white border border-slate-200/90 flex items-center justify-center">
-                          <ImageIcon className="motion-icon-tilt w-5 h-5 text-slate-400" strokeWidth={1.6} />
+                      <div className="flex flex-col items-center justify-center gap-1 md:gap-1.5 text-slate-400 px-1.5 md:px-3 text-center">
+                        <div className="w-8 h-8 md:w-11 md:h-11 rounded-lg md:rounded-xl bg-white border border-slate-200/90 flex items-center justify-center">
+                          <ImageIcon className="motion-icon-tilt w-4 h-4 md:w-5 md:h-5 text-slate-400" strokeWidth={1.6} />
                         </div>
-                        <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                        <span className="font-mono text-[8.5px] md:text-[10px] font-semibold uppercase tracking-wider text-slate-500 line-clamp-1">
                           {category.name}
                         </span>
                       </div>
@@ -208,11 +208,11 @@ export const CategoryCarousel: React.FC<CategoryCarouselProps> = ({
                   </div>
 
                   {/* Balanced Card Body */}
-                  <div className="flex-1 p-3.5 sm:p-4.5 flex flex-col justify-between min-w-0">
+                  <div className="flex-1 p-2 md:p-4.5 flex flex-col justify-between min-w-0">
                     <div>
-                      <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-start justify-between gap-1 md:gap-2">
                         <h3
-                          className={`font-hero text-[13.5px] sm:text-[15.5px] font-bold leading-snug tracking-[-0.01em] line-clamp-2 transition-all duration-200 group-hover:translate-x-0.5 ${
+                          className={`font-hero text-[11px] min-[390px]:text-[11.5px] md:text-[15.5px] font-bold leading-tight md:leading-snug tracking-[-0.01em] line-clamp-2 transition-all duration-200 group-hover:translate-x-0.5 ${
                             isSelected ? 'text-white' : 'text-[#071A3D] group-hover:text-[#087BFF]'
                           }`}
                         >
@@ -220,7 +220,7 @@ export const CategoryCarousel: React.FC<CategoryCarouselProps> = ({
                         </h3>
                       </div>
                       <p
-                        className={`mt-1 text-[11.5px] sm:text-[12.5px] leading-relaxed line-clamp-2 ${
+                        className={`hidden md:block mt-1 text-[11.5px] sm:text-[12.5px] leading-relaxed line-clamp-2 ${
                           isSelected ? 'text-slate-300' : 'text-[#475569]'
                         }`}
                       >
@@ -229,13 +229,13 @@ export const CategoryCarousel: React.FC<CategoryCarouselProps> = ({
                     </div>
 
                     <div
-                      className={`mt-3 pt-2.5 border-t flex items-center justify-between gap-2 ${
+                      className={`mt-1.5 md:mt-3 pt-1.5 md:pt-2.5 border-t flex items-center justify-between gap-1 md:gap-2 ${
                         isSelected ? 'border-white/15' : 'border-slate-100'
                       }`}
                     >
                       <div className="min-w-0 flex items-center gap-1.5 truncate">
                         <span
-                          className={`font-mono text-[11px] font-semibold tabular-nums transition-colors ${
+                          className={`font-mono text-[9.5px] md:text-[11px] font-semibold tabular-nums transition-colors truncate ${
                             isSelected
                               ? 'text-[#00CFFF]'
                               : isFeaturedDept
@@ -249,12 +249,12 @@ export const CategoryCarousel: React.FC<CategoryCarouselProps> = ({
                           <>
                             <span
                               aria-hidden="true"
-                              className={isSelected ? 'text-white/35' : 'text-slate-300'}
+                              className={`hidden md:inline ${isSelected ? 'text-white/35' : 'text-slate-300'}`}
                             >
                               ·
                             </span>
                             <span
-                              className={`font-mono text-[10.5px] font-medium tabular-nums truncate ${
+                              className={`hidden md:inline font-mono text-[10.5px] font-medium tabular-nums truncate ${
                                 isSelected ? 'text-blue-200' : 'text-[#64748B]'
                               }`}
                             >
@@ -265,7 +265,7 @@ export const CategoryCarousel: React.FC<CategoryCarouselProps> = ({
                       </div>
 
                       <span
-                        className={`inline-flex items-center justify-center w-7 h-7 rounded-full transition-all duration-300 group-hover:scale-110 ${
+                        className={`hidden md:inline-flex items-center justify-center w-7 h-7 rounded-full transition-all duration-300 group-hover:scale-110 ${
                           isSelected
                             ? 'bg-white/15 text-[#00CFFF]'
                             : 'bg-[#F3F7FC] text-[#071A3D] group-hover:bg-[#087BFF] group-hover:text-white'

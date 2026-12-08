@@ -1678,7 +1678,10 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                           <div className="text-right">
                             {getBulkDiscountPercent(item.quantity) > 0 ? (
                               <>
-                                <span className="font-mono text-sm font-extrabold text-emerald-700 tabular-nums block leading-tight">
+                                <span
+                                  key={`bulk-${item.quantity}`}
+                                  className="animate-price-flash font-mono text-sm font-extrabold text-emerald-700 tabular-nums block leading-tight"
+                                >
                                   ৳{(getBulkUnitPrice(item.product.price, item.quantity) * item.quantity).toLocaleString('en-IN')}
                                 </span>
                                 <span className="font-mono text-[10px] text-[#64748B] tabular-nums">
@@ -1687,7 +1690,10 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                               </>
                             ) : (
                               <>
-                                <span className="font-mono text-sm font-extrabold text-[#071A3B] tabular-nums block leading-tight">
+                                <span
+                                  key={`std-${item.quantity}`}
+                                  className="animate-price-flash font-mono text-sm font-extrabold text-[#071A3B] tabular-nums block leading-tight"
+                                >
                                   ৳{(item.product.price * item.quantity).toLocaleString('en-IN')}
                                 </span>
                                 {item.quantity > 1 && (
@@ -1711,15 +1717,15 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                   <button
                     type="button"
                     onClick={handleShareCartLink}
-                    className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 bg-[#F5F8FC] hover:border-[#0866F5] text-xs font-semibold text-[#071A3B] transition-colors cursor-pointer"
+                    className="motion-press flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 bg-[#F5F8FC] hover:border-[#0866F5] text-xs font-semibold text-[#071A3B] transition-colors cursor-pointer"
                   >
-                    <Share2 className="w-3.5 h-3.5 text-[#0866F5]" />
+                    <Share2 className={`w-3.5 h-3.5 text-[#0866F5] ${shareCopied ? 'animate-icon-pop' : ''}`} />
                     <span>{shareCopied ? t(language, 'cart.copiedLink') : t(language, 'cart.shareCart')}</span>
                   </button>
                   <button
                     type="button"
                     onClick={() => setQuoteFormOpen((prev) => !prev)}
-                    className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-[#071A3B] bg-[#071A3B] hover:bg-[#0866F5] hover:border-[#0866F5] text-xs font-semibold text-white transition-colors cursor-pointer"
+                    className="motion-press flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-[#071A3B] bg-[#071A3B] hover:bg-[#0866F5] hover:border-[#0866F5] text-xs font-semibold text-white transition-colors cursor-pointer"
                   >
                     <FileText className="w-3.5 h-3.5" />
                     <span>{t(language, 'cart.officialQuote')}</span>
@@ -1727,7 +1733,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                 </div>
 
                 {quoteFormOpen && (
-                  <form onSubmit={handleDownloadLabQuotation} className="pt-2 border-t border-slate-100 space-y-2">
+                  <form onSubmit={handleDownloadLabQuotation} className="animate-accordion-reveal pt-2 border-t border-slate-100 space-y-2">
                     <input
                       type="text"
                       value={quoteInstitution}

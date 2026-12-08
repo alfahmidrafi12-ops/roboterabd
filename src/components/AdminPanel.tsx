@@ -61,6 +61,7 @@ import {
 } from '../lib/visitorTracker';
 import { isValidHttpUrl, resolveProductVideo } from '../lib/video';
 import { getProductGalleryOptions, MAX_PRODUCT_GALLERY_IMAGES } from '../lib/productMedia';
+import { sanitizeSafeExternalHref } from '../lib/security';
 import {
   ADMIN_EMAIL,
   clearVisitorLogs,
@@ -5138,17 +5139,30 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                 {' · '}
                                 Est: <strong className="font-mono text-[#0057E7] tabular-nums">৳{q.estimatedBdt.toLocaleString('en-IN')}</strong>
                               </p>
-                              {q.fileLink && (
-                                <a
-                                  href={q.fileLink}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  className="inline-flex items-center gap-1 text-xs text-[#0057E7] hover:underline font-mono break-all"
-                                >
-                                  <ExternalLink className="w-3 h-3 shrink-0" />
-                                  <span>{q.fileLink}</span>
-                                </a>
-                              )}
+                              {(() => {
+                                const safeQuoteHref = sanitizeSafeExternalHref(q.fileLink);
+                                if (safeQuoteHref) {
+                                  return (
+                                    <a
+                                      href={safeQuoteHref}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="inline-flex items-center gap-1 text-xs text-[#0057E7] hover:underline font-mono break-all"
+                                    >
+                                      <ExternalLink className="w-3 h-3 shrink-0" />
+                                      <span>{q.fileLink}</span>
+                                    </a>
+                                  );
+                                }
+                                if (q.fileLink) {
+                                  return (
+                                    <p className="text-xs text-slate-500 font-mono break-all">
+                                      {q.fileLink}
+                                    </p>
+                                  );
+                                }
+                                return null;
+                              })()}
                               {q.notes && (
                                 <p className="text-xs text-slate-500 bg-slate-50 rounded-lg px-3 py-2 border border-slate-100">
                                   {q.notes}

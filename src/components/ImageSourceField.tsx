@@ -1,5 +1,6 @@
 import React, { useRef, useState } from 'react';
 import { Image as ImageIcon, RotateCcw, Upload } from 'lucide-react';
+import { isSafeImageUrl } from '../lib/security';
 
 interface ImageSourceFieldProps {
   label: string;
@@ -79,6 +80,13 @@ export const ImageSourceField: React.FC<ImageSourceFieldProps> = ({
     e.target.value = '';
     if (!file) return;
     setError('');
+    if (
+      file.type.toLowerCase() === 'image/svg+xml' ||
+      file.name.toLowerCase().endsWith('.svg')
+    ) {
+      setError('SVG files are disabled for security. Please upload PNG, JPG, or WebP.');
+      return;
+    }
     setCompressing(true);
     try {
       const compressed = await compressImageFile(file, maxDimension, maxChars);
@@ -120,7 +128,7 @@ export const ImageSourceField: React.FC<ImageSourceFieldProps> = ({
 
       <div className="flex items-center gap-2">
         <div className="w-12 h-10 rounded-lg border border-slate-200 bg-[#F6F8FB] overflow-hidden flex items-center justify-center shrink-0">
-          {hasValue ? (
+          {hasValue && isSafeImageUrl(value) ? (
             <img
               src={value}
               alt={label}
@@ -136,9 +144,19 @@ export const ImageSourceField: React.FC<ImageSourceFieldProps> = ({
           type="text"
           value={value}
           onChange={(e) => {
-            setError('');
             const next = e.target.value;
-            onChange(next.trim() ? next : undefined);
+            const trimmed = next.trim();
+            if (/^(javascript|vbscript|data:text\/|data:image\/svg\+xml)/i.test(trimmed) || trimmed.startsWith('//')) {
+              setError('Unsafe URI scheme blocked. Use https://, /assets/..., or raster image upload.');
+              return;
+            }
+            setError('');
+            onChange(trimmed ? next : undefined);
+          }}
+          onBlur={() => {
+            if (value.trim() && !isSafeImageUrl(value)) {
+              setError('Enter a valid https:// URL, /assets/ path, or upload a PNG/JPG/WebP file.');
+            }
           }}
           placeholder={placeholder}
           className="flex-1 min-w-0 h-9 px-3 rounded-lg border border-slate-200 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-blue-600"
@@ -147,7 +165,7 @@ export const ImageSourceField: React.FC<ImageSourceFieldProps> = ({
         <input
           ref={fileInputRef}
           type="file"
-          accept="image/*"
+          accept="image/png,image/jpeg,image/webp,image/gif,image/avif"
           onChange={handleFileChange}
           className="hidden"
         />
