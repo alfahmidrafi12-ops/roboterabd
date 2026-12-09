@@ -1818,7 +1818,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     updates: 'top',
     'site-images': 'top',
     alerts: 'best-selling',
-    'quotes-reviews': 'maker-hub',
+    'quotes-reviews': 'best-selling',
     admins: 'top',
   };
 
@@ -3156,9 +3156,20 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               {activeTab === 'banners' && (
                 <div className="space-y-5">
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                    <p className="text-xs text-slate-600">
-                      Manage banners shown in the dual-screen 16:9 display wall. Recommended banner size: <strong className="font-mono text-[#071A3B]">1280 × 720 px (16:9)</strong> — rendered completely uncropped.
-                    </p>
+                    <div className="space-y-1">
+                      <p className="text-xs text-slate-600">
+                        Manage top campaign banners shown on both PC &amp; Mobile (rendered uncropped, contain fit).
+                      </p>
+                      <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-mono">
+                        <span className="px-2 py-0.5 rounded bg-[#EFF6FF] border border-blue-200 text-[#0057E7] font-semibold">
+                          PC Size: 1000 × 340 px (≈ 3:1 Wide)
+                        </span>
+                        <span className="px-2 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-800 font-semibold">
+                          Mobile Size: 720 × 260 px (≈ 2.8:1)
+                        </span>
+                        <span className="text-slate-500">· Single 1200 × 420 px fits both cleanly</span>
+                      </div>
+                    </div>
                     <button
                       type="button"
                       onClick={openNewBanner}
@@ -3856,9 +3867,10 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                       1. Main Hero Banner &amp; Text
                     </h4>
                     <ImageSourceField
-                      label="Main Hero Showcase Image"
-                      sizeSpec="1280 × 800 px (or 1600 × 1000 px) · Aspect Ratio 16:10 (Landscape)"
-                      helperText="Displayed inside a 16:10 full-bleed showcase stage (cover fit). Leave blank to use the default studio showcase."
+                      label="Main Hero Showcase Image (Backup / Hidden on Storefront)"
+                      pcSizeSpec="PC: 1280 × 800 px (16:10)"
+                      mobileSizeSpec="Mobile: 720 × 450 px (16:10)"
+                      helperText="Campaign Banners currently replace the Hero section on both PC & Mobile. Upload here only as backup."
                       value={draftSiteSettings.heroImageUrl}
                       defaultValue=""
                       maxDimension={1280}
@@ -3962,8 +3974,9 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                       <ImageSourceField
                         label="Discount Full Banner Image"
-                        sizeSpec="1280 × 360 px · Aspect Ratio ~16:5 (Wide Strip)"
-                        helperText="Renders full width with zero cropping (max height 360 px, contain fit)."
+                        pcSizeSpec="PC: 1280 × 220 px (Wide Strip · max 220px)"
+                        mobileSizeSpec="Mobile: 720 × 150 px (Slim Strip · max 150px)"
+                        helperText="Shown at top of Offer Claim card on PC (max 220 px tall) & Mobile (max 150 px tall) with zero cropping."
                         value={draftSiteSettings.discountBannerImageUrl}
                         maxDimension={1280}
                         maxChars={150000}
@@ -3984,8 +3997,9 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                         <ImageSourceField
                           key={post.id}
                           label={post.title}
-                          sizeSpec="800 × 500 px · Aspect Ratio 16:10 (Landscape)"
-                          helperText="Displayed uncropped inside a 16:10 card frame (contain fit)."
+                          pcSizeSpec="PC: 800 × 500 px (16:10 Landscape)"
+                          mobileSizeSpec="Mobile: Hidden on phone (<768px)"
+                          helperText="Displayed uncropped inside a 16:10 card frame on PC (contain fit)."
                           value={draftSiteSettings.blogImages?.[post.id]}
                           maxDimension={800}
                           maxChars={90000}
@@ -5712,10 +5726,20 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
 
                         <ImageSourceField
                           label={idx === 0 ? 'Primary Product Photo' : `Gallery Photo #${idx + 1}`}
-                          sizeSpec={
+                          pcSizeSpec={
                             idx === 0
-                              ? '800 × 800 px (1:1 Square) or 800 × 600 px (4:3)'
-                              : 'Up to 820px compressed upload or https:// image URL'
+                              ? 'PC: 800 × 800 px (1:1 · Card 164px / Modal 520px)'
+                              : 'PC: 800 × 800 px (1:1 Gallery)'
+                          }
+                          mobileSizeSpec={
+                            idx === 0
+                              ? 'Mobile: 500 × 500 px (1:1 · Card 134px)'
+                              : 'Mobile: 500 × 500 px (1:1 Gallery)'
+                          }
+                          helperText={
+                            idx === 0
+                              ? 'Square 1:1 (or 4:3) photo on clean light background fits PC cards, Deal cards (96×96), Modal & Mobile grid with zero cropping.'
+                              : 'Max 820 px compressed upload or https:// image URL.'
                           }
                           value={slot.imageUrl}
                           maxDimension={editingGallery.length > 1 ? 820 : 1000}
@@ -6118,8 +6142,9 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               <div className="sm:col-span-2">
                 <ImageSourceField
                   label="Custom Banner Image"
-                  sizeSpec="1280 × 720 px · Aspect Ratio 16:9 (Widescreen)"
-                  helperText="Displays inside a 16:9 campaign viewport with zero cropping (contain fit)."
+                  pcSizeSpec="PC: 1000 × 340 px (≈ 3:1 Wide Banner · max 340px)"
+                  mobileSizeSpec="Mobile: 720 × 260 px (≈ 2.8:1 Slim · max 260px)"
+                  helperText="Renders uncropped (contain fit) on both PC and Mobile. Use a 1200 × 420 px wide image for sharpest look across both screens."
                   value={editingBanner.imageUrl}
                   maxDimension={1280}
                   maxChars={180000}
@@ -6267,8 +6292,9 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               <div className="sm:col-span-2">
                 <ImageSourceField
                   label="Custom Category Image (Upload or URL)"
-                  sizeSpec="800 × 600 px · Aspect Ratio 4:3 (or 600 × 600 px 1:1)"
-                  helperText="Displayed uncropped inside a 4:3 category card (contain fit). Set Fallback Icon above to None to show only this image."
+                  pcSizeSpec="PC: 400 × 400 px (1:1 · Header Index 28×28)"
+                  mobileSizeSpec="Mobile: 256 × 256 px (1:1 Square)"
+                  helperText="Shown in Header Catalogue Index menu (28×28 px) and category previews with contain fit. Set Fallback Icon to None to show only this image."
                   value={editingCategory.imageUrl}
                   maxDimension={800}
                   maxChars={140000}

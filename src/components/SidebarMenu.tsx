@@ -1,7 +1,6 @@
 import React from 'react';
 import {
   ChevronRight,
-  Cpu,
   LayoutGrid,
   MessageCircle,
   PackageSearch,
@@ -32,7 +31,6 @@ interface SidebarMenuProps {
   onOpenAuth: () => void;
   onOpenAdmin: () => void;
   onOpenTracking: () => void;
-  onOpenMakerHub?: () => void;
 }
 
 export const SidebarMenu: React.FC<SidebarMenuProps> = ({
@@ -49,7 +47,6 @@ export const SidebarMenu: React.FC<SidebarMenuProps> = ({
   onOpenAuth,
   onOpenAdmin,
   onOpenTracking,
-  onOpenMakerHub,
 }) => {
   if (!isOpen) return null;
 
@@ -279,20 +276,6 @@ export const SidebarMenu: React.FC<SidebarMenuProps> = ({
           </nav>
 
           <div className="p-4 border-t border-slate-200 bg-[#F1F5F9] space-y-2.5">
-            {onOpenMakerHub && (
-              <button
-                type="button"
-                onClick={() => {
-                  onClose();
-                  onOpenMakerHub();
-                }}
-                className="motion-press group w-full flex items-center gap-2.5 px-3.5 py-2.5 rounded-lg bg-white border border-slate-200 hover:border-[#0866F5]/60 text-xs font-semibold text-[#071A3D] transition-colors"
-              >
-                <Cpu className="motion-icon-tilt w-4 h-4 text-[#0866F5] shrink-0" />
-                <span>{t(language, 'nav.makerHub')} · BOM &amp; 3D Print</span>
-              </button>
-            )}
-
             <PWAInstallButton variant="sidebar" />
 
             <button

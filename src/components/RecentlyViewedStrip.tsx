@@ -57,7 +57,13 @@ export const RecentlyViewedStrip: React.FC<RecentlyViewedStripProps> = ({
             return (
               <div
                 key={product.id}
-                className="motion-card-rich group min-w-[215px] max-w-[230px] snap-start bg-white border border-slate-200/90 hover:border-[#087BFF]/70 rounded-2xl p-3.5 flex flex-col justify-between shrink-0 shadow-[0_4px_14px_-8px_rgba(7,26,61,0.08)] hover:shadow-[0_16px_30px_-14px_rgba(8,123,255,0.16)]"
+                onClick={(e) => {
+                  const target = e.target as HTMLElement | null;
+                  if (target?.closest('button, a')) return;
+                  playTapSound();
+                  onSelectProduct(product);
+                }}
+                className="motion-card-rich group cursor-pointer min-w-[215px] max-w-[230px] snap-start bg-white border border-slate-200/90 hover:border-[#087BFF]/70 rounded-2xl p-3.5 flex flex-col justify-between shrink-0 shadow-[0_4px_14px_-8px_rgba(7,26,61,0.08)] hover:shadow-[0_16px_30px_-14px_rgba(8,123,255,0.16)]"
               >
                 <div>
                   <div className="card-shine card-scan relative h-28 w-full bg-[#F7FAFE] border border-slate-100 rounded-xl overflow-hidden mb-3">
@@ -139,7 +145,10 @@ export const RecentlyViewedStrip: React.FC<RecentlyViewedStripProps> = ({
                   <button
                     type="button"
                     disabled={!inStock}
-                    onClick={() => onAddToCart(product, 1)}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onAddToCart(product, 1);
+                    }}
                     className={`cta-sheen motion-press inline-flex items-center gap-1 px-2.5 h-8 rounded-xl text-[11px] font-bold uppercase tracking-wider transition-colors ${
                       inStock
                         ? 'bg-[#071A3D] hover:bg-[#087BFF] text-white cursor-pointer'

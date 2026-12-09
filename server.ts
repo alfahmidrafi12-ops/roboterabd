@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import express, { NextFunction, Request, Response } from 'express';
+import { GoogleGenAI, Type } from '@google/genai';
 
 const API_RATE_WINDOW_MS = 60_000;
 const API_RATE_MAX_REQUESTS = 60;
@@ -91,6 +92,8 @@ function securityHeadersMiddleware(req: Request, res: Response, next: NextFuncti
   next();
 }
 
+const ALLOWED_IMAGE_MIME_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
+
 async function startServer() {
   const app = express();
   const httpServer = http.createServer(app);
@@ -99,10 +102,187 @@ async function startServer() {
 
   app.use(securityHeadersMiddleware);
   app.use('/api', apiRateLimiter);
-  app.use(express.json({ limit: '512kb' }));
+  app.use(express.json({ limit: '2mb' }));
 
   app.get('/api/health', (_req, res) => {
     res.json({ ok: true });
+  });
+
+  app.post('/api/search-by-image', async (req, res) => {
+    const apiKey = process.env.GEMINI_API_KEY?.trim();
+    if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
+      res.status(503).json({
+        error: 'Photo search is not configured yet. Please set GEMINI_API_KEY in Settings > Secrets.',
+      });
+      return;
+    }
+
+    const body = (req.body || {}) as {
+      imageBase64?: unknown;
+      mimeType?: unknown;
+      catalog?: unknown;
+    };
+
+    if (typeof body.imageBase64 !== 'string' || !body.imageBase64.trim()) {
+      res.status(400).json({ error: 'A valid image payload is required for photo search.' });
+      return;
+    }
+
+    const rawBase64 = body.imageBase64.includes(',')
+      ? body.imageBase64.slice(body.imageBase64.indexOf(',') + 1).trim()
+      : body.imageBase64.trim();
+
+    if (rawBase64.length > 1_800_000) {
+      res.status(413).json({ error: 'Image is too large. Please upload a smaller photo.' });
+      return;
+    }
+
+    const mimeType =
+      typeof body.mimeType === 'string' && ALLOWED_IMAGE_MIME_TYPES.has(body.mimeType)
+        ? body.mimeType
+        : 'image/jpeg';
+
+    const catalogItems = Array.isArray(body.catalog)
+      ? body.catalog
+          .slice(0, 180)
+          .filter(
+            (item): item is { id: string; sku?: string; name: string; categoryLabel?: string } =>
+              Boolean(item && typeof item === 'object' && typeof (item as { id?: unknown }).id === 'string' && typeof (item as { name?: unknown }).name === 'string')
+          )
+      : [];
+
+    const validIds = new Set(catalogItems.map((c) => c.id));
+    const catalogContext = catalogItems
+      .map(
+        (c) =>
+          `${c.id} | ${String(c.sku || '').slice(0, 32)} | ${c.name.slice(0, 90)} | ${String(c.categoryLabel || '').slice(0, 48)}`
+      )
+      .join('\n');
+
+    try {
+      const ai = new GoogleGenAI({
+        apiKey,
+        httpOptions: {
+          headers: {
+            'User-Agent': 'aistudio-build',
+          },
+        },
+      });
+
+      const response = await ai.models.generateContent({
+        model: 'gemini-4-hydrogen',
+        contents: {
+          parts: [
+            {
+              inlineData: {
+                mimeType,
+                data: rawBase64,
+              },
+            },
+            {
+              text:
+                `Identify the robotics or electronics hardware product/component shown in this image and match it against our Robotera BD store catalog below.\n` +
+                `Catalog entries (format: id | sku | name | category):\n${catalogContext || 'No catalog entries provided.'}`,
+            },
+          ],
+        },
+        config: {
+          systemInstruction:
+            'You are a robotics & embedded electronics catalog matcher for Robotera BD. ' +
+            'Identify the visible component, module, sensor, microcontroller, actuator, battery, or tool accurately. ' +
+            'Return matchedProductIds sorted by best match (up to 8 IDs taken strictly from the provided catalog IDs; leave empty if nothing matches), ' +
+            'a concise identifiedComponent name, a short categoryHint, 2-5 concise technical searchKeywords (e.g. "ESP32", "LiDAR", "Servo", "BMS"), and a 1-sentence confidenceNote.',
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              identifiedComponent: {
+                type: Type.STRING,
+                description: 'Specific electronics or robotics component shown in the photo.',
+              },
+              categoryHint: {
+                type: Type.STRING,
+                description: 'Most likely hardware category.',
+              },
+              searchKeywords: {
+                type: Type.ARRAY,
+                items: { type: Type.STRING },
+                description: '2 to 5 concise hardware keywords for catalog search.',
+              },
+              matchedProductIds: {
+                type: Type.ARRAY,
+                items: { type: Type.STRING },
+                description: 'Exact catalog IDs from the provided list that match the photo.',
+              },
+              confidenceNote: {
+                type: Type.STRING,
+                description: 'Brief 1-sentence visual identification summary.',
+              },
+            },
+            required: ['identifiedComponent', 'categoryHint', 'searchKeywords', 'matchedProductIds', 'confidenceNote'],
+          },
+        },
+      });
+
+      const rawJson = (response.text ?? '{}').trim();
+      const parsed = JSON.parse(rawJson) as {
+        identifiedComponent?: unknown;
+        categoryHint?: unknown;
+        searchKeywords?: unknown;
+        matchedProductIds?: unknown;
+        confidenceNote?: unknown;
+      };
+
+      const matchedProductIds = Array.isArray(parsed.matchedProductIds)
+        ? parsed.matchedProductIds
+            .filter((id): id is string => typeof id === 'string' && validIds.has(id))
+            .slice(0, 10)
+        : [];
+
+      const searchKeywords = Array.isArray(parsed.searchKeywords)
+        ? parsed.searchKeywords
+            .filter((kw): kw is string => typeof kw === 'string' && kw.trim().length > 0)
+            .map((kw) => kw.trim().slice(0, 36))
+            .slice(0, 6)
+        : [];
+
+      res.json({
+        identifiedComponent:
+          typeof parsed.identifiedComponent === 'string' && parsed.identifiedComponent.trim()
+            ? parsed.identifiedComponent.trim().slice(0, 90)
+            : 'Electronics Component',
+        categoryHint:
+          typeof parsed.categoryHint === 'string' ? parsed.categoryHint.trim().slice(0, 60) : '',
+        searchKeywords,
+        matchedProductIds,
+        confidenceNote:
+          typeof parsed.confidenceNote === 'string'
+            ? parsed.confidenceNote.trim().slice(0, 180)
+            : '',
+      });
+    } catch (err: unknown) {
+      console.error('Gemini photo search error:', err);
+      const errObj = err as { status?: number; message?: string };
+      const status = typeof errObj?.status === 'number' ? errObj.status : 500;
+      const msg = String(errObj?.message || '');
+
+      if (status === 400 || status === 403 || msg.includes('API_KEY_INVALID') || msg.includes('PERMISSION_DENIED')) {
+        res.status(status === 400 ? 400 : 403).json({
+          error: 'Gemini API key is missing or invalid. Please check GEMINI_API_KEY in Settings > Secrets.',
+        });
+        return;
+      }
+      if (status === 429 || msg.includes('RESOURCE_EXHAUSTED')) {
+        res.status(429).json({
+          error: 'Photo search quota reached. Please wait a moment and try again.',
+        });
+        return;
+      }
+
+      res.status(502).json({
+        error: 'Unable to analyze this photo right now. Please try another clear photo or keyword search.',
+      });
+    }
   });
 
   app.use('/api', (_req, res) => {
@@ -123,7 +303,19 @@ async function startServer() {
   } else {
     const distDir = path.resolve(process.cwd(), 'dist');
     const fallbackHtml = path.join(distDir, 'index.html');
-    app.use(express.static(distDir, { extensions: ['html'], dotfiles: 'ignore' }));
+    app.use(
+      express.static(distDir, {
+        extensions: ['html'],
+        dotfiles: 'ignore',
+        setHeaders: (res, filePath) => {
+          if (filePath.endsWith('.html')) {
+            res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+          } else if (filePath.includes(`${path.sep}assets${path.sep}`)) {
+            res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+          }
+        },
+      })
+    );
     app.get('*', (req, res, next) => {
       if (req.path.startsWith('/api/')) {
         next();
@@ -142,6 +334,7 @@ async function startServer() {
         isConfined && fs.existsSync(candidateHtml) ? candidateHtml : fallbackHtml;
 
       if (fs.existsSync(targetHtml)) {
+        res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
         res.sendFile(targetHtml);
       } else {
         res.status(404).send('Build output not found. Run npm run build first.');

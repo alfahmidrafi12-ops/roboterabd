@@ -657,7 +657,7 @@ export const BLOG_POSTS: BlogPost[] = [
     id: 'ros2-lidar-esp32-rover',
     title: 'Building a ROS2 Autonomous Rover with RPLIDAR A1M8 & ESP32-S3',
     category: 'Robotics Engineering',
-    date: 'Nov 12, 2026',
+    date: '12 Nov 2026',
     readTime: '6 min read',
     author: 'Tanvir Ahmed, Lead Mechatronics Engineer',
     excerpt:
@@ -668,12 +668,65 @@ export const BLOG_POSTS: BlogPost[] = [
       'Mount the SLAMTEC RPLIDAR A1M8 at least 12cm above the top deck so wheel arches and wiring harnesses never enter the 360-degree scan plane. Power the LiDAR motor separately through a clean 5V 3A buck converter like the XL4015 rather than drawing current directly from the Raspberry Pi GPIO header.',
       'Using micro-ROS over USB-C serial at 921600 baud keeps odometry latency under 4ms, giving Nav2 clean transform trees for tight corridor navigation.',
     ],
+    sections: [
+      {
+        heading: 'Why split real-time PID from ROS2 SLAM?',
+        paragraphs: [
+          'Running wheel encoders directly inside Linux introduces scheduling jitter whenever Nav2 costmaps or RViz spike CPU usage. By offloading quadrature pulse counting and 1kHz PID motor loops to an ESP32-S3, your robot tracks velocity commands smoothly even under heavy mapping load.',
+          'The Raspberry Pi 5 handles only SLAM Toolbox, AMCL localization, and path planning while streaming Twist velocity commands over USB-C serial at 921600 baud.',
+        ],
+      },
+      {
+        heading: 'Key hardware setup rules in our Dhaka lab',
+        numberedPoints: [
+          {
+            lead: 'Isolate the LiDAR 5V rail.',
+            body: 'The SLAMTEC RPLIDAR A1M8 motor pulls sudden startup spikes around 600–800mA. Feed it from an external XL4015 5V buck converter rather than the Raspberry Pi USB bus so you never trigger under-voltage throttling.',
+          },
+          {
+            lead: 'Keep 12cm vertical clearance.',
+            body: 'Mount the LiDAR on aluminium standoffs above antenna masts and battery straps so nothing blocks the horizontal 360-degree laser scan plane.',
+          },
+          {
+            lead: 'Lock USB device rules with udev.',
+            body: 'Assign persistent /dev/rplidar and /dev/esp32_base symlinks so boot order never swaps motor serial ports with your laser scanner.',
+          },
+        ],
+      },
+    ],
+    comparisonTable: {
+      title: 'Rover Controller & LiDAR Stack Comparison (Bangladesh Stock)',
+      columns: ['Setup Tier', 'Compute + MCU', 'Scan / Odometry', 'Typical BD Cost'],
+      rows: [
+        { cells: ['Starter Line + Ultrasonic', 'Arduino Uno + HC-SR04P', '1D front arc, no SLAM', '৳2,450'] },
+        { cells: ['Wi-Fi Telemetry Bot', 'ESP32-S3 N16R8 + MPU6050', 'Dead-reckoning IMU odom', '৳3,900'] },
+        {
+          cells: ['Robotera BD ROS2 SLAM Kit', 'Raspberry Pi 5 + ESP32-S3 + RPLIDAR A1M8', '360° 12m SLAM + 1kHz PID', '৳21,800'],
+          highlight: true,
+        },
+        { cells: ['Edge AI Vision Rover', 'Jetson Orin Nano 8GB + RPLIDAR', '3D camera + LiDAR fusion', '৳64,500+'] },
+      ],
+      caption: 'Prices reflect typical Dhaka component sourcing; confirm live stock before finalizing your lab BOM.',
+    },
+    checklist: {
+      title: 'What to check before you power up',
+      items: [
+        {
+          subtitle: 'Common ground & logic protection',
+          detail: 'Tie LiPo battery GND, buck converter GND, and ESP32 GND cleanly at one star junction. Keep encoder channels strictly at 3.3V when wired into ESP32-S3 GPIO pins.',
+        },
+        {
+          subtitle: 'Master fuse & XT60 cutoff switch',
+          detail: 'Always mount a 30A inline blade fuse or external XT60 kill switch on the chassis top plate before running autonomous Nav2 waypoint tests.',
+        },
+      ],
+    },
   },
   {
     id: 'motor-driver-comparison',
     title: 'Motor Driver Selection Guide: L298N vs TB6612FNG vs BTS7960',
     category: 'Power & Actuation',
-    date: 'Nov 04, 2026',
+    date: '04 Nov 2026',
     readTime: '5 min read',
     author: 'Nafisa Rahman, Hardware Specialist',
     excerpt:
@@ -684,12 +737,65 @@ export const BLOG_POSTS: BlogPost[] = [
       'For lightweight 1A to 3A micro-metal gearmotors, MOSFET drivers like the TB6612FNG keep voltage drop under 0.3V and run cool without bulky aluminum fins.',
       'When building 3kg+ combat bots or 4WD mecanum rovers, upgrade to the BTS7960 43A half-bridge module. Its integrated logic buffer isolates your microcontroller from inductive motor spikes and handles stall currents effortlessly.',
     ],
+    sections: [
+      {
+        heading: 'Why L298N slows down competition bots',
+        paragraphs: [
+          'The classic red L298N board uses legacy Darlington BJT transistors instead of modern MOSFETs. Across two active switches in an H-bridge, you lose between 2.0V and 2.8V at 2A load—meaning a fresh 2S 7.4V LiPo only delivers ~5V to your motors.',
+          'On lightweight BUET/IUT line followers and RoboSoccer bots, switching to a MOSFET driver recovers lost RPM immediately without adding extra battery cells.',
+        ],
+      },
+      {
+        heading: 'Which driver fits your build?',
+        numberedPoints: [
+          {
+            lead: 'N20 & lightweight LFRs (< 1.2A per motor).',
+            body: 'Use a dual-channel TB6612FNG module. Ultra-compact footprint, <0.3V drop, and compatible with both 3.3V ESP32 and 5V Arduino logic.',
+          },
+          {
+            lead: '3kg RoboSoccer & heavy mecanum chassis.',
+            body: 'Step up to the BTS7960 43A H-bridge. Built-in Schmitt-trigger buffer chips isolate your MCU against back-EMF spikes during sudden direction reversals.',
+          },
+          {
+            lead: 'Quick classroom prototyping on 12V bench supplies.',
+            body: 'L298N remains acceptable for stationary bench demos where voltage headroom is plentiful and cost matters most.',
+          },
+        ],
+      },
+    ],
+    comparisonTable: {
+      title: 'Motor Driver Bench Comparison (Bangladesh Availability)',
+      columns: ['Driver Module', 'Switch Tech', 'Continuous / Peak', 'Typical Price'],
+      rows: [
+        { cells: ['L298N Dual H-Bridge', 'BJT (2.4V drop)', '2A / 3A per ch', '৳165'] },
+        { cells: ['TB6612FNG Dual', 'MOSFET (0.3V drop)', '1.2A / 3.2A per ch', '৳240'] },
+        {
+          cells: ['Robotera BD BTS7960 43A', 'High-Current MOSFET + Buffer', '15A+ / 43A peak', '৳490'],
+          highlight: true,
+        },
+        { cells: ['Cytron MD13S / SmartDrive', 'Low-RDS MOSFET', '13A / 30A peak', '৳1,850'] },
+      ],
+      caption: 'One BTS7960 module drives one high-power DC motor (use 2 modules for tank/differential drive).',
+    },
+    checklist: {
+      title: 'What to check before wiring motors',
+      items: [
+        {
+          subtitle: 'Check motor stall current, not free-run current',
+          detail: 'A 12V Johnson geared motor idling at 0.8A can spike past 9A when stalled against an arena wall. Always size your H-bridge above full stall current.',
+        },
+        {
+          subtitle: 'Decoupling capacitors across motor terminals',
+          detail: 'Solder a 0.1µF ceramic capacitor directly across brushed motor tabs to keep brush arcing from resetting your microcontroller.',
+        },
+      ],
+    },
   },
   {
     id: 'lipo-bms-safety-bd',
     title: 'Safe LiPo Charging & 4S BMS Wiring for Student Robotics Teams',
     category: 'Battery Systems',
-    date: 'Oct 27, 2026',
+    date: '27 Oct 2026',
     readTime: '4 min read',
     author: 'Sajid Hasan, Embedded Systems Instructor',
     excerpt:
@@ -700,12 +806,65 @@ export const BLOG_POSTS: BlogPost[] = [
       'When soldering a 4S 40A BMS to 18650 cells, wire the B- terminal first, followed sequentially by B1, B2, B3, and finally B4+. Double-check balance lead voltages with a multimeter before plugging in your charger.',
       'Keep an inline 30A blade fuse or XT60 master switch accessible from outside the robot chassis so your team can cut power instantly during bench testing.',
     ],
+    sections: [
+      {
+        heading: 'Why cell imbalance ruins packs mid-competition',
+        paragraphs: [
+          'Even matched 18650 cells drift over repeated fast discharges. Without active balance leads or a proper BMS, one weak cell hits 2.7V while the pack still reads 11.1V—permanently puffing your LiPo or shutting down motors mid-match.',
+          'Always charge multi-cell packs in Balance mode (never Fast Charge) using a genuine IMAX B6AC or dedicated balanced BMS setup.',
+        ],
+      },
+      {
+        heading: 'Correct 4S BMS soldering sequence',
+        numberedPoints: [
+          {
+            lead: 'Solder B- first, B4+ last.',
+            body: 'Connecting intermediate sense wires (B1, B2, B3) before B- creates floating ground paths that can fry BMS protection MOSFETs instantly.',
+          },
+          {
+            lead: 'Verify voltage at every JST balance pin.',
+            body: 'Measure adjacent pins with a multimeter before plugging in: each step must increase evenly by ~3.7V–4.2V.',
+          },
+          {
+            lead: 'Never bypass a tripped BMS.',
+            body: 'If output drops to 0V, check cell voltages or briefly connect the charger to wake over-discharge latch protection.',
+          },
+        ],
+      },
+    ],
+    comparisonTable: {
+      title: 'Battery & Protection Reference (3S & 4S Packs)',
+      columns: ['Pack Type', 'Nominal / Full', 'Recommended Protection', 'Typical BD Price'],
+      rows: [
+        { cells: ['3S 18650 Custom (10A)', '11.1V / 12.6V', '3S 20A BMS + XT60', '৳1,150'] },
+        { cells: ['3S 2200mAh 35C LiPo', '11.1V / 12.6V', 'Low-Voltage Buzzer + 30A Fuse', '৳1,950'] },
+        {
+          cells: ['Robotera BD 4S 40A Balance Pack', '14.8V / 16.8V', '4S 40A Balanced BMS + XT60', '৳2,250'],
+          highlight: true,
+        },
+        { cells: ['IMAX B6AC Balance Charger', '1S–6S Smart', 'Balance + Storage Mode', '৳2,850'] },
+      ],
+      caption: 'Store LiPo packs at 3.80V–3.85V per cell whenever idle for more than 48 hours.',
+    },
+    checklist: {
+      title: 'What to check before competition inspection',
+      items: [
+        {
+          subtitle: 'Storage voltage vs full charge',
+          detail: 'Never leave a LiPo at 4.20V/cell for weeks in humid Dhaka weather—use Storage mode to protect cycle life.',
+        },
+        {
+          subtitle: 'Heatshrink & insulated XT60 boots',
+          detail: 'Expose zero bare solder tabs on battery packs inside carbon or aluminium robot frames.',
+        },
+      ],
+    },
   },
   {
     id: 'esp32-s3-arduino-iot-guide-bd',
     title: 'ESP32-S3 vs Arduino Mega 2560: Choosing the Right MCU in Bangladesh',
     category: 'ESP32 & Arduino',
-    date: 'Nov 18, 2026',
+    date: '18 Nov 2026',
     readTime: '5 min read',
     author: 'Tanvir Ahmed, Lead Mechatronics Engineer',
     excerpt:
@@ -716,12 +875,60 @@ export const BLOG_POSTS: BlogPost[] = [
       'Voltage discipline prevents fried silicon: ESP32-S3 GPIO pins operate strictly at 3.3V logic. Always pass 5V UART RX signals or older 5V sensor outputs through a bidirectional logic level shifter—or choose dual-voltage modules such as the HC-SR04P that support 3.3V natively.',
       'Lab Quick Tip: Choose ESP32-S3 when your project requires Wi-Fi, MQTT, or a web telemetry dashboard; choose Arduino Mega 2560 when driving many 5V sensors, stepper shields, or multi-channel relays simultaneously.',
     ],
+    sections: [
+      {
+        heading: 'ESP32-S3 vs Arduino Mega 2560 at a glance',
+        paragraphs: [
+          'The ESP32-S3 N16R8 brings dual 240MHz cores, native USB OTG, 16MB flash, 8MB PSRAM, and Wi-Fi/BLE 5.0 at nearly half the cost of industrial IoT gateways.',
+          'Meanwhile, Arduino Mega 2560 remains unbeaten when your lab rig requires 54 5V-tolerant GPIO pins, 4 hardware UART ports, or drop-in RAMPS CNC/3D-printer shields.',
+        ],
+      },
+      {
+        heading: '3 rules to avoid burning GPIO pins',
+        numberedPoints: [
+          {
+            lead: 'Respect 3.3V logic on ESP32-S3.',
+            body: 'Never feed 5V Echo signals from standard HC-SR04 sensors directly into an ESP32-S3 pin—use a 4-channel logic level shifter or the wide-voltage HC-SR04P.',
+          },
+          {
+            lead: 'Keep servo 5V power off the dev board.',
+            body: 'Draw USB/5V power only for logic; feed motors and servos from an external buck converter sharing GND.',
+          },
+          {
+            lead: 'Use PSRAM for camera & web UI buffers.',
+            body: 'Enable OPI PSRAM in Arduino IDE / PlatformIO when running ESP-NOW telemetry, TinyML, or WebSockets.',
+          },
+        ],
+      },
+    ],
+    comparisonTable: {
+      title: 'Microcontroller Comparison for BD University Labs',
+      columns: ['Board', 'CPU & Memory', 'Wireless & Logic', 'Price (BD)'],
+      rows: [
+        { cells: ['Arduino Uno R3 (ATmega328P)', '16MHz · 2KB RAM', 'None · 5V Logic', '৳650'] },
+        { cells: ['Arduino Mega 2560 R3', '16MHz · 8KB RAM · 54 I/O', 'None · 5V Logic', '৳1,450'] },
+        {
+          cells: ['Robotera BD ESP32-S3 N16R8', 'Dual 240MHz · 8MB PSRAM', 'Wi-Fi + BLE 5.0 · 3.3V', '৳890'],
+          highlight: true,
+        },
+        { cells: ['STM32F411 BlackPill', '100MHz Cortex-M4 · 128KB', 'None · 3.3V (5V tol)', '৳780'] },
+      ],
+    },
+    checklist: {
+      title: 'What to check before ordering your MCU',
+      items: [
+        {
+          subtitle: 'USB-to-UART chip & cable type',
+          detail: 'Confirm whether your project needs Dual USB-C (native USB + UART bridge on ESP32-S3) and use a true data-grade USB cable—many phone cables are charge-only.',
+        },
+      ],
+    },
   },
   {
     id: 'ultrasonic-imu-oled-tutorial',
     title: 'Wiring BNO085 9-DOF IMU, HC-SR04P & I2C OLED Without Bus Conflicts',
     category: 'Lab Tutorials',
-    date: 'Nov 20, 2026',
+    date: '20 Nov 2026',
     readTime: '5 min read',
     author: 'Nafisa Rahman, Hardware Specialist',
     excerpt:
@@ -732,12 +939,43 @@ export const BLOG_POSTS: BlogPost[] = [
       'Keep I2C jumper wires under 20cm and verify pull-up resistors before running 400kHz Fast Mode. Never power MG996R metal-gear servos from your microcontroller 5V regulator pin; give actuators a dedicated XL4015 5V–6V buck converter rail and tie only the GND ground reference together.',
       'Lab Quick Tip: Always power servo motors from a dedicated buck converter rail and connect only a common GND back to your ESP32 or Arduino—this eliminates brownout resets under load.',
     ],
+    sections: [
+      {
+        heading: 'Sharing one I2C bus reliably',
+        paragraphs: [
+          'Every I2C slave listens for its unique 7-bit address on the shared SDA and SCL lines. Because the SSD1306 OLED sits at 0x3C and the BNO085 IMU defaults to 0x4A, you can chain both onto two microcontroller pins cleanly.',
+          'Always run an I2C Scanner sketch first to confirm both addresses respond before loading heavy Kalman/quaternion sensor fusion libraries.',
+        ],
+      },
+    ],
+    comparisonTable: {
+      title: 'Common I2C Addresses & Voltage Matrix',
+      columns: ['Module', 'I2C Address', 'Supply / Logic', 'Notes'],
+      rows: [
+        { cells: ['0.96" SSD1306 OLED', '0x3C (or 0x3D)', '3.3V–5V Safe', 'Clean status telemetry'] },
+        {
+          cells: ['BNO085 9-DOF Quaternion IMU', '0x4A / 0x4B', '3.3V Logic', 'On-chip sensor fusion'],
+          highlight: true,
+        },
+        { cells: ['MPU6050 6-Axis IMU', '0x68 / 0x69', '3.3V–5V Module', 'Needs calibration'] },
+        { cells: ['VL53L0X ToF Laser', '0x29 default', '2.8V–5V LDO', 'Short-range precision'] },
+      ],
+    },
+    checklist: {
+      title: 'What to check on your breadboard',
+      items: [
+        {
+          subtitle: 'Keep SDA/SCL leads under 20cm',
+          detail: 'Long DuPont ribbon cables near brushed motors pick up EMI noise and hang Wire.endTransmission(). Route signal pairs away from battery harnesses.',
+        },
+      ],
+    },
   },
   {
     id: 'soldering-logic-analyzer-debugging',
     title: 'Precision Bench Setup: TS101 USB-C Soldering & 24MHz Logic Analysis',
     category: 'Lab Tutorials',
-    date: 'Nov 23, 2026',
+    date: '23 Nov 2026',
     readTime: '4 min read',
     author: 'Sajid Hasan, Embedded Systems Instructor',
     excerpt:
@@ -748,6 +986,36 @@ export const BLOG_POSTS: BlogPost[] = [
       'Whenever an SX1278 LoRa module or BNO085 sensor fails to respond, clip an 8-channel 24MHz USB logic analyzer onto CS, SCK, MOSI, and MISO and inspect the capture in PulseView. Verifying real clock polarity and baud rate in seconds beats guessing blind firmware delays.',
       'Lab Quick Tip: When an SPI or I2C module does not respond, capture CS, clock, and data lines with a logic analyzer before rewriting firmware—checking actual signal timing pinpoints hardware issues immediately.',
     ],
+    sections: [
+      {
+        heading: 'Stop guessing firmware bugs—probe the real bus',
+        paragraphs: [
+          'Half of all failed SPI LoRa or CAN bus builds turn out to be swapped MOSI/MISO wires, missing pull-ups, or clock speed mismatches rather than code logic.',
+          'With an affordable 8-channel 24MHz USB logic analyzer and free PulseView software, you can decode live I2C ACKs, UART baud errors, and PWM duty cycles in under 30 seconds.',
+        ],
+      },
+    ],
+    comparisonTable: {
+      title: 'Essential Student Bench Tools',
+      columns: ['Tool', 'Key Spec', 'Best Use Case', 'Typical BD Price'],
+      rows: [
+        {
+          cells: ['Miniware TS101 USB-C Iron', '65W PD / 90W DC · 50–400°C', 'XT60 connectors & fine SMD', '৳5,900'],
+          highlight: true,
+        },
+        { cells: ['24MHz 8-Ch Logic Analyzer', '8 digital ch · PulseView', 'SPI, I2C, UART, PWM debug', '৳690'] },
+        { cells: ['63/37 Rosin Solder + Flux', 'Eutectic no-clean', 'Zero cold joints on headers', '৳320'] },
+      ],
+    },
+    checklist: {
+      title: 'Recommended iron temperatures',
+      items: [
+        {
+          subtitle: '320°C for header pins · 360°C for XT60/XT90 lugs',
+          detail: 'Plug male and female XT60 halves together while soldering so hot nylon housing stays aligned and pins never drift.',
+        },
+      ],
+    },
   },
 ];
 

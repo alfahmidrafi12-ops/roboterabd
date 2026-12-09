@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { Award, Banknote, Check, Mail, MapPin, MessageCircle, Phone, ShieldCheck, Truck } from 'lucide-react';
+import { Check, Mail, MapPin, MessageCircle, Phone } from 'lucide-react';
 import { QUICK_SEARCH_TAGS } from '../data/catalog';
 import { t } from '../lib/i18n';
 import { CategoryId, CategoryItem, StoreLanguage } from '../types/store';
@@ -83,47 +83,6 @@ export const FooterSection: React.FC<FooterSectionProps> = ({
             ))}
           </div>
         </Reveal>
-
-        {/* Store Guarantees (Desktop only — hidden on mobile per request) */}
-        <div className="hidden md:grid mt-10 pt-10 border-t border-slate-200/80 grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 lg:gap-0 lg:divide-x divide-slate-200/80">
-          {[
-            {
-              icon: Truck,
-              title: 'Nationwide Delivery',
-              desc: 'Dhaka Metro: ৳80 · Dhaka Suburbs: ৳110 · Nationwide 64 Districts: ৳150.',
-            },
-            {
-              icon: ShieldCheck,
-              title: '100% Authentic Hardware',
-              desc: 'Direct-sourced MCUs, LiDAR, and power ICs with ESD-safe packaging.',
-            },
-            {
-              icon: Award,
-              title: '7-Day Lab Replacement',
-              desc: 'Instant hardware replacement for verified manufacturing defects.',
-            },
-            {
-              icon: Banknote,
-              title: 'bKash, Nagad & COD',
-              desc: 'Pay securely via mobile banking, SSLCommerz cards, or Cash on Delivery.',
-            },
-          ].map((item, idx) => {
-            const Icon = item.icon;
-            return (
-              <Reveal key={item.title} delayMs={idx * 55}>
-                <div className={`group flex items-start gap-3.5 ${idx === 0 ? 'lg:pr-6' : 'lg:px-6'}`}>
-                  <div className="w-10 h-10 rounded-xl bg-[#F3F7FC] border border-slate-200/80 group-hover:border-[#087BFF]/40 group-hover:bg-[#087BFF]/10 flex items-center justify-center shrink-0 transition-colors">
-                    <Icon className="motion-icon-tilt w-5 h-5 text-[#087BFF]" strokeWidth={1.85} />
-                  </div>
-                  <div>
-                    <h3 className="font-hero text-sm font-bold text-[#071A3D]">{item.title}</h3>
-                    <p className="text-xs text-[#64748B] mt-1 leading-relaxed">{item.desc}</p>
-                  </div>
-                </div>
-              </Reveal>
-            );
-          })}
-        </div>
       </div>
 
       {/* Deep Navy Footer: Clean Compact E-Commerce Info Layout on Mobile (<768px), Original Multi-Column on Desktop (>=768px) */}
@@ -365,19 +324,6 @@ export const FooterSection: React.FC<FooterSectionProps> = ({
                   className="motion-link hover:text-[#00CFFF] transition-colors inline-block"
                 >
                   New Arrivals
-                </a>
-              </li>
-              <li>
-                <a
-                  href="/#maker-hub"
-                  onClick={(e) => {
-                    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
-                    e.preventDefault();
-                    onNavigateSection('maker-hub');
-                  }}
-                  className="motion-link hover:text-[#00CFFF] transition-colors inline-block"
-                >
-                  {t(language, 'nav.makerHub')} &amp; BOM
                 </a>
               </li>
               <li>

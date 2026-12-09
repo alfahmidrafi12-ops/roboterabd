@@ -139,21 +139,6 @@ function getCompatibilitySummary(product: Product): string[] {
   return notes;
 }
 
-const SHORT_CATEGORY_LABELS: Record<string, string> = {
-  microcontrollers: 'Microcontrollers',
-  sensors: 'Sensors',
-  motors: 'Motors & Drivers',
-  power: 'Power & LiPo',
-  'robotics-kits': 'Robotics Kits',
-  '3d-printing': '3D Printing',
-  components: 'Components',
-  tools: 'Tools & Soldering',
-};
-
-function formatShortCategory(slug: string): string {
-  return SHORT_CATEGORY_LABELS[slug] ?? slug.replace(/-/g, ' ');
-}
-
 export const ProductModal: React.FC<ProductModalProps> = ({
   product,
   allProducts = [],
@@ -212,6 +197,8 @@ export const ProductModal: React.FC<ProductModalProps> = ({
   const [heartBurstKey, setHeartBurstKey] = useState(0);
   const [addedPairIds, setAddedPairIds] = useState<Record<string, boolean>>({});
   const [bundleAdded, setBundleAdded] = useState(false);
+  const [showBulkTiers, setShowBulkTiers] = useState(false);
+  const [showDeliveryEstimator, setShowDeliveryEstimator] = useState(false);
   const timersRef = useRef<number[]>([]);
 
   const scheduleTimer = (fn: () => void, ms: number) => {
@@ -266,6 +253,8 @@ export const ProductModal: React.FC<ProductModalProps> = ({
       setRestockSuccess('');
       setAddedPairIds({});
       setBundleAdded(false);
+      setShowBulkTiers(false);
+      setShowDeliveryEstimator(false);
     }
   }, [product?.id]);
 
@@ -564,24 +553,14 @@ export const ProductModal: React.FC<ProductModalProps> = ({
     .replace(/__(.*?)__/g, '$1')
     .trim();
 
-  const deliveryEtaCard = (
-    <div className="bg-[#F1F5F9] rounded-xl border border-slate-200/80 p-3.5 space-y-2.5 text-xs text-[#64748B]">
-      <div className="flex items-center justify-between gap-2">
-        <span className="font-bold text-[#071A3D] flex items-center gap-1.5">
-          <Truck className="w-4 h-4 text-[#0866F5]" />
-          <span>Delivery &amp; Courier ETA</span>
-        </span>
-        <span className="font-mono font-bold text-[#0866F5] tabular-nums">
-          ৳{deliveryQuote.fee} · {deliveryQuote.etaWindowLabel}
-        </span>
-      </div>
-
+  const deliveryEtaPanel = (
+    <div className="mt-3 pt-3 border-t border-slate-100 space-y-2.5 text-xs text-[#64748B]">
       <div className="grid grid-cols-2 gap-2">
         <select
           value={etaZone}
           onChange={(e) => setEtaZone(e.target.value)}
           aria-label="Select Bangladesh District"
-          className="bg-white border border-slate-200 rounded-lg px-2 py-1.5 text-[11px] font-medium text-[#071A3D]"
+          className="bg-[#F8FAFC] border border-slate-200 rounded-xl px-2.5 py-2 text-[11px] font-medium text-[#071A3D] focus:outline-none focus:ring-2 focus:ring-[#087BFF]/30"
         >
           {BD_DELIVERY_ZONES.map((z) => (
             <option key={z.id} value={z.name}>
@@ -593,7 +572,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
           value={etaCourier}
           onChange={(e) => setEtaCourier(e.target.value as CourierPartner)}
           aria-label="Select Courier Partner"
-          className="bg-white border border-slate-200 rounded-lg px-2 py-1.5 text-[11px] font-medium text-[#071A3D]"
+          className="bg-[#F8FAFC] border border-slate-200 rounded-xl px-2.5 py-2 text-[11px] font-medium text-[#071A3D] focus:outline-none focus:ring-2 focus:ring-[#087BFF]/30"
         >
           {COURIER_PARTNERS.map((c) => (
             <option key={c.id} value={c.id}>
@@ -602,27 +581,27 @@ export const ProductModal: React.FC<ProductModalProps> = ({
           ))}
         </select>
       </div>
-
-      <p className="text-[11px] text-slate-500">{deliveryQuote.dispatchNote}</p>
-
-      <div className="pt-2 border-t border-slate-200/90 space-y-1">
-        <div className="flex items-start gap-2">
-          <ShieldCheck className="w-4 h-4 text-[#0D9488] shrink-0 mt-0.5" />
-          <span className="text-[11px] text-[#071A3D] font-medium">
-            {t(language, 'product.warrantyBadge')}
-          </span>
-        </div>
-        <p className="text-[11px] text-slate-500 pl-6">
-          Pins, regulator output &amp; continuity bench-checked in Dhaka before sealing.
-        </p>
+      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
+        <span>{deliveryQuote.dispatchNote}</span>
+        <span className="inline-flex items-center gap-1 text-[#071A3D] font-medium">
+          <ShieldCheck className="w-3.5 h-3.5 text-[#0D9488]" />
+          <span>{t(language, 'product.warrantyBadge')}</span>
+        </span>
       </div>
     </div>
   );
 
+  const whatsAppOrderUrl = `https://wa.me/8801624987366?text=${encodeURIComponent(
+    `Hello Robotera BD, I want to order ${product.name} (${product.sku})${
+      activeVariant ? ` — ${activeVariant}` : ''
+    } x${isOutOfStock ? 1 : qty} (৳${activeUnitPrice.toLocaleString('en-IN')}).`
+  )}`;
+  const earnedMakerPoints = Math.max(1, Math.round(activeUnitPrice / 100));
+
   return (
     <div className={`fixed inset-0 ${zIndexClass} flex items-center justify-center p-0 md:p-4`}>
       <div
-        className="animate-fade-in fixed inset-0 bg-[#071A3B]/65 backdrop-blur-sm"
+        className="animate-fade-in fixed inset-0 bg-[#071A3B]/60 backdrop-blur-sm"
         onClick={onClose}
         aria-hidden="true"
       />
@@ -630,43 +609,55 @@ export const ProductModal: React.FC<ProductModalProps> = ({
         role="dialog"
         aria-modal="true"
         aria-labelledby="pdp-title"
-        className="animate-pop-in relative z-10 w-full max-w-4xl h-[100dvh] md:h-auto md:max-h-[92dvh] bg-white rounded-none md:rounded-2xl shadow-2xl border-0 md:border md:border-slate-200 overflow-hidden flex flex-col"
+        className="animate-pop-in relative z-10 w-full max-w-5xl h-[100dvh] md:h-auto md:max-h-[92dvh] bg-[#F4F6FA] rounded-none md:rounded-2xl shadow-2xl border-0 md:border md:border-slate-200/90 overflow-hidden flex flex-col"
       >
-        {/* Modal Top Bar */}
-        <div className="px-4 md:px-6 pt-[max(0.75rem,env(safe-area-inset-top))] pb-3 md:py-4 border-b border-slate-200 flex items-center justify-between gap-3 shrink-0 bg-[#F5F8FC]">
-          <div className="flex items-center gap-2 text-xs text-[#64748B] min-w-0">
-            <span className="font-semibold text-[#0866F5] truncate">
+        {/* Clean Minimal Top Breadcrumb & Close Bar */}
+        <div className="px-4 md:px-7 pt-[max(0.75rem,env(safe-area-inset-top))] pb-3 md:py-3.5 border-b border-slate-200/80 flex items-center justify-between gap-3 shrink-0 bg-white">
+          <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-xs text-[#64748B] min-w-0">
+            <button
+              type="button"
+              onClick={onClose}
+              className="hover:text-[#071A3D] transition-colors shrink-0 cursor-pointer"
+            >
+              Home
+            </button>
+            <ChevronRight className="w-3.5 h-3.5 text-slate-300 shrink-0" />
+            <span className="font-medium text-[#087BFF] truncate shrink-0 max-w-[140px] sm:max-w-xs">
               {categoryDisplayName || product.categoryLabel}
             </span>
-            <span aria-hidden="true">·</span>
-            <span className="font-mono shrink-0 text-[#071A3B] font-medium">{product.sku}</span>
-          </div>
+            <ChevronRight className="hidden sm:inline w-3.5 h-3.5 text-slate-300 shrink-0" />
+            <span className="hidden sm:inline text-[#071A3D] font-medium truncate">
+              {product.name}
+            </span>
+          </nav>
+
           <button
             type="button"
             onClick={onClose}
             aria-label="Close product details"
-            className="p-1.5 rounded-lg text-[#64748B] hover:text-[#101828] hover:bg-white shrink-0 transition-colors"
+            className="w-8 h-8 rounded-full flex items-center justify-center text-[#64748B] hover:text-[#071A3D] hover:bg-[#F4F6FA] shrink-0 transition-colors cursor-pointer"
           >
-            <X className="w-5 h-5" />
+            <X className="w-4 h-4" />
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto overflow-x-hidden p-4 md:p-8 pb-[max(1.5rem,env(safe-area-inset-bottom))] space-y-6 md:space-y-8">
-          <div className="grid grid-cols-1 md:grid-cols-12 gap-4 md:gap-8">
-            {/* Left Gallery & Shipping Summary */}
-            <div className="md:col-span-5 space-y-3 md:space-y-3.5">
+        <div className="flex-1 overflow-y-auto overflow-x-hidden p-3 sm:p-5 md:p-7 pb-[max(1.5rem,env(safe-area-inset-bottom))] space-y-5">
+          {/* Primary 2-Column Product Showcase (PC Reference-Inspired Clean Split) */}
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-5 md:gap-8 items-start">
+            {/* Left Column: Clean Framed White Gallery Card + Bottom Thumbnails */}
+            <div className="md:col-span-6 space-y-3">
               {resolvedVideo && (
-                <div className="grid grid-cols-2 gap-1 p-1 bg-[#F5F8FC] rounded-xl border border-slate-200">
+                <div className="grid grid-cols-2 gap-1 p-1 bg-white border border-slate-200/80 rounded-xl">
                   <button
                     type="button"
                     onClick={() => {
                       playTapSound();
                       setMediaTab('image');
                     }}
-                    className={`py-1.5 px-2.5 rounded-lg border text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors ${
+                    className={`py-1.5 px-2.5 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
                       mediaTab === 'image'
-                        ? 'bg-white text-[#071A3B] border-slate-200/90'
-                        : 'border-transparent text-[#64748B] hover:text-[#101828] hover:bg-white/60'
+                        ? 'bg-[#071A3D] text-white'
+                        : 'text-[#64748B] hover:text-[#071A3D]'
                     }`}
                   >
                     <ImageIcon className="w-3.5 h-3.5" />
@@ -678,20 +669,20 @@ export const ProductModal: React.FC<ProductModalProps> = ({
                       playTapSound();
                       setMediaTab('video');
                     }}
-                    className={`py-1.5 px-2.5 rounded-lg border text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors ${
+                    className={`py-1.5 px-2.5 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
                       mediaTab === 'video'
-                        ? 'bg-[#0866F5] text-white border-[#0866F5]'
-                        : 'border-transparent text-[#64748B] hover:text-[#0866F5] hover:bg-[#0866F5]/[0.06]'
+                        ? 'bg-[#071A3D] text-white'
+                        : 'text-[#64748B] hover:text-[#071A3D]'
                     }`}
                   >
                     <Video className="w-3.5 h-3.5" />
-                    <span>Demo Video</span>
+                    <span>Demo</span>
                   </button>
                 </div>
               )}
 
               {mediaTab === 'video' && resolvedVideo ? (
-                <div key="video-stage" className="animate-catalog-morph rounded-xl border border-slate-200 overflow-hidden bg-slate-950">
+                <div key="video-stage" className="animate-catalog-morph rounded-2xl border border-slate-200/90 overflow-hidden bg-slate-950 shadow-sm">
                   {resolvedVideo.kind === 'iframe' ? (
                     <div className="aspect-video w-full">
                       <iframe
@@ -715,13 +706,13 @@ export const ProductModal: React.FC<ProductModalProps> = ({
                     </div>
                   ) : (
                     <div className="aspect-video w-full p-5 flex flex-col items-center justify-center text-center bg-[#071A3B] text-white space-y-3">
-                      <div className="w-12 h-12 rounded-full bg-[#0866F5] flex items-center justify-center">
+                      <div className="w-12 h-12 rounded-full bg-[#087BFF] flex items-center justify-center">
                         <Play className="w-5 h-5 fill-current ml-0.5" />
                       </div>
                       <div>
                         <p className="font-display text-sm font-bold">Product Video Demo</p>
                         <p className="text-[11px] text-slate-300 mt-0.5">
-                          Watch this hardware bench demonstration in your player
+                          Watch this hardware demonstration in your player
                         </p>
                       </div>
                       {sanitizeSafeExternalHref(resolvedVideo.originalUrl) && (
@@ -737,170 +728,144 @@ export const ProductModal: React.FC<ProductModalProps> = ({
                       )}
                     </div>
                   )}
-                  <div className="px-3 py-2 bg-[#071A3B] text-[11px] text-slate-300 flex items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-1.5 font-medium">
-                      <Video className="w-3.5 h-3.5 text-[#1685FF]" />
-                      <span>Bench Demonstration</span>
+                </div>
+              ) : (
+                <div className="bg-white rounded-2xl border border-slate-200/90 p-3.5 sm:p-5 shadow-[0_6px_24px_-14px_rgba(7,26,61,0.12)]">
+                  <div className="flex items-center justify-between gap-2 mb-2.5">
+                    <span className="font-mono text-[11px] font-bold text-[#087BFF]">
+                      {product.sku}
                     </span>
-                    {sanitizeSafeExternalHref(resolvedVideo.originalUrl) && (
-                      <a
-                        href={sanitizeSafeExternalHref(resolvedVideo.originalUrl)!}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="text-blue-300 hover:text-white inline-flex items-center gap-1 font-semibold"
+                    {discountPct && discountPct > 0 && !isOutOfStock && (
+                      <span className="font-mono text-[11px] font-extrabold text-[#071A3D] bg-[#FDE047] px-2 py-0.5 rounded-md tabular-nums">
+                        -{discountPct}%
+                      </span>
+                    )}
+                  </div>
+
+                  <div
+                    onMouseEnter={() => {
+                      if (activeImageUrl) setIsHoverZooming(true);
+                    }}
+                    onMouseLeave={() => {
+                      setIsHoverZooming(false);
+                      setZoomOrigin({ x: 50, y: 50 });
+                    }}
+                    onMouseMove={(e) => {
+                      if (!activeImageUrl) return;
+                      const rect = e.currentTarget.getBoundingClientRect();
+                      const x = Math.min(100, Math.max(0, ((e.clientX - rect.left) / rect.width) * 100));
+                      const y = Math.min(100, Math.max(0, ((e.clientY - rect.top) / rect.height) * 100));
+                      setZoomOrigin({ x, y });
+                    }}
+                    onClick={() => {
+                      if (activeImageUrl) {
+                        playTapSound();
+                        setLightboxScale(1.6);
+                        setLightboxPan({ x: 0, y: 0 });
+                        setZoomLightboxOpen(true);
+                      }
+                    }}
+                    className={`group bg-[#F8FAFC] rounded-xl border border-slate-100 ${
+                      activeImageUrl
+                        ? 'p-4 min-h-[220px] md:min-h-[360px] cursor-zoom-in'
+                        : 'p-6 aspect-square'
+                    } flex items-center justify-center relative overflow-hidden`}
+                  >
+                    <div
+                      key={`pdp-img-${safeImageIndex}`}
+                      style={
+                        activeImageUrl && isHoverZooming
+                          ? {
+                              transform: 'scale(2.1)',
+                              transformOrigin: `${zoomOrigin.x}% ${zoomOrigin.y}%`,
+                            }
+                          : undefined
+                      }
+                      className="animate-media-flip w-full h-full flex items-center justify-center transition-transform duration-150 ease-out"
+                    >
+                      <HardwareArtwork
+                        kind={product.artwork}
+                        imageUrl={activeImageUrl}
+                        alt={
+                          activeSelectionLabel
+                            ? `${product.name} — ${activeSelectionLabel}`
+                            : product.name
+                        }
+                        fit="contain"
+                        className={
+                          activeImageUrl
+                            ? 'w-full h-auto max-h-[230px] md:max-h-[340px]'
+                            : 'w-full h-full'
+                        }
+                      />
+                    </div>
+
+                    {/* Photo Index Counter Bottom Left (Like Reference 1/5) */}
+                    {galleryOptions.length > 0 && (
+                      <span className="pointer-events-none absolute bottom-3 left-3 z-10 px-2 py-0.5 rounded-md bg-[#071A3D]/85 text-white font-mono text-[10.5px] font-bold tabular-nums">
+                        {safeImageIndex + 1}/{galleryOptions.length}
+                      </span>
+                    )}
+
+                    {/* Clean Zoom Pill Bottom Right */}
+                    {activeImageUrl && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          playTapSound();
+                          setLightboxScale(1.75);
+                          setLightboxPan({ x: 0, y: 0 });
+                          setZoomLightboxOpen(true);
+                        }}
+                        aria-label="Open full-screen zoom viewer"
+                        className="motion-press absolute bottom-3 right-3 z-10 h-8 px-2.5 rounded-lg bg-white/95 hover:bg-[#071A3D] text-[#071A3D] hover:text-white border border-slate-200/90 inline-flex items-center gap-1.5 text-[11px] font-semibold shadow-xs transition-colors cursor-pointer"
                       >
-                        <span>Source</span>
-                        <ExternalLink className="w-3 h-3" />
-                      </a>
+                        <ZoomIn className="w-3.5 h-3.5" />
+                        <span className="hidden sm:inline">Zoom</span>
+                      </button>
+                    )}
+
+                    {galleryOptions.length > 1 && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            playStepTickSound(false);
+                            setSelectedImageIndex(
+                              (prev) => (prev - 1 + galleryOptions.length) % galleryOptions.length
+                            );
+                          }}
+                          aria-label="Previous product photo"
+                          className="absolute left-2.5 top-1/2 -translate-y-1/2 z-10 w-8 h-8 rounded-full bg-white/95 hover:bg-[#071A3D] text-[#071A3D] hover:text-white border border-slate-200 flex items-center justify-center shadow-xs transition-colors cursor-pointer"
+                        >
+                          <ChevronLeft className="w-4 h-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            playStepTickSound(true);
+                            setSelectedImageIndex((prev) => (prev + 1) % galleryOptions.length);
+                          }}
+                          aria-label="Next product photo"
+                          className="absolute right-2.5 top-1/2 -translate-y-1/2 z-10 w-8 h-8 rounded-full bg-white/95 hover:bg-[#071A3D] text-[#071A3D] hover:text-white border border-slate-200 flex items-center justify-center shadow-xs transition-colors cursor-pointer"
+                        >
+                          <ChevronRight className="w-4 h-4" />
+                        </button>
+                      </>
                     )}
                   </div>
                 </div>
-              ) : (
-                <div
-                  onMouseEnter={() => {
-                    if (activeImageUrl) setIsHoverZooming(true);
-                  }}
-                  onMouseLeave={() => {
-                    setIsHoverZooming(false);
-                    setZoomOrigin({ x: 50, y: 50 });
-                  }}
-                  onMouseMove={(e) => {
-                    if (!activeImageUrl) return;
-                    const rect = e.currentTarget.getBoundingClientRect();
-                    const x = Math.min(100, Math.max(0, ((e.clientX - rect.left) / rect.width) * 100));
-                    const y = Math.min(100, Math.max(0, ((e.clientY - rect.top) / rect.height) * 100));
-                    setZoomOrigin({ x, y });
-                  }}
-                  onClick={() => {
-                    if (activeImageUrl) {
-                      playTapSound();
-                      setLightboxScale(1.6);
-                      setLightboxPan({ x: 0, y: 0 });
-                      setZoomLightboxOpen(true);
-                    }
-                  }}
-                  className={`group card-scan bg-[#F1F5F9] rounded-2xl border border-slate-200/80 ${
-                    activeImageUrl
-                      ? 'p-3 md:p-4 min-h-[210px] md:min-h-[300px] cursor-zoom-in'
-                      : 'p-5 md:p-6 aspect-square'
-                  } flex items-center justify-center relative overflow-hidden`}
-                >
-                  <div
-                    key={`pdp-img-${safeImageIndex}`}
-                    style={
-                      activeImageUrl && isHoverZooming
-                        ? {
-                            transform: 'scale(2.15)',
-                            transformOrigin: `${zoomOrigin.x}% ${zoomOrigin.y}%`,
-                          }
-                        : undefined
-                    }
-                    className="animate-media-flip w-full h-full flex items-center justify-center transition-transform duration-150 ease-out"
-                  >
-                    <HardwareArtwork
-                      kind={product.artwork}
-                      imageUrl={activeImageUrl}
-                      alt={
-                        activeSelectionLabel
-                          ? `${product.name} — ${activeSelectionLabel}`
-                          : product.name
-                      }
-                      fit="contain"
-                      className={
-                        activeImageUrl
-                          ? 'w-full h-auto max-h-[240px] md:max-h-[340px]'
-                          : 'w-full h-full'
-                      }
-                    />
-                  </div>
-
-                  {discountPct && discountPct > 0 && !isOutOfStock && (
-                    <span className="pointer-events-none absolute top-3 left-3 z-10 text-xs font-mono font-bold text-[#0866F5] bg-white px-2.5 py-0.5 rounded-md border border-blue-100 tabular-nums">
-                      Save {discountPct}%
-                    </span>
-                  )}
-
-                  {activeImageUrl && (
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        playTapSound();
-                        setLightboxScale(1.75);
-                        setLightboxPan({ x: 0, y: 0 });
-                        setZoomLightboxOpen(true);
-                      }}
-                      aria-label="Open full-screen zoom viewer"
-                      className="motion-press absolute top-3 right-3 z-10 inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white/95 hover:bg-[#071A3B] text-[#071A3B] hover:text-white border border-slate-200/90 text-[11px] font-semibold shadow-sm transition-colors"
-                    >
-                      <ZoomIn className="w-3.5 h-3.5" />
-                      <span>{isHoverZooming ? 'Click Zoom' : 'Zoom'}</span>
-                    </button>
-                  )}
-
-                  {galleryOptions.length > 1 && (
-                    <>
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          playStepTickSound(false);
-                          setSelectedImageIndex(
-                            (prev) => (prev - 1 + galleryOptions.length) % galleryOptions.length
-                          );
-                        }}
-                        aria-label="Previous product photo"
-                        className="absolute left-2.5 top-1/2 -translate-y-1/2 z-10 w-8 h-8 rounded-full bg-white/90 hover:bg-[#071A3B] text-[#071A3B] hover:text-white border border-slate-200 flex items-center justify-center shadow-sm transition-colors"
-                      >
-                        <ChevronLeft className="w-4 h-4" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          playStepTickSound(true);
-                          setSelectedImageIndex((prev) => (prev + 1) % galleryOptions.length);
-                        }}
-                        aria-label="Next product photo"
-                        className="absolute right-2.5 top-1/2 -translate-y-1/2 z-10 w-8 h-8 rounded-full bg-white/90 hover:bg-[#071A3B] text-[#071A3B] hover:text-white border border-slate-200 flex items-center justify-center shadow-sm transition-colors"
-                      >
-                        <ChevronRight className="w-4 h-4" />
-                      </button>
-                    </>
-                  )}
-
-                  {activeImageUrl && (
-                    <span className="pointer-events-none absolute bottom-3 left-3 z-10 text-[10.5px] font-mono font-semibold text-slate-600 bg-white/90 border border-slate-200/90 px-2 py-0.5 rounded-md tabular-nums">
-                      {galleryOptions.length > 1
-                        ? `${safeImageIndex + 1}/${galleryOptions.length} · `
-                        : ''}
-                      {isHoverZooming ? '2.1x Lens' : 'Hover / Tap to Zoom'}
-                    </span>
-                  )}
-
-                  {resolvedVideo && (
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        playTapSound();
-                        setMediaTab('video');
-                      }}
-                      className="motion-press group/btn absolute bottom-3 right-3 z-10 inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-[#071A3B] hover:bg-[#087BFF] border border-white/20 hover:border-[#087BFF] text-white text-xs font-semibold shadow-lg transition-all"
-                    >
-                      <Play className="motion-icon-tilt w-3.5 h-3.5 fill-current" />
-                      <span>Watch Demo</span>
-                    </button>
-                  )}
-                </div>
               )}
 
-              {/* Multi-Image Thumbnail Gallery & Demo Video Strip */}
+              {/* Crisp Thumbnail Row */}
               {(galleryOptions.length > 1 || resolvedVideo) && (
                 <div
                   role="tablist"
                   aria-label="Product media gallery"
-                  className="flex items-center gap-2 overflow-x-auto pb-1"
+                  className="flex items-center gap-2 overflow-x-auto pb-0.5"
                 >
                   {galleryOptions.map((opt, idx) => {
                     const isThumbSelected = mediaTab === 'image' && idx === safeImageIndex;
@@ -917,13 +882,13 @@ export const ProductModal: React.FC<ProductModalProps> = ({
                           setMediaTab('image');
                           setSelectedImageIndex(idx);
                         }}
-                        className={`motion-press group shrink-0 w-[68px] p-1.5 rounded-xl border text-center transition-all ${
+                        className={`motion-press shrink-0 w-16 p-1 rounded-xl border text-center transition-all cursor-pointer ${
                           isThumbSelected
-                            ? 'bg-white border-[#087BFF] ring-2 ring-[#087BFF]/15'
-                            : 'bg-[#F8FAFC] border-slate-200 hover:border-slate-300'
+                            ? 'bg-white border-[#071A3D] ring-1 ring-[#071A3D]'
+                            : 'bg-white border-slate-200/90 hover:border-slate-300'
                         }`}
                       >
-                        <div className="w-full aspect-square rounded-lg bg-[#F1F5F9] border border-slate-200/70 p-1 flex items-center justify-center overflow-hidden">
+                        <div className="w-full aspect-square rounded-lg bg-[#F8FAFC] p-0.5 flex items-center justify-center overflow-hidden">
                           <img
                             src={opt.imageUrl}
                             alt={`${product.name} ${optLabel}`}
@@ -931,13 +896,9 @@ export const ProductModal: React.FC<ProductModalProps> = ({
                             className="w-full h-full object-contain"
                           />
                         </div>
-                        {selectionModeActive ? (
-                          <p className="mt-1 font-mono text-[10px] font-bold text-[#071A3D] truncate tabular-nums">
+                        {selectionModeActive && (
+                          <p className="mt-1 font-mono text-[9.5px] font-bold text-[#071A3D] truncate tabular-nums">
                             ৳{optPrice.toLocaleString('en-IN')}
-                          </p>
-                        ) : (
-                          <p className="mt-1 font-mono text-[9.5px] font-medium text-slate-500 truncate">
-                            Photo {idx + 1}
                           </p>
                         )}
                       </button>
@@ -953,227 +914,196 @@ export const ProductModal: React.FC<ProductModalProps> = ({
                         playTapSound();
                         setMediaTab('video');
                       }}
-                      className={`motion-press group shrink-0 w-[76px] p-1.5 rounded-xl border text-center transition-all ${
+                      className={`motion-press shrink-0 w-16 p-1 rounded-xl border text-center transition-all cursor-pointer ${
                         mediaTab === 'video'
-                          ? 'bg-[#071A3B] border-[#087BFF] ring-2 ring-[#087BFF]/20 text-white'
-                          : 'bg-[#071A3B]/95 border-[#071A3B] hover:border-[#087BFF] text-white/90'
+                          ? 'bg-[#071A3D] border-[#071A3D] text-white'
+                          : 'bg-white border-slate-200/90 text-[#071A3D] hover:border-[#071A3D]'
                       }`}
                     >
-                      <div className="w-full aspect-square rounded-lg bg-[#0F2754] border border-white/15 flex items-center justify-center text-[#00CFFF]">
-                        <Play className="motion-icon-tilt w-5 h-5 fill-current ml-0.5" />
+                      <div className="w-full aspect-square rounded-lg bg-[#071A3D] flex items-center justify-center text-white">
+                        <Play className="w-4 h-4 fill-current ml-0.5" />
                       </div>
-                      <p className="mt-1 font-mono text-[10px] font-bold text-white truncate">
-                        Demo
-                      </p>
                     </button>
                   )}
                 </div>
               )}
-
-              {/* Interactive District/Courier ETA Estimator & Lab QC Breakdown (Desktop column placement) */}
-              <div className="hidden md:block">{deliveryEtaCard}</div>
             </div>
 
-            {/* Right Purchase Module & Technical Specs */}
-            <div className="md:col-span-7 flex flex-col min-w-0">
-              <h2 id="pdp-title" className="order-1 md:order-none font-display text-xl sm:text-2xl font-bold text-[#071A3B] leading-snug">
+            {/* Right Column: Clean Editorial Title + Dark-Framed Purchase Card */}
+            <div className="md:col-span-6 flex flex-col min-w-0">
+              <div className="flex flex-wrap items-center gap-2 text-xs text-[#64748B]">
+                <span className="font-mono font-bold text-[#087BFF]">{product.sku}</span>
+                <span aria-hidden="true" className="text-slate-300">·</span>
+                <span className="inline-flex items-center gap-1">
+                  <Star className="w-3.5 h-3.5 text-amber-500 fill-amber-500" />
+                  <strong className="text-[#071A3D] tabular-nums">{product.rating.toFixed(1)}</strong>
+                  <span className="tabular-nums">({product.reviews})</span>
+                </span>
+              </div>
+
+              <h2
+                id="pdp-title"
+                className="mt-1.5 font-hero text-2xl sm:text-[28px] font-extrabold text-[#071A3D] leading-[1.18] tracking-tight"
+              >
                 {product.name}
               </h2>
 
-              <div className="order-1 md:order-none mt-2 md:mt-2.5 flex flex-wrap items-center gap-2 text-xs text-[#64748B]">
-                <Star className="w-4 h-4 text-amber-500 fill-amber-500" />
-                <span className="font-semibold text-[#101828] tabular-nums">{product.rating.toFixed(1)}</span>
-                <span className="text-slate-400 tabular-nums">({product.reviews} reviews)</span>
-                <span aria-hidden="true">·</span>
-                {isOutOfStock ? (
-                  <span className="text-red-600 font-semibold">Out of stock</span>
-                ) : product.stock <= 5 ? (
-                  <span className="text-amber-700 font-semibold tabular-nums">
-                    Only {product.stock} left in Dhaka stock
-                  </span>
-                ) : (
-                  <span className="text-emerald-700 font-semibold tabular-nums">
-                    {product.stock} units in Dhaka stock
-                  </span>
-                )}
-              </div>
+              <p className="mt-2.5 text-[13.5px] sm:text-sm text-[#475569] leading-relaxed">
+                {cleanMobileDescription}
+              </p>
 
-              <div className="order-1 md:order-none mt-3 md:mt-4 flex items-baseline gap-3 flex-wrap">
-                <span
-                  key={`${safeImageIndex}-${activeUnitPrice}`}
-                  className="animate-price-flash inline-block font-mono text-2xl sm:text-3xl font-bold text-[#071A3B] tabular-nums"
-                >
-                  ৳{activeUnitPrice.toLocaleString('en-IN')}
-                </span>
-                {(hasDiscount && activeOriginalPrice) || bulkDiscountPct > 0 ? (
-                  <span className="font-mono text-sm text-slate-400 line-through tabular-nums">
-                    ৳{(bulkDiscountPct > 0 ? activeBasePrice : activeOriginalPrice ?? activeBasePrice).toLocaleString('en-IN')}
+              {/* Framed Purchase Box (Inspired by PC Reference Screenshot) */}
+              <div className="mt-4 rounded-2xl border-[1.5px] border-[#071A3D] bg-white p-4 sm:p-5 space-y-3.5 shadow-[0_8px_24px_-14px_rgba(7,26,61,0.16)]">
+                {/* Yellow Price Badge + Strikethrough */}
+                <div className="flex items-center gap-3 flex-wrap">
+                  <span
+                    key={`${safeImageIndex}-${activeUnitPrice}`}
+                    className="animate-price-flash inline-block font-mono text-2xl sm:text-[26px] font-extrabold text-[#071A3D] bg-[#FDE047] px-2.5 py-0.5 rounded-md -rotate-1 shadow-xs tabular-nums"
+                  >
+                    ৳{activeUnitPrice.toLocaleString('en-IN')}
                   </span>
-                ) : null}
-                {bulkDiscountPct > 0 ? (
-                  <span className="text-xs font-mono font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded">
-                    BULK -{bulkDiscountPct}% APPLIED
-                  </span>
-                ) : discountPct && discountPct > 0 ? (
-                  <span className="text-xs font-mono font-bold text-[#0866F5] bg-[#EFF6FF] px-2 py-0.5 rounded">
-                    -{discountPct}% OFF
-                  </span>
-                ) : null}
-                {activeSelectionLabel && (
-                  <span className="text-xs font-semibold text-[#0866F5]">
-                    · {activeSelectionLabel}
-                  </span>
-                )}
-              </div>
 
-              {/* University & Bulk Tier Pricing Table */}
-              {!isOutOfStock && (
-                <div className="order-1 md:order-none mt-3 grid grid-cols-2 sm:grid-cols-4 gap-1.5">
-                  {BULK_PRICING_TIERS.map((tier) => {
-                    const tierUnit = getBulkUnitPrice(activeBasePrice, tier.minQty);
-                    const isActiveTier =
-                      qty >= tier.minQty && (tier.maxQty === null || qty <= tier.maxQty);
-                    return (
-                      <button
-                        key={tier.minQty}
-                        type="button"
-                        onClick={() => {
-                          if (tier.minQty <= maxSelectableModalQty) {
-                            playStepTickSound(true);
-                            setQty(tier.minQty);
-                          }
-                        }}
-                        className={`p-2 rounded-lg border text-left transition-colors cursor-pointer ${
-                          isActiveTier
-                            ? 'bg-[#071A3B] border-[#071A3B] text-white'
-                            : 'bg-slate-50 border-slate-200 text-slate-700 hover:border-[#0866F5]'
-                        }`}
-                      >
-                        <p className={`text-[10px] font-semibold ${isActiveTier ? 'text-blue-200' : 'text-slate-500'}`}>
-                          {tier.maxQty ? `${tier.minQty}–${tier.maxQty} pcs` : `${tier.minQty}+ pcs`}
-                        </p>
-                        <p className="font-mono text-xs font-bold tabular-nums mt-0.5">
-                          ৳{tierUnit.toLocaleString('en-IN')}
-                          {tier.discountPercent > 0 && (
-                            <span className={`ml-1 text-[10px] ${isActiveTier ? 'text-emerald-300' : 'text-emerald-700'}`}>
-                              -{tier.discountPercent}%
-                            </span>
-                          )}
-                        </p>
-                      </button>
-                    );
-                  })}
+                  {(hasDiscount && activeOriginalPrice) || bulkDiscountPct > 0 ? (
+                    <span className="font-mono text-sm text-slate-400 line-through tabular-nums">
+                      ৳
+                      {(bulkDiscountPct > 0
+                        ? activeBasePrice
+                        : activeOriginalPrice ?? activeBasePrice
+                      ).toLocaleString('en-IN')}
+                    </span>
+                  ) : null}
+
+                  {bulkDiscountPct > 0 && (
+                    <span className="font-mono text-[11px] font-extrabold text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded-md tabular-nums">
+                      BULK -{bulkDiscountPct}%
+                    </span>
+                  )}
+
+                  {activeSelectionLabel && (
+                    <span className="text-xs font-semibold text-[#087BFF]">
+                      · {activeSelectionLabel}
+                    </span>
+                  )}
                 </div>
-              )}
 
-              {/* Desktop Description (Unchanged placement above variants) */}
-              <p className="hidden md:block mt-4 text-sm text-[#64748B] leading-relaxed">{product.shortDesc}</p>
-
-              {/* Mobile Description (Appears AFTER Buy & Cart controls on mobile) */}
-              <div className="md:hidden order-4 mt-4 pt-3.5 border-t border-slate-200">
-                <h3 className="font-display text-xs font-bold uppercase tracking-wider text-[#071A3B] mb-1.5">
-                  Product Description
-                </h3>
-                <p className="text-[13px] text-[#64748B] leading-relaxed whitespace-pre-line">
-                  {cleanMobileDescription}
-                </p>
-              </div>
-
-              {/* Mobile Delivery & Courier ETA (After description on mobile) */}
-              <div className="md:hidden order-5 mt-4">{deliveryEtaCard}</div>
-
-              {/* Selectable Image Options (Selection Mode ON in Admin) */}
-              {selectionModeActive && (
-                <div className="order-2 md:order-none mt-4 md:mt-5">
-                  <div className="flex items-center justify-between gap-2 mb-2">
-                    <p className="text-xs font-semibold text-[#101828]">
-                      Select Image Option
-                    </p>
-                    <span className="font-mono text-[11px] font-bold text-[#0866F5] tabular-nums">
-                      {activeSelectionLabel} · ৳{activeBasePrice.toLocaleString('en-IN')}
+                {/* Stock Dot + Maker Reward Points */}
+                <div className="space-y-1 text-xs">
+                  <div className="flex items-center gap-1.5 font-semibold">
+                    <span
+                      className={`w-2 h-2 rounded-full shrink-0 ${
+                        isOutOfStock
+                          ? 'bg-red-500'
+                          : product.stock <= 5
+                          ? 'bg-amber-500'
+                          : 'bg-emerald-500'
+                      }`}
+                    />
+                    <span
+                      className={
+                        isOutOfStock
+                          ? 'text-red-600'
+                          : product.stock <= 5
+                          ? 'text-amber-700 tabular-nums'
+                          : 'text-[#0F766E] tabular-nums'
+                      }
+                    >
+                      {isOutOfStock
+                        ? 'Out of stock'
+                        : product.stock <= 5
+                        ? `Only ${product.stock} left in stock`
+                        : `In stock (${product.stock} units)`}
                     </span>
                   </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    {galleryOptions.map((opt, idx) => {
-                      const isChosen = idx === safeImageIndex;
-                      const optPrice = getOptionEffectivePrice(product, opt);
-                      const optLabel = getSelectionOptionDisplayLabel(opt, idx);
-                      return (
-                        <button
-                          key={opt.id || idx}
-                          type="button"
-                          onClick={() => {
-                            playTapSound();
-                            setMediaTab('image');
-                            setSelectedImageIndex(idx);
-                          }}
-                          className={`flex items-center gap-2.5 p-2 rounded-xl border text-left transition-all ${
-                            isChosen
-                              ? 'bg-[#071A3B] border-[#071A3B] text-white shadow-sm'
-                              : 'bg-white border-slate-200 text-[#101828] hover:border-[#0866F5]/60'
-                          }`}
-                        >
-                          <div className="w-10 h-10 rounded-lg bg-[#F1F5F9] border border-slate-200/80 p-0.5 shrink-0 flex items-center justify-center overflow-hidden">
+
+                  {!isOutOfStock && (
+                    <p className="text-[#475569] flex items-center gap-1.5">
+                      <Zap className="w-3.5 h-3.5 text-[#FF7A00] shrink-0" />
+                      <span>
+                        Earn <strong className="text-[#071A3D]">{earnedMakerPoints} Maker points</strong> with this order
+                      </span>
+                    </p>
+                  )}
+                </div>
+
+                {/* Selectable Image Options (If Selection Mode ON) */}
+                {selectionModeActive && (
+                  <div className="pt-1">
+                    <div className="flex items-center justify-between gap-2 mb-1.5">
+                      <p className="text-xs font-semibold text-[#071A3D]">
+                        Option: <span className="text-[#087BFF]">{activeSelectionLabel}</span>
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {galleryOptions.map((opt, idx) => {
+                        const isChosen = idx === safeImageIndex;
+                        const optPrice = getOptionEffectivePrice(product, opt);
+                        const optLabel = getSelectionOptionDisplayLabel(opt, idx);
+                        return (
+                          <button
+                            key={opt.id || idx}
+                            type="button"
+                            onClick={() => {
+                              playTapSound();
+                              setMediaTab('image');
+                              setSelectedImageIndex(idx);
+                            }}
+                            className={`flex items-center gap-2 px-2.5 py-1.5 rounded-xl border text-left transition-all cursor-pointer ${
+                              isChosen
+                                ? 'bg-[#F3F7FC] border-[#071A3D] ring-1 ring-[#071A3D]'
+                                : 'bg-white border-slate-200 hover:border-slate-300'
+                            }`}
+                          >
                             <img
                               src={opt.imageUrl}
                               alt={optLabel}
                               referrerPolicy="no-referrer"
-                              className="w-full h-full object-contain"
+                              className="w-6 h-6 rounded object-contain bg-white"
                             />
-                          </div>
-                          <div className="min-w-0 flex-1">
-                            <p className="text-xs font-bold truncate">{optLabel}</p>
-                            <p
-                              className={`font-mono text-[11px] font-bold tabular-nums mt-0.5 ${
-                                isChosen ? 'text-[#00CFFF]' : 'text-[#0866F5]'
-                              }`}
-                            >
+                            <span className="text-xs font-semibold text-[#071A3D]">{optLabel}</span>
+                            <span className="font-mono text-[10.5px] font-bold text-[#087BFF] tabular-nums">
                               ৳{optPrice.toLocaleString('en-IN')}
-                            </p>
-                          </div>
-                          {isChosen && (
-                            <Check className="w-4 h-4 shrink-0 text-[#00CFFF]" />
-                          )}
-                        </button>
-                      );
-                    })}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
-                </div>
-              )}
+                )}
 
-              {/* Variant Picker */}
-              {product.variants && product.variants.length > 0 && (
-                <div className="order-2 md:order-none mt-4 md:mt-5">
-                  <p className="text-xs font-semibold text-[#101828] mb-2">Configuration</p>
-                  <div className="flex flex-wrap gap-2">
-                    {product.variants.map((variant) => {
-                      const active = selectedVariant === variant;
-                      return (
-                        <button
-                          key={variant}
-                          type="button"
-                          onClick={() => {
-                            playTapSound();
-                            setSelectedVariant(variant);
-                          }}
-                          className={`motion-pill px-3.5 py-2 rounded-lg text-xs font-semibold border transition-all ${
-                            active
-                              ? 'bg-[#071A3B] border-[#071A3B] text-white'
-                              : 'bg-white border-slate-200 text-[#101828] hover:border-slate-300'
-                          }`}
-                        >
-                          {variant}
-                        </button>
-                      );
-                    })}
+                {/* Text Variant Selector Pills (Like Reference Colour Selector) */}
+                {product.variants && product.variants.length > 0 && (
+                  <div className="pt-0.5">
+                    <p className="text-xs text-[#64748B] mb-1.5">
+                      Configuration: <strong className="text-[#071A3D]">{selectedVariant}</strong>
+                    </p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {product.variants.map((variant) => {
+                        const active = selectedVariant === variant;
+                        return (
+                          <button
+                            key={variant}
+                            type="button"
+                            onClick={() => {
+                              playTapSound();
+                              setSelectedVariant(variant);
+                            }}
+                            className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all cursor-pointer ${
+                              active
+                                ? 'bg-white border-[#071A3D] ring-1 ring-[#071A3D] text-[#071A3D]'
+                                : 'bg-[#F8FAFC] border-slate-200 text-[#475569] hover:border-slate-300'
+                            }`}
+                          >
+                            {variant}
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
-                </div>
-              )}
+                )}
 
-              {/* Purchase Controls */}
-              <div className="order-3 md:order-none mt-4 pt-3.5 md:mt-5 md:pt-4 border-t border-slate-200 space-y-2.5">
-                <div className="flex items-center gap-2 sm:gap-2.5">
-                  <div className="flex items-center border border-slate-200 rounded-xl bg-[#F5F8FC] h-11 shrink-0">
+                {/* Row 1: Quantity Stepper + Dark Add to Cart */}
+                <div className="flex items-center gap-2.5 pt-1">
+                  <div className="flex items-center border border-slate-300 rounded-xl bg-white h-11 shrink-0">
                     <button
                       type="button"
                       disabled={isOutOfStock || isAtCartLimit || qty <= 1}
@@ -1182,13 +1112,13 @@ export const ProductModal: React.FC<ProductModalProps> = ({
                         setQty((prev) => Math.max(1, prev - 1));
                       }}
                       aria-label="Decrease quantity"
-                      className="motion-press w-9 h-full flex items-center justify-center text-[#64748B] hover:text-[#101828] disabled:opacity-35"
+                      className="motion-press w-9 h-full flex items-center justify-center text-[#64748B] hover:text-[#071A3D] disabled:opacity-35 cursor-pointer"
                     >
                       <Minus className="w-4 h-4" />
                     </button>
                     <span
                       key={qty}
-                      className="animate-qty-pop w-7 sm:w-8 text-center font-mono text-sm font-semibold text-[#101828] tabular-nums"
+                      className="animate-qty-pop w-8 text-center font-mono text-sm font-bold text-[#071A3D] tabular-nums"
                     >
                       {isOutOfStock || isAtCartLimit ? 0 : qty}
                     </span>
@@ -1200,7 +1130,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
                         setQty((prev) => Math.min(maxSelectableModalQty, prev + 1));
                       }}
                       aria-label="Increase quantity"
-                      className="motion-press w-9 h-full flex items-center justify-center text-[#64748B] hover:text-[#101828] disabled:opacity-35"
+                      className="motion-press w-9 h-full flex items-center justify-center text-[#64748B] hover:text-[#071A3D] disabled:opacity-35 cursor-pointer"
                     >
                       <Plus className="w-4 h-4" />
                     </button>
@@ -1219,53 +1149,29 @@ export const ProductModal: React.FC<ProductModalProps> = ({
                         onClose();
                       }
                     }}
-                    className={`motion-press cta-sheen flex-1 min-w-0 h-11 px-3 sm:px-4 rounded-xl transition-all disabled:bg-slate-200 disabled:border-slate-200 disabled:text-slate-500 disabled:cursor-not-allowed text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 sm:gap-2 whitespace-nowrap border ${
+                    className={`motion-press cta-sheen flex-1 min-w-0 h-11 px-4 rounded-xl transition-all disabled:bg-slate-200 disabled:text-slate-500 disabled:cursor-not-allowed text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer ${
                       isOutOfStock
                         ? ''
                         : isAtCartLimit
-                        ? 'bg-slate-100 hover:bg-slate-200 border-slate-200 text-[#071A3D]'
-                        : 'bg-[#0866F5] hover:bg-[#0866F5]/90 border-[#0866F5] hover:border-[#1685FF] text-white'
+                        ? 'bg-slate-100 hover:bg-slate-200 text-[#071A3D]'
+                        : 'bg-[#071A3D] hover:bg-[#0B2350] text-white'
                     }`}
                   >
                     {isAtCartLimit ? (
                       <>
-                        <Check className="w-4 h-4 shrink-0 text-[#0866F5]" />
+                        <Check className="w-4 h-4 shrink-0 text-[#087BFF]" />
                         <span className="truncate">Max in Cart ({currentVariantInCartQty})</span>
                       </>
                     ) : (
                       <>
                         <ShoppingCart className="w-4 h-4 shrink-0" />
-                        <span className="truncate">{isOutOfStock ? 'Out of Stock' : 'Add to Cart'}</span>
+                        <span className="truncate">{isOutOfStock ? 'Out of Stock' : 'Add to cart'}</span>
                       </>
                     )}
                   </button>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (!isWishlisted) {
-                        setHeartBurstKey((k) => k + 1);
-                      }
-                      onToggleWishlist(product.id);
-                    }}
-                    aria-label={isWishlisted ? 'Remove from saved' : 'Save item'}
-                    className={`group/heart motion-press relative w-11 h-11 rounded-xl border flex items-center justify-center transition-all shrink-0 ${
-                      isWishlisted
-                        ? 'bg-[#071A3B] hover:bg-[#071A3B]/90 border-[#071A3B] text-white'
-                        : 'bg-white border-slate-200 text-[#64748B] hover:text-[#0866F5] hover:bg-[#0866F5]/[0.06] hover:border-[#0866F5]/45'
-                    }`}
-                  >
-                    {heartBurstKey > 0 && isWishlisted && (
-                      <span
-                        key={heartBurstKey}
-                        aria-hidden="true"
-                        className="animate-heart-burst pointer-events-none absolute inset-0 rounded-xl border-2 border-[#00CFFF]"
-                      />
-                    )}
-                    <Heart className={`icon-hover-beat w-4 h-4 ${isWishlisted ? 'fill-current animate-icon-pop' : ''}`} />
-                  </button>
                 </div>
 
+                {/* Row 2: Full-Width Vibrant Orange Buy Now CTA */}
                 {onBuyNow && !isOutOfStock && (
                   <button
                     type="button"
@@ -1276,14 +1182,51 @@ export const ProductModal: React.FC<ProductModalProps> = ({
                         : Math.min(qty, maxSelectableModalQty);
                       onBuyNow(cartProductPayload, requested, activeVariant);
                     }}
-                    className="motion-press cta-sheen w-full h-11 rounded-xl bg-[#071A3B] hover:bg-[#071A3B]/90 border border-[#071A3B] hover:border-[#EA580C]/65 text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 transition-all"
+                    className="motion-press cta-sheen w-full h-11 rounded-xl bg-[#FF7A00] hover:bg-[#E06800] text-white text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 shadow-[0_8px_20px_-8px_rgba(255,122,0,0.55)] transition-colors cursor-pointer"
                   >
-                    <Zap className="w-4 h-4 text-[#FB923C]" />
-                    <span>Buy Now — Express Checkout</span>
+                    <span>Buy now</span>
                   </button>
                 )}
 
-                {/* Back-in-Stock Alert (Shown when Out of Stock) */}
+                {/* Row 3: 2 Clean Bordered Action Buttons (Save to Wishlist + Order on WhatsApp) */}
+                <div className="grid grid-cols-2 gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!isWishlisted) {
+                        setHeartBurstKey((k) => k + 1);
+                      }
+                      onToggleWishlist(product.id);
+                    }}
+                    className={`group/heart motion-press relative h-10 px-3 rounded-xl border text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                      isWishlisted
+                        ? 'bg-[#071A3D] border-[#071A3D] text-white'
+                        : 'bg-white border-slate-300 text-[#071A3D] hover:border-[#071A3D]'
+                    }`}
+                  >
+                    {heartBurstKey > 0 && isWishlisted && (
+                      <span
+                        key={heartBurstKey}
+                        aria-hidden="true"
+                        className="animate-heart-burst pointer-events-none absolute inset-0 rounded-xl border-2 border-[#087BFF]"
+                      />
+                    )}
+                    <Heart className={`icon-hover-beat w-3.5 h-3.5 ${isWishlisted ? 'fill-current animate-icon-pop' : ''}`} />
+                    <span className="truncate">{isWishlisted ? 'Saved' : 'Save item'}</span>
+                  </button>
+
+                  <a
+                    href={whatsAppOrderUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="motion-press h-10 px-3 rounded-xl border border-slate-300 bg-white hover:border-[#16A34A] hover:text-[#15803D] text-xs font-semibold text-[#071A3D] inline-flex items-center justify-center gap-1.5 transition-colors"
+                  >
+                    <MessageSquare className="w-3.5 h-3.5 text-[#16A34A] shrink-0" />
+                    <span className="truncate">Order on WhatsApp</span>
+                  </a>
+                </div>
+
+                {/* Out of Stock Alerts */}
                 {isOutOfStock && (
                   <div className="pt-1 space-y-2">
                     {onEnableBrowserRestock &&
@@ -1310,7 +1253,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
                             browserRestockEnabled &&
                             browserNotifCapability.permission === 'granted'
                               ? 'bg-emerald-50 border-emerald-300 text-emerald-800'
-                              : 'bg-[#F5F8FC] hover:bg-[#EFF6FF] border-[#087BFF]/35 text-[#071A3D]'
+                              : 'bg-[#F8FAFC] hover:bg-slate-100 border-slate-200 text-[#071A3D]'
                           }`}
                         >
                           <BellRing
@@ -1326,10 +1269,8 @@ export const ProductModal: React.FC<ProductModalProps> = ({
                             {isWishlisted &&
                             browserRestockEnabled &&
                             browserNotifCapability.permission === 'granted'
-                              ? 'Browser Push Restock Alert Active (Wishlist)'
-                              : isWishlisted
-                              ? 'Enable Desktop & Mobile Browser Alert'
-                              : 'Save to Wishlist + Browser Restock Alert'}
+                              ? 'Browser Push Restock Alert Active'
+                              : 'Enable Browser Restock Alert'}
                           </span>
                         </button>
                       )}
@@ -1365,25 +1306,23 @@ export const ProductModal: React.FC<ProductModalProps> = ({
                           playTapSound();
                           setRestockOpen(true);
                         }}
-                        className="w-full h-10 rounded-xl border border-[#071A3D] bg-[#071A3D] hover:bg-[#087BFF] hover:border-[#087BFF] text-white text-xs font-semibold inline-flex items-center justify-center gap-2 transition-colors"
+                        className="w-full h-10 rounded-xl bg-[#071A3D] hover:bg-[#087BFF] text-white text-xs font-semibold inline-flex items-center justify-center gap-2 transition-colors"
                       >
-                        <Bell className="w-3.5 h-3.5 text-[#00CFFF]" />
+                        <Bell className="w-3.5 h-3.5 text-[#FDE047]" />
                         <span>Notify Me When Back in Stock</span>
                       </button>
                     ) : (
                       <form
                         onSubmit={handleRestockSubmit}
-                        className="p-3.5 rounded-xl bg-[#071A3D]/[0.04] border border-[#087BFF]/35 space-y-2.5"
+                        className="p-3.5 rounded-xl bg-[#F8FAFC] border border-slate-200 space-y-2.5"
                       >
                         <div className="flex items-center justify-between gap-2">
                           <label
                             htmlFor="restock-alert-email"
-                            className="text-xs font-semibold text-[#071A3B] flex items-center gap-1.5 min-w-0"
+                            className="text-xs font-semibold text-[#071A3D] flex items-center gap-1.5 min-w-0"
                           >
                             <Bell className="w-3.5 h-3.5 text-[#087BFF] shrink-0" />
-                            <span className="truncate">
-                              Notify me by dashboard &amp; email when restocked
-                            </span>
+                            <span className="truncate">Email alert when restocked</span>
                           </label>
                           <button
                             type="button"
@@ -1407,14 +1346,14 @@ export const ProductModal: React.FC<ProductModalProps> = ({
                             value={restockEmail}
                             onChange={(e) => setRestockEmail(e.target.value)}
                             placeholder="you@example.com"
-                            className="flex-1 h-10 sm:h-9 px-3 rounded-lg bg-white border border-slate-200 text-base sm:text-xs text-[#101828] focus:outline-none focus:ring-2 focus:ring-[#0866F5]"
+                            className="flex-1 h-9 px-3 rounded-lg bg-white border border-slate-200 text-xs text-[#071A3D] focus:outline-none focus:ring-2 focus:ring-[#087BFF]"
                           />
                           <button
                             type="submit"
                             disabled={restockBusy}
-                            className="h-10 sm:h-9 px-4 rounded-lg bg-[#071A3D] hover:bg-[#087BFF] disabled:opacity-60 text-white text-xs font-semibold whitespace-nowrap shrink-0 transition-colors"
+                            className="h-9 px-4 rounded-lg bg-[#071A3D] hover:bg-[#087BFF] disabled:opacity-60 text-white text-xs font-semibold whitespace-nowrap shrink-0 transition-colors"
                           >
-                            {restockBusy ? 'Saving...' : 'Notify Back in Stock'}
+                            {restockBusy ? 'Saving...' : 'Notify Me'}
                           </button>
                         </div>
 
@@ -1425,143 +1364,236 @@ export const ProductModal: React.FC<ProductModalProps> = ({
                     ))}
                   </div>
                 )}
+              </div>
 
-                {/* Notify me when price drops */}
-                {!isOutOfStock && onSubscribePriceDrop && (
-                  <div className="pt-1">
-                    {alertSuccess ? (
-                      <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800 flex items-start gap-2">
-                        <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-                        <span>{alertSuccess}</span>
-                      </div>
-                    ) : watchedAlert && !notifyOpen ? (
-                      <div className="p-3 rounded-xl bg-[#EFF6FF] border border-blue-200 text-xs text-[#071A3B] flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-2 min-w-0">
-                          <BellRing className="w-4 h-4 text-[#0866F5] shrink-0" />
-                          <span className="truncate">
-                            Price alert active below ৳{watchedAlert.baselinePrice.toLocaleString('en-IN')}
-                          </span>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            playTapSound();
-                            setNotifyOpen(true);
-                          }}
-                          className="text-[11px] font-semibold text-[#0866F5] hover:underline whitespace-nowrap shrink-0"
-                        >
-                          Update alert
-                        </button>
-                      </div>
-                    ) : !notifyOpen ? (
+              {/* Clean 3-Line Delivery, Warranty & Optional Bulk/Price Controls Below Framed Card */}
+              <div className="mt-4 space-y-2 text-xs text-[#475569]">
+                <div className="flex items-center gap-2">
+                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                  <span>Cash on delivery: pay when it arrives</span>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <Truck className="w-3.5 h-3.5 text-[#087BFF] shrink-0" />
+                    <span>
+                      {etaZone} · <strong className="font-mono text-[#071A3D]">৳{deliveryQuote.fee}</strong> ({deliveryQuote.etaWindowLabel})
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      playTapSound();
+                      setShowDeliveryEstimator((v) => !v);
+                    }}
+                    className="text-[11px] font-semibold text-[#087BFF] hover:underline cursor-pointer"
+                  >
+                    {showDeliveryEstimator ? 'Hide' : 'Change zone'}
+                  </button>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <RotateCcw className="w-3.5 h-3.5 text-[#64748B] shrink-0" />
+                    <span className="underline decoration-slate-300 underline-offset-2">
+                      7-day hardware replacement warranty
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-3">
+                    {!isOutOfStock && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          playTapSound();
+                          setShowBulkTiers((v) => !v);
+                        }}
+                        className="text-[11px] font-semibold text-[#071A3D] hover:text-[#087BFF] cursor-pointer"
+                      >
+                        {showBulkTiers ? 'Hide bulk' : 'Bulk pricing'}
+                      </button>
+                    )}
+                    {!isOutOfStock && onSubscribePriceDrop && !notifyOpen && !alertSuccess && !watchedAlert && (
                       <button
                         type="button"
                         onClick={() => {
                           playTapSound();
                           setNotifyOpen(true);
                         }}
-                        className="w-full h-10 rounded-xl border border-slate-200 bg-[#F5F8FC] hover:bg-slate-100 text-[#071A3B] text-xs font-semibold inline-flex items-center justify-center gap-2 transition-colors"
+                        className="text-[11px] font-semibold text-[#64748B] hover:text-[#087BFF] cursor-pointer"
                       >
-                        <Bell className="w-3.5 h-3.5 text-[#0866F5]" />
-                        <span>Notify me when price drops</span>
+                        Price alert
                       </button>
-                    ) : (
-                      <form
-                        onSubmit={handlePriceDropSubmit}
-                        className="p-3.5 rounded-xl bg-[#F5F8FC] border border-slate-200 space-y-2.5"
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <label
-                            htmlFor="price-drop-email"
-                            className="text-xs font-semibold text-[#071A3B] flex items-center gap-1.5 min-w-0"
-                          >
-                            <Bell className="w-3.5 h-3.5 text-[#0866F5] shrink-0" />
-                            <span className="truncate">
-                              Email me if price drops below ৳{product.price.toLocaleString('en-IN')}
-                            </span>
-                          </label>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setNotifyOpen(false);
-                              setAlertError('');
-                            }}
-                            aria-label="Cancel price alert"
-                            className="text-slate-400 hover:text-slate-700 p-0.5 shrink-0"
-                          >
-                            <X className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-
-                        <div className="flex flex-col sm:flex-row gap-2">
-                          <input
-                            id="price-drop-email"
-                            type="email"
-                            required
-                            maxLength={120}
-                            value={alertEmail}
-                            onChange={(e) => setAlertEmail(e.target.value)}
-                            placeholder="you@example.com"
-                            className="flex-1 h-10 sm:h-9 px-3 rounded-lg bg-white border border-slate-200 text-base sm:text-xs text-[#101828] focus:outline-none focus:ring-2 focus:ring-[#0866F5]"
-                          />
-                          <button
-                            type="submit"
-                            disabled={alertBusy}
-                            className="h-10 sm:h-9 px-4 rounded-lg bg-[#0866F5] hover:bg-[#0654CC] disabled:opacity-60 text-white text-xs font-semibold whitespace-nowrap shrink-0 transition-colors"
-                          >
-                            {alertBusy ? 'Saving...' : 'Set Price Alert'}
-                          </button>
-                        </div>
-
-                        {alertError && (
-                          <p className="text-[11px] text-red-600 font-medium">{alertError}</p>
-                        )}
-                      </form>
                     )}
                   </div>
+                </div>
+
+                {showDeliveryEstimator && deliveryEtaPanel}
+
+                {!isOutOfStock && showBulkTiers && (
+                  <div className="pt-2 grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                    {BULK_PRICING_TIERS.map((tier) => {
+                      const tierUnit = getBulkUnitPrice(activeBasePrice, tier.minQty);
+                      const isActiveTier =
+                        qty >= tier.minQty && (tier.maxQty === null || qty <= tier.maxQty);
+                      return (
+                        <button
+                          key={tier.minQty}
+                          type="button"
+                          onClick={() => {
+                            if (tier.minQty <= maxSelectableModalQty) {
+                              playStepTickSound(true);
+                              setQty(tier.minQty);
+                            }
+                          }}
+                          className={`p-2 rounded-xl border text-left transition-colors cursor-pointer ${
+                            isActiveTier
+                              ? 'bg-[#071A3D] border-[#071A3D] text-white'
+                              : 'bg-white border-slate-200 text-[#071A3D] hover:border-slate-300'
+                          }`}
+                        >
+                          <p className={`text-[10px] font-semibold ${isActiveTier ? 'text-slate-300' : 'text-slate-500'}`}>
+                            {tier.maxQty ? `${tier.minQty}–${tier.maxQty} pcs` : `${tier.minQty}+ pcs`}
+                          </p>
+                          <p className="font-mono text-xs font-bold tabular-nums mt-0.5">
+                            ৳{tierUnit.toLocaleString('en-IN')}
+                            {tier.discountPercent > 0 && (
+                              <span className={`ml-1 text-[10px] ${isActiveTier ? 'text-[#FDE047]' : 'text-emerald-700'}`}>
+                                -{tier.discountPercent}%
+                              </span>
+                            )}
+                          </p>
+                        </button>
+                      );
+                    })}
+                  </div>
                 )}
+
+                {!isOutOfStock && onSubscribePriceDrop && (alertSuccess ? (
+                  <div className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800 flex items-start gap-2">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                    <span>{alertSuccess}</span>
+                  </div>
+                ) : watchedAlert && !notifyOpen ? (
+                  <div className="p-2.5 rounded-xl bg-white border border-slate-200 text-xs text-[#071A3D] flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <BellRing className="w-3.5 h-3.5 text-[#087BFF] shrink-0" />
+                      <span className="truncate">
+                        Price alert below ৳{watchedAlert.baselinePrice.toLocaleString('en-IN')}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        playTapSound();
+                        setNotifyOpen(true);
+                      }}
+                      className="text-[11px] font-semibold text-[#087BFF] hover:underline whitespace-nowrap shrink-0"
+                    >
+                      Update
+                    </button>
+                  </div>
+                ) : notifyOpen ? (
+                  <form
+                    onSubmit={handlePriceDropSubmit}
+                    className="p-3 rounded-xl bg-white border border-slate-200 space-y-2"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <label
+                        htmlFor="price-drop-email"
+                        className="text-xs font-semibold text-[#071A3D] flex items-center gap-1.5 min-w-0"
+                      >
+                        <Bell className="w-3.5 h-3.5 text-[#087BFF] shrink-0" />
+                        <span className="truncate">
+                          Notify if below ৳{product.price.toLocaleString('en-IN')}
+                        </span>
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setNotifyOpen(false);
+                          setAlertError('');
+                        }}
+                        aria-label="Cancel price alert"
+                        className="text-slate-400 hover:text-slate-700 p-0.5 shrink-0"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                    <div className="flex gap-2">
+                      <input
+                        id="price-drop-email"
+                        type="email"
+                        required
+                        maxLength={120}
+                        value={alertEmail}
+                        onChange={(e) => setAlertEmail(e.target.value)}
+                        placeholder="you@example.com"
+                        className="flex-1 h-9 px-3 rounded-lg bg-[#F8FAFC] border border-slate-200 text-xs text-[#071A3D] focus:outline-none focus:ring-2 focus:ring-[#087BFF]"
+                      />
+                      <button
+                        type="submit"
+                        disabled={alertBusy}
+                        className="h-9 px-3.5 rounded-lg bg-[#071A3D] hover:bg-[#087BFF] disabled:opacity-60 text-white text-xs font-semibold whitespace-nowrap shrink-0 transition-colors"
+                      >
+                        {alertBusy ? 'Saving...' : 'Set Alert'}
+                      </button>
+                    </div>
+                    {alertError && (
+                      <p className="text-[11px] text-red-600 font-medium">{alertError}</p>
+                    )}
+                  </form>
+                ) : null)}
               </div>
             </div>
           </div>
 
-          {/* Tabbed Engineering Details: Specs, Datasheet/Pinout Viewer & Verified Reviews */}
-          <div className="pt-6 border-t border-slate-200">
-            <div className="flex flex-wrap gap-2 mb-5 border-b border-slate-200 pb-3">
+          {/* Clean Tabbed Specifications, Pinout & Reviews Card */}
+          <div className="bg-white rounded-2xl border border-slate-200/75 p-4 sm:p-6">
+            <div className="flex items-center gap-5 sm:gap-7 mb-5 border-b border-slate-200/80 overflow-x-auto no-scrollbar">
               <button
                 type="button"
                 onClick={() => setEngineeringTab('specs')}
-                className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold border transition-colors cursor-pointer ${
+                className={`relative pb-2.5 inline-flex items-center gap-1.5 text-xs sm:text-[13px] font-bold whitespace-nowrap transition-colors cursor-pointer ${
                   engineeringTab === 'specs'
-                    ? 'bg-[#071A3B] text-white border-[#071A3B]'
-                    : 'bg-slate-50 text-slate-700 border-slate-200 hover:border-[#0866F5]'
+                    ? 'text-[#071A3D]'
+                    : 'text-[#64748B] hover:text-[#071A3D]'
                 }`}
               >
-                <Cpu className="w-3.5 h-3.5" />
-                <span>Specs &amp; Compatibility</span>
+                <Cpu className="w-3.5 h-3.5 text-[#087BFF]" />
+                <span>Specifications</span>
+                {engineeringTab === 'specs' && (
+                  <span className="absolute bottom-0 left-0 right-0 h-[2px] rounded-full bg-[#087BFF]" />
+                )}
               </button>
               <button
                 type="button"
                 onClick={() => setEngineeringTab('datasheet')}
-                className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold border transition-colors cursor-pointer ${
+                className={`relative pb-2.5 inline-flex items-center gap-1.5 text-xs sm:text-[13px] font-bold whitespace-nowrap transition-colors cursor-pointer ${
                   engineeringTab === 'datasheet'
-                    ? 'bg-[#071A3B] text-white border-[#071A3B]'
-                    : 'bg-slate-50 text-slate-700 border-slate-200 hover:border-[#0866F5]'
+                    ? 'text-[#071A3D]'
+                    : 'text-[#64748B] hover:text-[#071A3D]'
                 }`}
               >
-                <FileText className="w-3.5 h-3.5" />
+                <FileText className="w-3.5 h-3.5 text-[#087BFF]" />
                 <span>Pinout &amp; Datasheet</span>
+                {engineeringTab === 'datasheet' && (
+                  <span className="absolute bottom-0 left-0 right-0 h-[2px] rounded-full bg-[#087BFF]" />
+                )}
               </button>
               <button
                 type="button"
                 onClick={() => setEngineeringTab('reviews')}
-                className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold border transition-colors cursor-pointer ${
+                className={`relative pb-2.5 inline-flex items-center gap-1.5 text-xs sm:text-[13px] font-bold whitespace-nowrap transition-colors cursor-pointer ${
                   engineeringTab === 'reviews'
-                    ? 'bg-[#071A3B] text-white border-[#071A3B]'
-                    : 'bg-slate-50 text-slate-700 border-slate-200 hover:border-[#0866F5]'
+                    ? 'text-[#071A3D]'
+                    : 'text-[#64748B] hover:text-[#071A3D]'
                 }`}
               >
-                <MessageSquare className="w-3.5 h-3.5" />
-                <span>Maker Reviews ({reviewsList.length})</span>
+                <MessageSquare className="w-3.5 h-3.5 text-[#087BFF]" />
+                <span>Reviews ({reviewsList.length})</span>
+                {engineeringTab === 'reviews' && (
+                  <span className="absolute bottom-0 left-0 right-0 h-[2px] rounded-full bg-[#087BFF]" />
+                )}
               </button>
             </div>
 
@@ -1806,40 +1838,40 @@ export const ProductModal: React.FC<ProductModalProps> = ({
             )}
           </div>
 
-          {/* Frequently Bought Together & Related Hardware */}
+          {/* Frequently Bought Together & Related Hardware (Clean Compact Cards) */}
           {(relatedAndPaired.paired.length > 0 || relatedAndPaired.related.length > 0) && (
-            <div className="pt-6 border-t border-slate-200 space-y-7">
+            <div className="space-y-4">
               {relatedAndPaired.paired.length > 0 && (
-                <section aria-label="Frequently Bought Together">
+                <section aria-label="Compatible Accessories" className="bg-white rounded-2xl border border-slate-200/75 p-4 sm:p-6">
                   <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
                     <div>
-                      <h3 className="font-display text-[15px] font-bold text-[#071A3B] tracking-tight">
-                        Works With This · Compatible Accessories
+                      <h3 className="font-hero text-sm sm:text-[15px] font-bold text-[#071A3D] tracking-tight">
+                        Works With This
                       </h3>
                       <p className="text-xs text-[#64748B] mt-0.5">
-                        Matched by voltage rail, serial protocol &amp; bench build compatibility
+                        Compatible hardware &amp; power accessories
                       </p>
                     </div>
                     {relatedAndPaired.paired.length > 1 && (
                       <button
                         type="button"
                         onClick={handleAddAllPaired}
-                        className={`cta-sheen motion-press inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold transition-colors ${
+                        className={`cta-sheen motion-press inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold transition-colors ${
                           bundleAdded
-                            ? 'bg-emerald-600 text-white shadow-xs'
-                            : 'bg-[#071A3B] hover:bg-[#0866F5] text-white shadow-xs'
+                            ? 'bg-emerald-600 text-white'
+                            : 'bg-[#071A3D] hover:bg-[#087BFF] text-white'
                         }`}
                       >
                         {bundleAdded ? (
                           <>
                             <Check className="w-3.5 h-3.5" />
-                            <span>Added All ({relatedAndPaired.paired.length})</span>
+                            <span>Added All</span>
                           </>
                         ) : (
                           <>
                             <Plus className="w-3.5 h-3.5" />
                             <span>
-                              Add All {relatedAndPaired.paired.length} · ৳{pairedTotal.toLocaleString('en-IN')}
+                              Add All · ৳{pairedTotal.toLocaleString('en-IN')}
                             </span>
                           </>
                         )}
@@ -1847,7 +1879,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
                     )}
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                     {relatedAndPaired.paired.map((item) => {
                       const pairHasDiscount = Boolean(
                         item.originalPrice && item.originalPrice > item.price
@@ -1858,102 +1890,61 @@ export const ProductModal: React.FC<ProductModalProps> = ({
                               ((item.originalPrice - item.price) / item.originalPrice) * 100
                             )
                           : null;
-                      const matchReason = smartCompanions.find((c) => c.product.id === item.id)?.reason;
-                      const pairSpec = item.specs[0]
-                        ? `${item.specs[0].label}: ${item.specs[0].value}`
-                        : item.sku;
                       const isItemAdded = Boolean(addedPairIds[item.id]);
 
                       return (
                         <div
                           key={`pair-${item.id}`}
-                          className="group motion-card flex flex-col justify-between p-3.5 rounded-2xl border border-slate-200/90 bg-white hover:border-[#0866F5]/45 hover:shadow-[0_14px_28px_-18px_rgba(7,26,59,0.22)] transition-all"
+                          onClick={(e) => {
+                            const target = e.target as HTMLElement | null;
+                            if (target?.closest('button')) return;
+                            onSelectProduct?.(item);
+                          }}
+                          className="group cursor-pointer flex items-center gap-2.5 p-2.5 rounded-xl border border-slate-200/80 bg-[#F8FAFC] hover:bg-white hover:border-[#087BFF]/45 transition-all"
                         >
-                          <div className="flex items-start gap-3">
-                            <button
-                              type="button"
-                              onClick={() => onSelectProduct?.(item)}
-                              className="w-16 h-16 rounded-xl bg-[#F8FAFD] border border-slate-200/80 p-1.5 shrink-0 flex items-center justify-center overflow-hidden"
-                              aria-label={`View ${item.name}`}
-                            >
-                              <HardwareArtwork
-                                kind={item.artwork}
-                                imageUrl={item.imageUrl}
-                                alt={item.name}
-                                fit="contain"
-                                className="thumb-hover-zoom w-full h-full"
-                              />
-                            </button>
-
-                            <div className="min-w-0 flex-1">
-                              <div className="flex items-center gap-1.5 text-[11px] leading-none">
-                                <span className="font-semibold text-[#0866F5] truncate">
-                                  {matchReason || formatShortCategory(item.category)}
-                                </span>
-                                <span className="text-slate-300" aria-hidden="true">
-                                  ·
-                                </span>
-                                <span className="inline-flex items-center gap-0.5 text-[#64748B] font-mono shrink-0">
-                                  <Star className="w-2.5 h-2.5 fill-amber-400 text-amber-400" />
-                                  {item.rating.toFixed(1)}
-                                </span>
-                              </div>
-
-                              <button
-                                type="button"
-                                onClick={() => onSelectProduct?.(item)}
-                                className="text-left w-full mt-1"
-                              >
-                                <p className="font-display text-[13px] font-bold text-[#071A3B] group-hover:text-[#0866F5] leading-snug line-clamp-2 transition-colors">
-                                  {item.name}
-                                </p>
-                              </button>
-
-                              <p className="font-mono text-[10.5px] text-[#64748B] line-clamp-1 mt-1">
-                                {pairSpec}
-                              </p>
-                            </div>
+                          <div className="w-12 h-12 rounded-lg bg-white border border-slate-100 p-1 shrink-0 flex items-center justify-center overflow-hidden">
+                            <HardwareArtwork
+                              kind={item.artwork}
+                              imageUrl={item.imageUrl}
+                              alt={item.name}
+                              fit="contain"
+                              className="w-full h-full"
+                            />
                           </div>
 
-                          <div className="mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between gap-2">
-                            <div className="flex items-baseline gap-1.5 min-w-0 flex-wrap">
-                              <span className="font-mono text-sm font-bold text-[#071A3B] tabular-nums">
-                                ৳{item.price.toLocaleString('en-IN')}
+                          <div className="min-w-0 flex-1">
+                            {pairDiscountPct !== null && (
+                              <span className="inline-block font-mono text-[9.5px] font-extrabold px-1.5 py-0.5 rounded bg-[#FDE047] text-[#071A3D] tabular-nums mb-0.5">
+                                -{pairDiscountPct}%
                               </span>
-                              {pairHasDiscount && item.originalPrice && (
-                                <span className="font-mono text-[11px] text-slate-400 line-through tabular-nums">
-                                  ৳{item.originalPrice.toLocaleString('en-IN')}
-                                </span>
-                              )}
-                              {pairDiscountPct !== null && (
-                                <span className="font-mono text-[10.5px] font-semibold text-emerald-600 tabular-nums">
-                                  -{pairDiscountPct}%
-                                </span>
-                              )}
-                            </div>
-
-                            <button
-                              type="button"
-                              onClick={() => handleAddPairedItem(item)}
-                              className={`cta-sheen motion-press inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold shrink-0 transition-colors ${
-                                isItemAdded
-                                  ? 'bg-emerald-600 text-white'
-                                  : 'bg-[#0866F5] hover:bg-[#0654CC] text-white'
-                              }`}
-                            >
-                              {isItemAdded ? (
-                                <>
-                                  <Check className="w-3.5 h-3.5" />
-                                  <span>Added</span>
-                                </>
-                              ) : (
-                                <>
-                                  <Plus className="w-3.5 h-3.5" />
-                                  <span>Add</span>
-                                </>
-                              )}
-                            </button>
+                            )}
+                            <p className="font-hero text-xs font-bold text-[#071A3D] group-hover:text-[#087BFF] leading-snug line-clamp-1 transition-colors">
+                              {item.name}
+                            </p>
+                            <p className="font-mono text-xs font-extrabold text-[#071A3D] tabular-nums mt-0.5">
+                              ৳{item.price.toLocaleString('en-IN')}
+                            </p>
                           </div>
+
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleAddPairedItem(item);
+                            }}
+                            aria-label={`Add ${item.name} to cart`}
+                            className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 transition-colors ${
+                              isItemAdded
+                                ? 'bg-emerald-600 text-white'
+                                : 'bg-[#071A3D] hover:bg-[#087BFF] text-white'
+                            }`}
+                          >
+                            {isItemAdded ? (
+                              <Check className="w-3.5 h-3.5" />
+                            ) : (
+                              <Plus className="w-3.5 h-3.5" />
+                            )}
+                          </button>
                         </div>
                       );
                     })}
@@ -1962,42 +1953,39 @@ export const ProductModal: React.FC<ProductModalProps> = ({
               )}
 
               {relatedAndPaired.related.length > 0 && (
-                <section aria-label="Related Components">
-                  <div className="flex items-center justify-between gap-3 mb-3.5">
-                    <h3 className="font-display text-[15px] font-bold text-[#071A3B] tracking-tight">
+                <section aria-label="Related Components" className="bg-white rounded-2xl border border-slate-200/75 p-4 sm:p-6">
+                  <div className="flex items-center justify-between gap-3 mb-3">
+                    <h3 className="font-hero text-sm sm:text-[15px] font-bold text-[#071A3D] tracking-tight">
                       Related Components
                     </h3>
-                    <span className="text-xs text-[#64748B]">Same category alternatives</span>
+                    <span className="text-xs text-[#64748B]">Same category</span>
                   </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                     {relatedAndPaired.related.map((item) => (
                       <button
                         key={`rel-${item.id}`}
                         type="button"
                         onClick={() => onSelectProduct?.(item)}
-                        className="group motion-card flex items-center gap-3 p-3 rounded-2xl border border-slate-200/90 bg-white hover:border-[#0866F5]/45 hover:shadow-[0_12px_24px_-18px_rgba(7,26,59,0.2)] text-left transition-all"
+                        className="group flex items-center gap-2.5 p-2.5 rounded-xl border border-slate-200/80 bg-[#F8FAFC] hover:bg-white hover:border-[#087BFF]/45 text-left transition-all"
                       >
-                        <div className="w-14 h-14 rounded-xl bg-[#F8FAFD] border border-slate-200/80 p-1.5 shrink-0 flex items-center justify-center overflow-hidden">
+                        <div className="w-12 h-12 rounded-lg bg-white border border-slate-100 p-1 shrink-0 flex items-center justify-center overflow-hidden">
                           <HardwareArtwork
                             kind={item.artwork}
                             imageUrl={item.imageUrl}
                             alt={item.name}
                             fit="contain"
-                            className="thumb-hover-zoom w-full h-full"
+                            className="w-full h-full"
                           />
                         </div>
                         <div className="min-w-0 flex-1">
-                          <p className="text-[10.5px] font-medium text-[#64748B] truncate">
-                            {formatShortCategory(item.category)} · ★ {item.rating.toFixed(1)}
-                          </p>
-                          <p className="font-display text-[13px] font-bold text-[#071A3B] group-hover:text-[#0866F5] transition-colors line-clamp-1 mt-0.5">
+                          <p className="font-hero text-xs font-bold text-[#071A3D] group-hover:text-[#087BFF] transition-colors line-clamp-1">
                             {item.name}
                           </p>
                           <div className="flex items-center justify-between mt-1">
-                            <p className="font-mono text-xs font-bold text-[#0866F5] tabular-nums">
+                            <p className="font-mono text-xs font-extrabold text-[#071A3D] tabular-nums">
                               ৳{item.price.toLocaleString('en-IN')}
                             </p>
-                            <ArrowUpRight className="w-3.5 h-3.5 text-slate-400 group-hover:text-[#0866F5] group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-all" />
+                            <ArrowUpRight className="w-3.5 h-3.5 text-slate-400 group-hover:text-[#087BFF] transition-colors" />
                           </div>
                         </div>
                       </button>

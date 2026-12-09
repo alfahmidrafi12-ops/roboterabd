@@ -4,6 +4,7 @@ import {
   ArrowRight,
   Calculator,
   Check,
+  ChevronDown,
   Copy,
   Lock,
   LogIn,
@@ -56,6 +57,7 @@ export const DiscountBanner: React.FC<DiscountBannerProps> = ({
   const [checking, setChecking] = useState(false);
   const [copied, setCopied] = useState(false);
   const [sampleOrderAmount, setSampleOrderAmount] = useState(4500);
+  const [showEstimatorMobile, setShowEstimatorMobile] = useState(false);
 
   const featuredPromo =
     promoCodes.find((p) => p.active && p.firstOrderOnly) ??
@@ -198,25 +200,21 @@ export const DiscountBanner: React.FC<DiscountBannerProps> = ({
   return (
     <section
       id="first-order"
-      className="cv-section scroll-mt-[108px] bg-white min-[1500px]:bg-transparent min-[1500px]:pointer-events-none"
+      className="cv-section scroll-mt-[108px] bg-[#F4F6FA] md:bg-white min-[1500px]:bg-transparent min-[1500px]:pointer-events-none"
     >
-      <div className="relative z-20 pointer-events-auto w-full max-w-[1440px] mx-auto bg-white min-[1500px]:border-x min-[1500px]:border-slate-200/90 px-4 sm:px-6 lg:px-10 py-7 sm:py-10">
+      <div className="relative z-20 pointer-events-auto w-full max-w-[1440px] mx-auto bg-[#F4F6FA] md:bg-white min-[1500px]:border-x min-[1500px]:border-slate-200/90 px-3 sm:px-6 lg:px-10 py-3.5 sm:py-6">
         <Reveal direction="up">
-          {/* Compact Balanced First-Order Hardware Benefit Card */}
-          <div className="relative overflow-hidden rounded-2xl sm:rounded-[24px] bg-gradient-to-br from-[#050E22] via-[#081C3E] to-[#0B2A5E] text-white border border-[#1B4282] shadow-[0_24px_54px_-22px_rgba(5,14,34,0.6)]">
+          {/* Cohesive Navy Offer Claim Card */}
+          <div className="relative overflow-hidden rounded-2xl sm:rounded-[22px] bg-gradient-to-br from-[#071A3D] via-[#0B2350] to-[#0E2F6B] text-white border border-[#1E3A6E] shadow-[0_22px_50px_-18px_rgba(7,26,61,0.42)]">
             <AnimatedTelemetryCanvas
               density="compact"
               interactive={false}
-              className="absolute inset-0 w-full h-full opacity-45"
+              className="absolute inset-0 w-full h-full opacity-35"
             />
+            <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-lab-grid-dark opacity-40" />
             <div
               aria-hidden="true"
-              className="animate-signal-sweep pointer-events-none absolute top-0 left-0 right-0 h-px z-10"
-            />
-            <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-lab-grid-dark opacity-45" />
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute -top-24 -right-16 w-72 h-72 rounded-full bg-[radial-gradient(circle,rgba(0,207,255,0.18)_0%,rgba(8,123,255,0.1)_44%,transparent_72%)]"
+              className="pointer-events-none absolute -top-24 -right-12 w-72 h-72 rounded-full bg-[radial-gradient(circle,rgba(56,189,248,0.18)_0%,rgba(8,123,255,0.08)_46%,transparent_72%)]"
             />
 
             {bannerImageUrl && bannerImageUrl.trim().length > 0 && (
@@ -227,38 +225,73 @@ export const DiscountBanner: React.FC<DiscountBannerProps> = ({
                   referrerPolicy="no-referrer"
                   loading="lazy"
                   decoding="async"
-                  className="w-full h-auto max-h-[320px] object-contain block mx-auto"
+                  className="w-full h-auto max-h-[150px] sm:max-h-[220px] object-contain block mx-auto"
                 />
               </div>
             )}
 
-            <div className="relative z-10 p-4 sm:p-7 lg:p-9 grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-7 lg:gap-9 items-center">
+            <div className="relative z-10 p-3.5 sm:p-5 lg:p-6 grid grid-cols-1 lg:grid-cols-12 gap-3.5 sm:gap-5 lg:gap-6 items-center">
               {/* LEFT: Value Proposition, Compact Savings Estimator & 3-Step Track */}
-              <div className="lg:col-span-6 space-y-4 sm:space-y-5">
-                <div className="space-y-2.5">
-                  <div className="flex items-center gap-2 text-[11px] font-mono font-bold uppercase tracking-[0.16em] text-[#00CFFF]">
-                    <span className="w-4 h-[1.5px] bg-[#00CFFF]" aria-hidden="true" />
-                    <span>First-Order Benefit</span>
+              <div className="lg:col-span-6 space-y-2.5 sm:space-y-3.5">
+                <div className="space-y-1.5">
+                  <div className="inline-flex items-center gap-2 px-2.5 py-0.5 rounded-full bg-white/[0.08] border border-white/15 text-[10px] sm:text-[11px] font-mono font-bold uppercase tracking-[0.14em] text-[#7DD3FC]">
+                    <Ticket className="w-3 h-3 text-[#FDE047]" />
+                    <span>Exclusive First-Order Offer</span>
                   </div>
 
-                  <h2 className="font-hero text-[24px] sm:text-3xl lg:text-[34px] font-extrabold text-white leading-[1.12] tracking-tight [text-wrap:balance]">
-                    Save <span className="text-[#38BDF8] tabular-nums">{promoLabel}</span> on Your First Hardware Order
+                  <h2 className="font-hero text-[20px] sm:text-2xl lg:text-[29px] font-extrabold text-white leading-[1.15] tracking-tight [text-wrap:balance]">
+                    Claim{' '}
+                    <span className="inline-block bg-[#FDE047] text-[#071A3D] font-mono px-2 py-0.5 rounded-md -rotate-2 mx-0.5 shadow-sm tabular-nums">
+                      {promoLabel} OFF
+                    </span>{' '}
+                    Your First Order
                   </h2>
 
-                  <p className="text-[13.5px] sm:text-[15px] text-slate-300 leading-relaxed max-w-xl">
-                    Sign in with your maker Gmail or account and verify your email to unlock your
-                    single-use {promoLabel} discount code at checkout.
+                  <p className="text-xs sm:text-[13.5px] text-slate-200 leading-snug max-w-xl">
+                    Verify your signed-in Gmail or account to unlock your single-use {promoLabel} discount code instantly at checkout.
                   </p>
                 </div>
 
-                {/* Compact Live Savings Estimator */}
-                <div className="rounded-xl sm:rounded-2xl bg-[#040B1B]/70 border border-white/12 p-3.5 sm:p-4 space-y-3">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                    <div className="inline-flex items-center gap-2 text-xs font-semibold text-blue-100">
-                      <Calculator className="w-3.5 h-3.5 text-[#00CFFF] shrink-0" />
+                {/* Mobile Single-Row Collapsible Estimator Toggle */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    playTapSound();
+                    setShowEstimatorMobile((v) => !v);
+                  }}
+                  aria-expanded={showEstimatorMobile}
+                  className="sm:hidden w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-[#041028]/80 border border-[#1E3A6E] text-left"
+                >
+                  <span className="inline-flex items-center gap-1.5 text-[11.5px] font-semibold text-blue-100">
+                    <Calculator className="w-3.5 h-3.5 text-[#38BDF8] shrink-0" />
+                    <span>Savings Estimator</span>
+                  </span>
+                  <span className="inline-flex items-center gap-1.5 font-mono text-[11px] font-bold text-[#34D399] tabular-nums">
+                    {savingsBreakdown.eligible
+                      ? `Save ৳${savingsBreakdown.savings.toLocaleString('en-IN')} on ৳${(
+                          sampleOrderAmount / 1000
+                        ).toFixed(sampleOrderAmount % 1000 === 0 ? 0 : 1)}k`
+                      : `Min ৳${savingsBreakdown.minOrder.toLocaleString('en-IN')}`}
+                    <ChevronDown
+                      className={`w-3.5 h-3.5 text-slate-300 transition-transform ${
+                        showEstimatorMobile ? 'rotate-180' : ''
+                      }`}
+                    />
+                  </span>
+                </button>
+
+                {/* Compact Live Savings Estimator (expanded on sm+, toggleable on mobile) */}
+                <div
+                  className={`${
+                    showEstimatorMobile ? 'block' : 'hidden'
+                  } sm:block rounded-xl bg-[#041028]/80 border border-[#1E3A6E] p-3 sm:p-3.5 space-y-2`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="inline-flex items-center gap-1.5 text-[11.5px] font-semibold text-blue-100">
+                      <Calculator className="w-3.5 h-3.5 text-[#38BDF8] shrink-0" />
                       <span>Instant Savings Estimator</span>
                     </div>
-                    <div className="grid grid-cols-4 sm:flex items-center gap-1 bg-white/[0.06] p-0.5 rounded-lg border border-white/10">
+                    <div className="flex items-center gap-1 bg-white/[0.06] p-0.5 rounded-lg border border-white/10">
                       {SAMPLE_ORDER_PRESETS.map((preset) => (
                         <button
                           key={preset}
@@ -267,7 +300,7 @@ export const DiscountBanner: React.FC<DiscountBannerProps> = ({
                             playTapSound();
                             setSampleOrderAmount(preset);
                           }}
-                          className={`px-2 py-1.5 sm:py-1 rounded-md font-mono text-[11px] font-semibold tabular-nums transition-colors whitespace-nowrap ${
+                          className={`px-2 py-0.5 rounded-md font-mono text-[10.5px] font-semibold tabular-nums transition-colors whitespace-nowrap ${
                             sampleOrderAmount === preset
                               ? 'bg-[#087BFF] text-white'
                               : 'text-slate-300 hover:text-white'
@@ -287,37 +320,37 @@ export const DiscountBanner: React.FC<DiscountBannerProps> = ({
                     step={250}
                     value={sampleOrderAmount}
                     onChange={(e) => setSampleOrderAmount(Number(e.target.value))}
-                    className="w-full h-1.5 rounded-full appearance-none cursor-pointer bg-white/15 accent-[#00CFFF]"
+                      className="w-full h-1.5 rounded-full appearance-none cursor-pointer bg-white/15 accent-[#38BDF8]"
                   />
 
                   <div className="grid grid-cols-3 gap-2 pt-1.5 border-t border-white/10">
                     <div>
-                      <span className="block text-[10.5px] sm:text-[11px] text-slate-400">Subtotal</span>
-                      <span className="font-mono text-[13px] sm:text-base font-bold text-white tabular-nums">
+                      <span className="block text-[10px] text-slate-400">Subtotal</span>
+                      <span className="font-mono text-xs sm:text-sm font-bold text-white tabular-nums">
                         ৳{sampleOrderAmount.toLocaleString('en-IN')}
                       </span>
                     </div>
                     <div>
-                      <span className="block text-[10.5px] sm:text-[11px] text-slate-400">
+                      <span className="block text-[10px] text-slate-400">
                         Save ({promoLabel})
                       </span>
-                      <span className="font-mono text-[13px] sm:text-base font-bold text-[#2DD4BF] tabular-nums">
+                      <span className="font-mono text-xs sm:text-sm font-bold text-[#34D399] tabular-nums">
                         {savingsBreakdown.eligible
                           ? `-৳${savingsBreakdown.savings.toLocaleString('en-IN')}`
                           : `Min ৳${savingsBreakdown.minOrder.toLocaleString('en-IN')}`}
                       </span>
                     </div>
                     <div className="text-right">
-                      <span className="block text-[10.5px] sm:text-[11px] text-slate-400">You Pay</span>
-                      <span className="font-mono text-[13px] sm:text-base font-extrabold text-[#38BDF8] tabular-nums">
+                      <span className="block text-[10px] text-slate-400">You Pay</span>
+                      <span className="font-mono text-xs sm:text-sm font-extrabold text-[#FDE047] tabular-nums">
                         ৳{savingsBreakdown.finalTotal.toLocaleString('en-IN')}
                       </span>
                     </div>
                   </div>
                 </div>
 
-                {/* Clean 3-Step Verification Progress */}
-                <div className="grid grid-cols-3 gap-2 sm:gap-3 pt-1 border-t border-white/10 text-[11px] sm:text-xs">
+                {/* Compact 3-Step Verification Progress */}
+                <div className="grid grid-cols-3 gap-1.5 sm:gap-2.5 pt-2 border-t border-white/10 text-[10.5px] sm:text-xs">
                   {[
                     { num: '01', label: 'Sign In', done: step1Done, active: !step1Done },
                     {
@@ -328,9 +361,9 @@ export const DiscountBanner: React.FC<DiscountBannerProps> = ({
                     },
                     { num: '03', label: 'Apply Code', done: step3Done, active: false },
                   ].map((s) => (
-                    <div key={s.num} className="flex items-center gap-1.5 sm:gap-2 min-w-0">
+                    <div key={s.num} className="flex items-center gap-1.5 min-w-0">
                       <span
-                        className={`w-5 h-5 sm:w-6 sm:h-6 rounded-full flex items-center justify-center shrink-0 font-mono text-[10px] font-bold border transition-colors ${
+                        className={`w-4 h-4 sm:w-5 sm:h-5 rounded-full flex items-center justify-center shrink-0 font-mono text-[9.5px] font-bold border transition-colors ${
                           s.done
                             ? 'bg-[#0F766E] border-[#2DD4BF] text-white'
                             : s.active
@@ -338,7 +371,7 @@ export const DiscountBanner: React.FC<DiscountBannerProps> = ({
                             : 'bg-white/[0.05] border-white/15 text-slate-400'
                         }`}
                       >
-                        {s.done ? <Check className="w-3 h-3" strokeWidth={2.5} /> : s.num}
+                        {s.done ? <Check className="w-2.5 h-2.5" strokeWidth={2.5} /> : s.num}
                       </span>
                       <span
                         className={`truncate font-medium ${
@@ -356,31 +389,31 @@ export const DiscountBanner: React.FC<DiscountBannerProps> = ({
                 </div>
               </div>
 
-              {/* RIGHT: Clean Unified Voucher Pass & Verification Panel */}
+              {/* RIGHT: Compact Unified Voucher Pass & Verification Panel */}
               <div className="lg:col-span-6">
-                <div className="relative rounded-xl sm:rounded-2xl bg-[#040C1E]/85 backdrop-blur-md border border-white/15 overflow-hidden">
+                <div className="relative rounded-xl sm:rounded-2xl bg-[#041028]/88 backdrop-blur-md border border-[#1E3A6E] overflow-hidden shadow-[0_14px_34px_-12px_rgba(3,10,24,0.65)]">
                   <div
                     aria-hidden="true"
-                    className="pointer-events-none absolute inset-y-0 left-0 w-24 bg-gradient-to-r from-transparent via-white/[0.05] to-transparent animate-holo-sweep"
+                    className="pointer-events-none absolute inset-y-0 left-0 w-24 bg-gradient-to-r from-transparent via-white/[0.04] to-transparent animate-holo-sweep"
                   />
 
                   {/* Top Zone: Physical-Grade Pass Strip */}
-                  <div className="relative z-10 px-4 py-4 sm:px-6 sm:py-5 border-b border-dashed border-white/15 flex flex-wrap items-center justify-between gap-3 bg-gradient-to-r from-[#08193B]/90 to-[#0B2350]/70">
-                    <div>
-                      <div className="flex items-center gap-1.5 font-mono text-[10px] sm:text-[10.5px] font-bold uppercase tracking-[0.15em] text-[#2DD4BF]">
-                        <Ticket className="w-3.5 h-3.5" />
-                        <span>Welcome Hardware Pass</span>
+                  <div className="relative z-10 px-3.5 py-2.5 sm:px-5 sm:py-3.5 border-b border-dashed border-white/15 flex items-center justify-between gap-2.5 bg-[#081C42]/90">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5 font-mono text-[9.5px] sm:text-[10.5px] font-bold uppercase tracking-[0.14em] text-[#FDE047]">
+                        <Ticket className="w-3 h-3 shrink-0" />
+                        <span className="truncate">Welcome Hardware Pass</span>
                       </div>
-                      <div className="mt-1 flex items-baseline gap-2">
-                        <span className="font-hero text-xl sm:text-2xl font-extrabold text-white tabular-nums tracking-tight">
+                      <div className="mt-0.5 flex items-baseline gap-1.5 flex-wrap">
+                        <span className="font-hero text-lg sm:text-xl font-extrabold text-white tabular-nums tracking-tight">
                           {promoLabel} OFF
                         </span>
-                        <span className="text-[11px] sm:text-xs text-slate-300">
+                        <span className="text-[10.5px] sm:text-xs text-slate-300">
                           First order · 1 use
                         </span>
                       </div>
                       {(featuredPromo.minOrderAmount || featuredPromo.maxDiscountAmount) && (
-                        <p className="mt-0.5 text-[10.5px] font-mono text-slate-400">
+                        <p className="text-[10px] font-mono text-slate-400">
                           {[
                             featuredPromo.minOrderAmount
                               ? `Min ৳${featuredPromo.minOrderAmount.toLocaleString('en-IN')}`
@@ -395,20 +428,20 @@ export const DiscountBanner: React.FC<DiscountBannerProps> = ({
                       )}
                     </div>
 
-                    <div className="shrink-0">
-                      <span className="block font-mono text-[9.5px] uppercase tracking-wider text-slate-400 mb-1">
-                        {isUnlockedState ? 'Unlocked Code' : 'Voucher Code'}
+                    <div className="shrink-0 text-right">
+                      <span className="block font-mono text-[9px] uppercase tracking-wider text-slate-400 mb-0.5">
+                        {isUnlockedState ? 'Unlocked' : 'Voucher'}
                       </span>
                       {isUnlockedState ? (
-                        <div className="animate-pop-in inline-flex items-center gap-2 rounded-xl bg-white text-[#071A3D] px-3 py-1.5 shadow-[0_8px_20px_-6px_rgba(0,207,255,0.45)]">
-                          <span className="font-mono text-xs sm:text-sm font-extrabold tracking-wider">
+                        <div className="animate-pop-in inline-flex items-center gap-1.5 rounded-lg bg-white text-[#071A3D] px-2.5 py-1 shadow-[0_8px_20px_-6px_rgba(0,207,255,0.45)]">
+                          <span className="font-mono text-xs font-extrabold tracking-wider">
                             {featuredPromo.code}
                           </span>
                           <button
                             type="button"
                             onClick={handleCopy}
                             aria-label="Copy discount code"
-                            className="p-1 rounded-md hover:bg-slate-100 text-[#087BFF] transition-colors"
+                            className="p-0.5 rounded hover:bg-slate-100 text-[#087BFF] transition-colors"
                           >
                             {copied ? (
                               <Check className="w-3.5 h-3.5 text-[#0F766E] animate-icon-pop" />
@@ -418,9 +451,9 @@ export const DiscountBanner: React.FC<DiscountBannerProps> = ({
                           </button>
                         </div>
                       ) : (
-                        <div className="inline-flex items-center gap-2 rounded-xl bg-white/[0.07] border border-white/15 px-3 py-1.5 text-slate-300">
-                          <Lock className="w-3.5 h-3.5 text-[#00CFFF]" />
-                          <span className="font-mono text-xs sm:text-sm font-bold tracking-widest select-none">
+                        <div className="inline-flex items-center gap-1.5 rounded-lg bg-white/[0.08] border border-white/15 px-2.5 py-1 text-slate-200">
+                          <Lock className="w-3 h-3 text-[#FDE047]" />
+                          <span className="font-mono text-xs font-bold tracking-wider select-none">
                             {maskPromoCode(featuredPromo.code)}
                           </span>
                         </div>
@@ -429,18 +462,18 @@ export const DiscountBanner: React.FC<DiscountBannerProps> = ({
                   </div>
 
                   {/* Bottom Zone: Contextual Verification / Action */}
-                  <div className="relative z-10 p-4 sm:p-6">
+                  <div className="relative z-10 p-3.5 sm:p-4">
                     {!user ? (
-                      <div className="space-y-4">
-                        <div className="flex items-start gap-3">
-                          <div className="w-9 h-9 rounded-xl bg-[#087BFF]/20 border border-[#00CFFF]/30 flex items-center justify-center shrink-0">
-                            <LogIn className="w-4 h-4 text-[#00CFFF]" />
+                      <div className="space-y-2.5 sm:space-y-3">
+                        <div className="flex items-start gap-2.5">
+                          <div className="w-8 h-8 rounded-lg bg-[#087BFF]/20 border border-[#38BDF8]/30 flex items-center justify-center shrink-0">
+                            <LogIn className="w-4 h-4 text-[#38BDF8]" />
                           </div>
                           <div>
-                            <h3 className="font-hero text-base font-bold text-white">
+                            <h3 className="font-hero text-sm sm:text-base font-bold text-white leading-tight">
                               Sign In to Unlock {promoLabel} Welcome Offer
                             </h3>
-                            <p className="text-xs sm:text-sm text-slate-300 mt-1 leading-relaxed">
+                            <p className="text-xs text-slate-300 mt-0.5 leading-snug">
                               Verify with your Gmail or Robotera account so your discount saves straight to checkout.
                             </p>
                           </div>
@@ -452,27 +485,27 @@ export const DiscountBanner: React.FC<DiscountBannerProps> = ({
                             playTapSound();
                             onOpenAuth();
                           }}
-                          className="motion-press cta-sheen w-full h-11 rounded-xl bg-white hover:bg-[#F3F7FC] text-[#071A3D] text-sm font-bold inline-flex items-center justify-center gap-2 shadow-[0_10px_24px_-8px_rgba(255,255,255,0.28)] transition-colors whitespace-nowrap"
+                          className="motion-press cta-sheen w-full h-11 rounded-xl bg-[#FF7A00] hover:bg-[#E06800] text-white text-xs sm:text-sm font-extrabold inline-flex items-center justify-center gap-2 shadow-[0_10px_24px_-6px_rgba(255,122,0,0.52)] transition-colors whitespace-nowrap cursor-pointer"
                         >
-                          <LogIn className="w-4 h-4 text-[#087BFF]" />
-                          <span>Sign In to Claim {promoLabel} Off</span>
+                          <LogIn className="w-4 h-4 text-white" />
+                          <span>Sign In &amp; Claim {promoLabel} Off Now</span>
                         </button>
                       </div>
                     ) : isOfferBlocked ? (
-                      <div className="space-y-3.5">
-                        <div className="flex items-start gap-3">
-                          <div className="w-9 h-9 rounded-xl bg-white/10 border border-white/15 flex items-center justify-center shrink-0">
+                      <div className="space-y-2.5">
+                        <div className="flex items-start gap-2.5">
+                          <div className="w-8 h-8 rounded-lg bg-white/10 border border-white/15 flex items-center justify-center shrink-0">
                             <ShieldCheck className="w-4 h-4 text-slate-200" />
                           </div>
                           <div>
-                            <p className="font-mono text-[10.5px] font-bold uppercase tracking-wider text-slate-300">
+                            <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-slate-300">
                               Offer Already Claimed
                             </p>
-                            <h3 className="font-hero text-base sm:text-lg font-bold text-white mt-0.5">
+                            <h3 className="font-hero text-sm sm:text-base font-bold text-white mt-0.5 leading-tight">
                               Welcome Benefit Used on Previous Order
                             </h3>
-                            <p className="text-xs sm:text-sm text-slate-300 mt-1 leading-relaxed">
-                              This Gmail account already redeemed its 1-time welcome code. You still earn Maker Reward Points and bulk discounts on every order.
+                            <p className="text-xs text-slate-300 mt-0.5 leading-snug">
+                              You still earn Maker Reward Points and bulk discounts on every hardware order.
                             </p>
                           </div>
                         </div>
@@ -484,7 +517,7 @@ export const DiscountBanner: React.FC<DiscountBannerProps> = ({
                               playTapSound();
                               onBrowseCatalog();
                             }}
-                            className="motion-press w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 h-11 sm:h-10 rounded-xl bg-white/10 hover:bg-white/15 border border-white/20 text-white text-xs font-semibold transition-colors whitespace-nowrap"
+                            className="motion-press w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 h-9 rounded-xl bg-white/10 hover:bg-white/15 border border-white/20 text-white text-xs font-semibold transition-colors whitespace-nowrap"
                           >
                             <span>Browse Hardware Catalog</span>
                             <ArrowRight className="w-3.5 h-3.5 text-[#00CFFF]" />
@@ -492,10 +525,10 @@ export const DiscountBanner: React.FC<DiscountBannerProps> = ({
                         )}
                       </div>
                     ) : isUnlockedState ? (
-                      <div className="animate-pop-in space-y-4">
-                        <div className="flex items-start gap-3">
-                          <div className="w-10 h-10 shrink-0 flex items-center justify-center">
-                            <svg viewBox="0 0 48 48" className="w-10 h-10" fill="none" aria-hidden="true">
+                      <div className="animate-pop-in space-y-2.5">
+                        <div className="flex items-start gap-2.5">
+                          <div className="w-8 h-8 shrink-0 flex items-center justify-center">
+                            <svg viewBox="0 0 48 48" className="w-8 h-8" fill="none" aria-hidden="true">
                               <circle
                                 cx="24"
                                 cy="24"
@@ -516,30 +549,30 @@ export const DiscountBanner: React.FC<DiscountBannerProps> = ({
                             </svg>
                           </div>
                           <div>
-                            <p className="font-mono text-[10.5px] font-bold uppercase tracking-wider text-[#2DD4BF]">
+                            <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-[#2DD4BF]">
                               Offer Active &amp; Applied to Cart
                             </p>
-                            <h3 className="font-hero text-base sm:text-lg font-bold text-white mt-0.5">
+                            <h3 className="font-hero text-sm sm:text-base font-bold text-white mt-0.5 leading-tight">
                               Ready for Checkout, {name || user.displayName || 'Maker'}!
                             </h3>
-                            <p className="text-xs sm:text-sm text-slate-300 mt-1 leading-relaxed">
+                            <p className="text-xs text-slate-300 mt-0.5 leading-snug">
                               Code <strong className="font-mono text-white">{featuredPromo.code}</strong> is verified and queued for checkout.
                             </p>
                           </div>
                         </div>
 
-                        <div className="grid grid-cols-1 sm:flex sm:flex-wrap items-center gap-2.5">
+                        <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2">
                           <button
                             type="button"
                             onClick={handleCopy}
-                            className="motion-press inline-flex items-center justify-center gap-1.5 px-4 h-11 sm:h-10 rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 text-white text-xs font-semibold transition-colors whitespace-nowrap"
+                            className="motion-press inline-flex items-center justify-center gap-1.5 px-3.5 h-9 rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 text-white text-xs font-semibold transition-colors whitespace-nowrap"
                           >
                             {copied ? (
                               <Check className="w-3.5 h-3.5 text-[#2DD4BF]" />
                             ) : (
                               <Copy className="w-3.5 h-3.5" />
                             )}
-                            <span>{copied ? 'Copied Code' : 'Copy Code'}</span>
+                            <span>{copied ? 'Copied' : 'Copy Code'}</span>
                           </button>
 
                           {onOpenCart && (
@@ -549,21 +582,21 @@ export const DiscountBanner: React.FC<DiscountBannerProps> = ({
                                 playTapSound();
                                 onOpenCart();
                               }}
-                              className="motion-press cta-sheen inline-flex items-center justify-center gap-2 px-5 h-11 sm:h-10 rounded-xl bg-[#087BFF] hover:bg-[#0066DB] text-white text-xs font-bold shadow-[0_10px_24px_-8px_rgba(8,123,255,0.6)] transition-colors whitespace-nowrap"
+                              className="motion-press cta-sheen inline-flex items-center justify-center gap-1.5 px-4 h-9 rounded-xl bg-[#087BFF] hover:bg-[#0066DB] text-white text-xs font-bold shadow-[0_10px_24px_-8px_rgba(8,123,255,0.6)] transition-colors whitespace-nowrap"
                             >
-                              <span>Open Cart &amp; Checkout</span>
+                              <span>Open Cart</span>
                               <ArrowRight className="w-3.5 h-3.5" />
                             </button>
                           )}
                         </div>
                       </div>
                     ) : (
-                      <form onSubmit={handleSubmit} className="space-y-3.5">
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <form onSubmit={handleSubmit} className="space-y-2.5">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                           <div>
                             <label
                               htmlFor="discount-name"
-                              className="block text-xs font-medium text-slate-200 mb-1.5"
+                              className="block text-[11px] font-medium text-slate-200 mb-1"
                             >
                               Name or University Club
                             </label>
@@ -574,17 +607,17 @@ export const DiscountBanner: React.FC<DiscountBannerProps> = ({
                               value={name}
                               onChange={(e) => setName(e.target.value)}
                               placeholder="e.g. BUET Robotics Team"
-                              className="w-full h-11 sm:h-10 px-3.5 rounded-xl bg-white text-[#071A3D] text-base sm:text-sm placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#00CFFF]"
+                              className="w-full h-9 sm:h-10 px-3 rounded-lg bg-white text-[#071A3D] text-sm placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#00CFFF]"
                             />
                           </div>
 
                           <div>
                             {user.email ? (
                               <>
-                                <div className="flex items-center justify-between gap-2 mb-1.5">
+                                <div className="flex items-center justify-between gap-2 mb-1">
                                   <label
                                     htmlFor="discount-email"
-                                    className="block text-xs font-medium text-slate-200"
+                                    className="block text-[11px] font-medium text-slate-200"
                                   >
                                     Verify Signed-In Email
                                   </label>
@@ -596,7 +629,7 @@ export const DiscountBanner: React.FC<DiscountBannerProps> = ({
                                         setEmail(user.email || '');
                                         if (formError) setFormError('');
                                       }}
-                                      className="text-[11px] font-semibold text-[#38BDF8] hover:text-[#7DD3FC] transition-colors whitespace-nowrap"
+                                      className="text-[10.5px] font-semibold text-[#38BDF8] hover:text-[#7DD3FC] transition-colors whitespace-nowrap"
                                     >
                                       Use account email
                                     </button>
@@ -613,22 +646,22 @@ export const DiscountBanner: React.FC<DiscountBannerProps> = ({
                                       if (formError) setFormError('');
                                     }}
                                     placeholder={user.email}
-                                    className="w-full h-11 sm:h-10 pl-3.5 pr-9 rounded-xl bg-white text-[#071A3D] text-base sm:text-sm placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#00CFFF]"
+                                    className="w-full h-9 sm:h-10 pl-3 pr-8 rounded-lg bg-white text-[#071A3D] text-sm placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#00CFFF]"
                                   />
                                   {emailMatchesSignedIn && (
                                     <Check
                                       aria-label="Matches signed-in email"
-                                      className="w-4 h-4 text-[#0F766E] absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                                      className="w-4 h-4 text-[#0F766E] absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
                                     />
                                   )}
                                 </div>
                               </>
                             ) : (
                               <>
-                                <span className="block text-xs font-medium text-slate-200 mb-1.5">
+                                <span className="block text-[11px] font-medium text-slate-200 mb-1">
                                   Verified Mobile Account
                                 </span>
-                                <div className="w-full h-11 sm:h-10 px-3.5 rounded-xl bg-white/10 border border-white/25 text-white text-sm font-mono flex items-center">
+                                <div className="w-full h-9 sm:h-10 px-3 rounded-lg bg-white/10 border border-white/25 text-white text-xs sm:text-sm font-mono flex items-center">
                                   {user.phoneNumber}
                                 </div>
                               </>
@@ -637,7 +670,7 @@ export const DiscountBanner: React.FC<DiscountBannerProps> = ({
                         </div>
 
                         {formError && (
-                          <p className="text-xs text-red-100 bg-red-500/25 border border-red-300/40 rounded-xl px-3 py-2">
+                          <p className="text-xs text-red-100 bg-red-500/25 border border-red-300/40 rounded-lg px-3 py-1.5">
                             {formError}
                           </p>
                         )}
@@ -645,7 +678,7 @@ export const DiscountBanner: React.FC<DiscountBannerProps> = ({
                         <button
                           type="submit"
                           disabled={checking}
-                          className="motion-press cta-sheen w-full h-11 rounded-xl bg-[#087BFF] hover:bg-[#0066DB] disabled:opacity-60 text-white text-sm font-semibold inline-flex items-center justify-center gap-2 shadow-[0_12px_28px_-8px_rgba(8,123,255,0.55)] transition-colors whitespace-nowrap"
+                          className="motion-press cta-sheen w-full h-11 rounded-xl bg-[#FF7A00] hover:bg-[#E06800] disabled:opacity-60 text-white text-xs sm:text-sm font-extrabold inline-flex items-center justify-center gap-2 shadow-[0_10px_24px_-6px_rgba(255,122,0,0.52)] transition-colors whitespace-nowrap cursor-pointer"
                         >
                           <span>
                             {checking

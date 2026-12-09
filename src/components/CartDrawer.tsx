@@ -24,7 +24,6 @@ import {
   Radio,
   Share2,
   ShieldCheck,
-  Star,
   Trash2,
   Truck,
   X,
@@ -837,7 +836,6 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
     copiedGiftTimerRef.current = window.setTimeout(() => setCopiedGiftCode(false), 1800);
   };
 
-  const emptyRecommendations = recommendedProducts.filter((p) => p.stock > 0).slice(0, 4);
   const cartProductIds = new Set(items.map((item) => item.product.id));
   const pairableRecommendations = recommendedProducts
     .filter((p) => p.stock > 0 && !cartProductIds.has(p.id))
@@ -915,16 +913,10 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                     </span>
                   )}
                 </div>
-                {step === 'cart' && (
+                {step === 'cart' && items.length > 0 && (
                   <p className="text-[11px] font-mono text-[#475569] tabular-nums">
-                    {items.length > 0 ? (
-                      <>
-                        Subtotal ৳{subtotal.toLocaleString('en-IN')} · {items.length}{' '}
-                        {items.length === 1 ? 'SKU' : 'SKUs'}
-                      </>
-                    ) : (
-                      'Dhaka Lab Dispatch · Ready to Load'
-                    )}
+                    Subtotal ৳{subtotal.toLocaleString('en-IN')} · {items.length}{' '}
+                    {items.length === 1 ? 'SKU' : 'SKUs'}
                   </p>
                 )}
               </div>
@@ -1225,250 +1217,42 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
             </button>
           </div>
         ) : items.length === 0 ? (
-          <div className="flex-1 overflow-y-auto px-5 sm:px-6 py-6 flex flex-col justify-between gap-6 bg-gradient-to-b from-white via-[#FAFBFD] to-[#F5F8FC]">
-            <div className="flex-1 flex flex-col items-center justify-center text-center py-4 sm:py-6">
-              {/* Architectural Precision Cart Showcase */}
-              <div className="relative mb-6 flex items-center justify-center">
-                {/* Soft Studio Pedestal Ring */}
-                <div
+          <div className="flex-1 flex flex-col items-center justify-center text-center px-6 py-10 bg-white">
+            <div className="relative mb-5 flex items-center justify-center">
+              <div
+                aria-hidden="true"
+                className="w-28 h-28 rounded-full bg-[#F8FAFC] border border-slate-200/90"
+              />
+              <div className="absolute inset-0 flex items-center justify-center">
+                <svg
+                  viewBox="0 0 96 96"
+                  className="w-16 h-16"
+                  fill="none"
                   aria-hidden="true"
-                  className="w-32 h-32 rounded-full bg-gradient-to-b from-[#EFF6FF] via-[#F8FAFC] to-white border border-slate-200/90 shadow-[0_18px_38px_-18px_rgba(7,26,61,0.18),inset_0_2px_8px_rgba(255,255,255,0.9)]"
-                />
-                {/* Outer Hairline Orbit */}
-                <div
-                  aria-hidden="true"
-                  className="pointer-events-none absolute -inset-2 rounded-full border border-dashed border-[#0866F5]/20 animate-spin-slow"
-                />
-
-                {/* Precision Engineering Cart Vector */}
-                <div className="animate-float-slow absolute inset-0 flex items-center justify-center">
-                  <svg
-                    viewBox="0 0 96 96"
-                    className="w-20 h-20 drop-shadow-[0_10px_18px_rgba(7,26,61,0.12)]"
-                    fill="none"
-                    aria-hidden="true"
-                  >
-                    {/* Soft Ground Shadow */}
-                    <ellipse cx="49" cy="79" rx="22" ry="3.2" fill="#071A3B" fillOpacity="0.09" />
-
-                    {/* Basket Inner Surface */}
-                    <path
-                      d="M27.5 31.5H74.5L68.8 55.2C68.2 57.7 66 59.5 63.4 59.5H36.6C33.9 59.5 31.7 57.6 31.2 55L27.5 31.5Z"
-                      fill="#FFFFFF"
-                    />
-                    <path
-                      d="M27.5 31.5H74.5L68.8 55.2C68.2 57.7 66 59.5 63.4 59.5H36.6C33.9 59.5 31.7 57.6 31.2 55L27.5 31.5Z"
-                      fill="url(#emptyCartTint)"
-                    />
-
-                    {/* Precision Tray Wireframe Grid */}
-                    <path
-                      d="M39.5 34.5L41.5 56.5M51 34.5V56.5M62.5 34.5L60.5 56.5M31 44.5H70.5"
-                      stroke="#CBD5E1"
-                      strokeWidth="1.5"
-                      strokeLinecap="round"
-                    />
-
-                    {/* Handle & Main Structural Frame */}
-                    <path
-                      d="M14 20.5H23.2C24.8 20.5 26.2 21.6 26.5 23.2L31.4 54.4C31.9 57.3 34.4 59.5 37.3 59.5H63.5C66.2 59.5 68.5 57.7 69.2 55.1L74.8 33.4C75.3 31.4 73.8 29.5 71.7 29.5H27.8"
-                      stroke="#071A3B"
-                      strokeWidth="2.8"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    />
-
-                    {/* Lower Chassis Support Bar */}
-                    <path
-                      d="M35.5 65.5H64.5"
-                      stroke="#0866F5"
-                      strokeWidth="2.4"
-                      strokeLinecap="round"
-                    />
-
-                    {/* Dual Precision Hub Wheels */}
-                    <circle cx="38" cy="70.5" r="5.5" fill="#FFFFFF" stroke="#071A3B" strokeWidth="2.6" />
-                    <circle cx="38" cy="70.5" r="1.9" fill="#0866F5" />
-                    <circle cx="62" cy="70.5" r="5.5" fill="#FFFFFF" stroke="#071A3B" strokeWidth="2.6" />
-                    <circle cx="62" cy="70.5" r="1.9" fill="#0866F5" />
-
-                    {/* Subtle Floating Hardware Slot Indicator */}
-                    <rect
-                      x="43"
-                      y="17"
-                      width="16"
-                      height="10"
-                      rx="2.5"
-                      fill="#EFF6FF"
-                      stroke="#0866F5"
-                      strokeWidth="1.75"
-                      strokeDasharray="3 2.5"
-                    />
-                    <path
-                      d="M51 20V24M49 22H53"
-                      stroke="#0866F5"
-                      strokeWidth="1.6"
-                      strokeLinecap="round"
-                    />
-
-                    <defs>
-                      <linearGradient id="emptyCartTint" x1="28" y1="31.5" x2="74" y2="59.5" gradientUnits="userSpaceOnUse">
-                        <stop offset="0%" stopColor="#EFF6FF" stopOpacity="0.9" />
-                        <stop offset="100%" stopColor="#DBEAFE" stopOpacity="0.45" />
-                      </linearGradient>
-                    </defs>
-                  </svg>
-                </div>
+                >
+                  <ellipse cx="49" cy="79" rx="22" ry="3.2" fill="#071A3B" fillOpacity="0.08" />
+                  <path
+                    d="M27.5 31.5H74.5L68.8 55.2C68.2 57.7 66 59.5 63.4 59.5H36.6C33.9 59.5 31.7 57.6 31.2 55L27.5 31.5Z"
+                    fill="#EFF6FF"
+                  />
+                  <path
+                    d="M14 20.5H23.2C24.8 20.5 26.2 21.6 26.5 23.2L31.4 54.4C31.9 57.3 34.4 59.5 37.3 59.5H63.5C66.2 59.5 68.5 57.7 69.2 55.1L74.8 33.4C75.3 31.4 73.8 29.5 71.7 29.5H27.8"
+                    stroke="#071A3B"
+                    strokeWidth="2.8"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                  <circle cx="38" cy="70.5" r="5.5" fill="#FFFFFF" stroke="#071A3B" strokeWidth="2.6" />
+                  <circle cx="38" cy="70.5" r="1.9" fill="#0866F5" />
+                  <circle cx="62" cy="70.5" r="5.5" fill="#FFFFFF" stroke="#071A3B" strokeWidth="2.6" />
+                  <circle cx="62" cy="70.5" r="1.9" fill="#0866F5" />
+                </svg>
               </div>
-
-              <h3 className="font-display text-xl font-bold tracking-[-0.02em] text-[#071A3B] [text-wrap:balance]">
-                Your Hardware Cart is Empty
-              </h3>
-              <p className="text-[13px] text-[#475569] mt-2 max-w-[28ch] leading-relaxed">
-                Explore bench-tested microcontrollers, sensors, actuators, and robotics kits ready for Dhaka dispatch.
-              </p>
-
-              <button
-                type="button"
-                onClick={handleResetAndClose}
-                className="cta-sheen motion-press group mt-5 h-11 px-6 rounded-xl bg-[#071A3B] hover:bg-[#0866F5] text-white text-sm font-semibold inline-flex items-center justify-center gap-2 shadow-[0_10px_24px_-12px_rgba(7,26,61,0.45)] transition-colors"
-              >
-                <span>Browse Hardware Catalog</span>
-                <ArrowRight className="w-4 h-4 transition-transform duration-200 group-hover:translate-x-0.5" />
-              </button>
-
-              <p className="mt-4 text-[11px] font-medium text-[#64748B]">
-                Same-day Dhaka QC <span aria-hidden="true">·</span> 7-day replacement <span aria-hidden="true">·</span> 64 districts
-              </p>
             </div>
 
-            {emptyRecommendations.length > 0 && (
-              <div className="pt-5 border-t border-slate-200/90 space-y-3.5">
-                <div className="flex items-center justify-between gap-2">
-                  <div>
-                    <h4 className="font-display text-sm font-bold text-[#071A3B] tracking-tight">
-                      Recommended Components
-                    </h4>
-                    <p className="text-[11px] text-[#64748B] mt-0.5">
-                      Bench-tested essentials in Dhaka stock
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={handleResetAndClose}
-                    className="motion-link text-[11px] font-semibold text-[#0866F5] inline-flex items-center gap-1 shrink-0 whitespace-nowrap"
-                  >
-                    <span>View All</span>
-                    <ArrowRight className="w-3 h-3" />
-                  </button>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  {emptyRecommendations.map((prod, idx) => {
-                    const hasDiscount = Boolean(prod.originalPrice && prod.originalPrice > prod.price);
-                    const discountPct =
-                      hasDiscount && prod.originalPrice
-                        ? Math.round(((prod.originalPrice - prod.price) / prod.originalPrice) * 100)
-                        : null;
-                    const keySpec = prod.specs[0]
-                      ? `${prod.specs[0].label}: ${prod.specs[0].value}`
-                      : prod.sku;
-
-                    return (
-                      <div
-                        key={prod.id}
-                        style={{ animationDelay: `${idx * 65}ms` }}
-                        className="animate-cart-enter motion-card group flex items-center gap-3.5 p-3 rounded-2xl border border-slate-200/90 bg-white hover:border-[#0866F5]/45 shadow-[0_4px_14px_-10px_rgba(7,26,61,0.1)] transition-all"
-                      >
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (onSelectProduct) {
-                              playTapSound();
-                              onSelectProduct(prod);
-                            }
-                          }}
-                          aria-label={`View ${prod.name}`}
-                          className="card-scan relative w-14 h-14 rounded-xl bg-[#F5F8FC] border border-slate-200/80 p-1.5 shrink-0 flex items-center justify-center overflow-hidden"
-                        >
-                          <HardwareArtwork
-                            kind={prod.artwork}
-                            imageUrl={prod.imageUrl}
-                            alt={prod.name}
-                            fit="contain"
-                            className="thumb-hover-zoom w-full h-full"
-                          />
-                        </button>
-
-                        <div className="flex-1 min-w-0">
-                          <div className="flex items-center gap-1.5 text-[10.5px] text-[#64748B] truncate">
-                            <span className="font-semibold text-[#0866F5] truncate">
-                              {prod.categoryLabel}
-                            </span>
-                            {prod.reviews > 0 && prod.rating > 0 && (
-                              <>
-                                <span aria-hidden="true">·</span>
-                                <span className="inline-flex items-center gap-0.5 font-mono font-semibold text-[#071A3B] tabular-nums shrink-0">
-                                  <Star className="w-2.5 h-2.5 text-amber-500 fill-amber-500" />
-                                  {prod.rating.toFixed(1)}
-                                </span>
-                              </>
-                            )}
-                          </div>
-
-                          <button
-                            type="button"
-                            onClick={() => {
-                              if (onSelectProduct) {
-                                playTapSound();
-                                onSelectProduct(prod);
-                              }
-                            }}
-                            className="text-left w-full block"
-                          >
-                            <p className="font-display text-[13px] font-bold text-[#071A3B] group-hover:text-[#0866F5] transition-colors truncate mt-0.5">
-                              {prod.name}
-                            </p>
-                          </button>
-
-                          <p className="text-[10.5px] font-mono text-[#64748B] truncate mt-0.5">
-                            {keySpec}
-                          </p>
-
-                          <div className="flex items-baseline gap-1.5 mt-1">
-                            <span className="font-mono text-xs font-extrabold text-[#071A3B] tabular-nums">
-                              ৳{prod.price.toLocaleString('en-IN')}
-                            </span>
-                            {hasDiscount && prod.originalPrice && (
-                              <span className="font-mono text-[10px] text-slate-400 line-through tabular-nums">
-                                ৳{prod.originalPrice.toLocaleString('en-IN')}
-                              </span>
-                            )}
-                            {discountPct && discountPct > 0 && (
-                              <span className="font-mono text-[10px] font-bold text-[#0866F5] tabular-nums">
-                                -{discountPct}%
-                              </span>
-                            )}
-                          </div>
-                        </div>
-
-                        {onQuickAdd && (
-                          <button
-                            type="button"
-                            onClick={() => onQuickAdd(prod)}
-                            aria-label={`Add ${prod.name} to cart`}
-                            className="cta-sheen motion-press h-9 px-3.5 rounded-xl bg-[#071A3B] hover:bg-[#0866F5] text-white text-xs font-semibold inline-flex items-center gap-1 shadow-[0_6px_14px_-8px_rgba(7,26,61,0.45)] transition-colors shrink-0 whitespace-nowrap"
-                          >
-                            <Plus className="w-3.5 h-3.5" />
-                            <span>Add</span>
-                          </button>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
+            <h3 className="font-display text-lg font-bold text-[#071A3B]">
+              Your cart is empty
+            </h3>
           </div>
         ) : step === 'cart' ? (
           <>

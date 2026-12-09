@@ -1,18 +1,15 @@
-import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ComponentType, Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { User } from 'firebase/auth';
 import { AlertTriangle, BellRing, CheckCircle2, MapPin, X } from 'lucide-react';
-import type { MakerPaletteTab } from './components/CommandPalette';
 import { AnimatedCartIcon } from './components/AnimatedCartIcon';
 import { ArchitecturalSideRails } from './components/ArchitecturalSideRails';
 import { BestSellingSection } from './components/BestSellingSection';
 import { BlogSection } from './components/BlogSection';
 import { BrandPartnersStrip } from './components/BrandPartnersStrip';
-import { CategoryCarousel } from './components/CategoryCarousel';
 import { DiscountBanner } from './components/DiscountBanner';
 import { FeaturedCarousel } from './components/FeaturedCarousel';
 import { FooterSection } from './components/FooterSection';
 import { Header } from './components/Header';
-import { HeroSection } from './components/HeroSection';
 import { MakerDealsStrip } from './components/MakerDealsStrip';
 import { MobileBottomNav } from './components/MobileBottomNav';
 import { OfflineIndicator } from './components/OfflineIndicator';
@@ -21,39 +18,66 @@ import { ScrollingBannerSection } from './components/ScrollingBannerSection';
 import { SectionDivider } from './components/SectionDivider';
 import { WhatsAppButton } from './components/WhatsAppButton';
 
-const AdminPanel = lazy(() =>
+const CHUNK_RETRY_GUARD_KEY = 'robotera_chunk_retry_at';
+
+function lazyWithRetry<T extends ComponentType<any>>(
+  factory: () => Promise<{ default: T }>
+) {
+  return lazy(async () => {
+    try {
+      return await factory();
+    } catch (firstErr) {
+      await new Promise((resolve) => window.setTimeout(resolve, 400));
+      try {
+        return await factory();
+      } catch {
+        if (typeof window !== 'undefined') {
+          try {
+            const last = Number(sessionStorage.getItem(CHUNK_RETRY_GUARD_KEY) || '0');
+            if (Date.now() - last > 15_000) {
+              sessionStorage.setItem(CHUNK_RETRY_GUARD_KEY, String(Date.now()));
+              window.location.reload();
+            }
+          } catch {
+            // Ignore storage access errors
+          }
+        }
+        throw firstErr;
+      }
+    }
+  });
+}
+
+const AdminPanel = lazyWithRetry(() =>
   import('./components/AdminPanel').then((m) => ({ default: m.AdminPanel }))
 );
-const AuthModal = lazy(() =>
+const AuthModal = lazyWithRetry(() =>
   import('./components/AuthModal').then((m) => ({ default: m.AuthModal }))
 );
-const CartDrawer = lazy(() =>
+const CartDrawer = lazyWithRetry(() =>
   import('./components/CartDrawer').then((m) => ({ default: m.CartDrawer }))
 );
-const CommandPalette = lazy(() =>
+const CommandPalette = lazyWithRetry(() =>
   import('./components/CommandPalette').then((m) => ({ default: m.CommandPalette }))
 );
-const CompareDock = lazy(() =>
+const CompareDock = lazyWithRetry(() =>
   import('./components/CompareModal').then((m) => ({ default: m.CompareDock }))
 );
-const CompareModal = lazy(() =>
+const CompareModal = lazyWithRetry(() =>
   import('./components/CompareModal').then((m) => ({ default: m.CompareModal }))
 );
-const MakerHubSection = lazy(() =>
-  import('./components/MakerHubSection').then((m) => ({ default: m.MakerHubSection }))
-);
-const OrderTrackingSection = lazy(() =>
+const OrderTrackingSection = lazyWithRetry(() =>
   import('./components/OrderTrackingSection').then((m) => ({
     default: m.OrderTrackingSection,
   }))
 );
-const ProductModal = lazy(() =>
+const ProductModal = lazyWithRetry(() =>
   import('./components/ProductModal').then((m) => ({ default: m.ProductModal }))
 );
-const SidebarMenu = lazy(() =>
+const SidebarMenu = lazyWithRetry(() =>
   import('./components/SidebarMenu').then((m) => ({ default: m.SidebarMenu }))
 );
-const WishlistDrawer = lazy(() =>
+const WishlistDrawer = lazyWithRetry(() =>
   import('./components/WishlistDrawer').then((m) => ({ default: m.WishlistDrawer }))
 );
 import {
@@ -73,6 +97,7 @@ import {
   subscribeCustomerRewardBalance,
   subscribeProducts,
   subscribePromoCodes,
+  subscribeResilient,
   subscribeSiteSettings,
   subscribeUserGiftCards,
   subscribeUserOrders,
@@ -96,6 +121,7 @@ import {
   getSelectionOptionDisplayLabel,
   isImageSelectionActive,
 } from './lib/productMedia';
+import { searchCatalogByPhoto } from './lib/photoSearch';
 import { reconcileCartItemsWithCatalog } from './lib/security';
 import {
   applyDocumentSeo,
@@ -307,7 +333,6 @@ export default function App() {
       return [];
     }
   });
-  const layoutRootRef = useRef<HTMLDivElement>(null);
   const sharedCartLoadedRef = useRef(false);
   const cloudSiteInitializedRef = useRef(false);
   const hasSeenCloudProductsRef = useRef(false);
@@ -347,10 +372,6 @@ export default function App() {
   const [adminOpen, setAdminOpen] = useState(false);
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
-  const [requestedMakerTab, setRequestedMakerTab] = useState<{
-    tab: MakerPaletteTab;
-    seq: number;
-  } | null>(null);
   const [gpsSnapshot, setGpsSnapshot] = useState<BrowserGpsSnapshot>(() => getBrowserGpsSnapshot());
   const [gpsBarDismissed, setGpsBarDismissed] = useState(false);
   const [requestingGps, setRequestingGps] = useState(false);
@@ -379,6 +400,25 @@ export default function App() {
   } | null>(null);
   const [cartPulseTick, setCartPulseTick] = useState(0);
   const toastTimerRef = useRef<number | null>(null);
+  const [photoSearchState, setPhotoSearchState] = useState<{
+    active: boolean;
+    loading: boolean;
+    error: string | null;
+    previewUrl: string | null;
+    identifiedComponent: string;
+    searchKeywords: string[];
+    matchedProductIds: string[];
+    confidenceNote: string;
+  }>({
+    active: false,
+    loading: false,
+    error: null,
+    previewUrl: null,
+    identifiedComponent: '',
+    searchKeywords: [],
+    matchedProductIds: [],
+    confidenceNote: '',
+  });
 
   useEffect(() => {
     if (cartOpen) {
@@ -482,7 +522,7 @@ export default function App() {
     }
   });
 
-  // Connect Firebase Auth, Firestore live streams, and connection check
+  // Connect Firebase Auth, resilient Firestore live streams, and connection check
   useEffect(() => {
     testConnection();
 
@@ -490,91 +530,131 @@ export default function App() {
       setAuthUser(user);
       setAuthReady(true);
     });
-    const unsubProducts = subscribeProducts(
-      (cloudProducts) => {
-        if (cloudProducts.length > 0) {
-          hasSeenCloudProductsRef.current = true;
-          const nextSig = buildStableSignature(cloudProducts);
-          if (nextSig && nextSig === productsSigRef.current) return;
-          productsSigRef.current = nextSig;
-          setProducts(cloudProducts);
-          writeCachedJson(STORAGE_PRODUCTS_CACHE_KEY, cloudProducts);
-        } else if (hasSeenCloudProductsRef.current) {
-          if (productsSigRef.current === '[]') return;
-          productsSigRef.current = '[]';
-          setProducts([]);
-          try {
-            localStorage.removeItem(STORAGE_PRODUCTS_CACHE_KEY);
-          } catch {
-            // Ignore storage errors
+    const unsubProducts = subscribeResilient(
+      (onError, onHealthy) =>
+        subscribeProducts(
+          (cloudProducts) => {
+            onHealthy();
+            if (cloudProducts.length > 0) {
+              hasSeenCloudProductsRef.current = true;
+              const nextSig = buildStableSignature(cloudProducts);
+              if (nextSig && nextSig === productsSigRef.current) return;
+              productsSigRef.current = nextSig;
+              setProducts(cloudProducts);
+              writeCachedJson(STORAGE_PRODUCTS_CACHE_KEY, cloudProducts);
+            } else if (hasSeenCloudProductsRef.current) {
+              if (productsSigRef.current === '[]') return;
+              productsSigRef.current = '[]';
+              setProducts([]);
+              try {
+                localStorage.removeItem(STORAGE_PRODUCTS_CACHE_KEY);
+              } catch {
+                // Ignore storage errors
+              }
+            }
+          },
+          (err) => {
+            console.warn('Products sync error (retrying):', err);
+            onError(err);
           }
-        }
-      },
+        ),
       (err) => console.error('Products sync error:', err)
     );
-    const unsubCategories = subscribeCategories(
-      (cloudCategories) => {
-        if (cloudCategories.length > 0) {
-          hasSeenCloudCategoriesRef.current = true;
-          const nextSig = buildStableSignature(cloudCategories);
-          if (nextSig && nextSig === categoriesSigRef.current) return;
-          categoriesSigRef.current = nextSig;
-          setCategories(cloudCategories);
-          writeCachedJson(STORAGE_CATEGORIES_CACHE_KEY, cloudCategories);
-        } else if (hasSeenCloudCategoriesRef.current) {
-          if (categoriesSigRef.current === '[]') return;
-          categoriesSigRef.current = '[]';
-          setCategories([]);
-        }
-      },
+    const unsubCategories = subscribeResilient(
+      (onError, onHealthy) =>
+        subscribeCategories(
+          (cloudCategories) => {
+            onHealthy();
+            if (cloudCategories.length > 0) {
+              hasSeenCloudCategoriesRef.current = true;
+              const nextSig = buildStableSignature(cloudCategories);
+              if (nextSig && nextSig === categoriesSigRef.current) return;
+              categoriesSigRef.current = nextSig;
+              setCategories(cloudCategories);
+              writeCachedJson(STORAGE_CATEGORIES_CACHE_KEY, cloudCategories);
+            } else if (hasSeenCloudCategoriesRef.current) {
+              if (categoriesSigRef.current === '[]') return;
+              categoriesSigRef.current = '[]';
+              setCategories([]);
+            }
+          },
+          (err) => {
+            console.warn('Categories sync error (retrying):', err);
+            onError(err);
+          }
+        ),
       (err) => console.error('Categories sync error:', err)
     );
-    const unsubBanners = subscribeBanners(
-      (cloudBanners) => {
-        if (cloudBanners.length > 0) {
-          hasSeenCloudBannersRef.current = true;
-          const nextSig = buildStableSignature(cloudBanners);
-          if (nextSig && nextSig === bannersSigRef.current) return;
-          bannersSigRef.current = nextSig;
-          setBanners(cloudBanners);
-          writeCachedJson(STORAGE_BANNERS_CACHE_KEY, cloudBanners);
-        } else if (hasSeenCloudBannersRef.current || cloudSiteInitializedRef.current) {
-          if (bannersSigRef.current === '[]') return;
-          bannersSigRef.current = '[]';
-          setBanners([]);
-        }
-      },
+    const unsubBanners = subscribeResilient(
+      (onError, onHealthy) =>
+        subscribeBanners(
+          (cloudBanners) => {
+            onHealthy();
+            if (cloudBanners.length > 0) {
+              hasSeenCloudBannersRef.current = true;
+              const nextSig = buildStableSignature(cloudBanners);
+              if (nextSig && nextSig === bannersSigRef.current) return;
+              bannersSigRef.current = nextSig;
+              setBanners(cloudBanners);
+              writeCachedJson(STORAGE_BANNERS_CACHE_KEY, cloudBanners);
+            } else if (hasSeenCloudBannersRef.current || cloudSiteInitializedRef.current) {
+              if (bannersSigRef.current === '[]') return;
+              bannersSigRef.current = '[]';
+              setBanners([]);
+            }
+          },
+          (err) => {
+            console.warn('Banners sync error (retrying):', err);
+            onError(err);
+          }
+        ),
       (err) => console.error('Banners sync error:', err)
     );
-    const unsubSite = subscribeSiteSettings(
-      (cloudSite) => {
-        if (cloudSite) {
-          cloudSiteInitializedRef.current = true;
-          const merged = { ...DEFAULT_SITE_SETTINGS, ...cloudSite };
-          const nextSig = buildStableSignature(merged);
-          if (nextSig && nextSig === siteSettingsSigRef.current) return;
-          siteSettingsSigRef.current = nextSig;
-          setSiteSettings(merged);
-          writeCachedJson(STORAGE_SITE_SETTINGS_CACHE_KEY, merged);
-        }
-      },
+    const unsubSite = subscribeResilient(
+      (onError, onHealthy) =>
+        subscribeSiteSettings(
+          (cloudSite) => {
+            onHealthy();
+            if (cloudSite) {
+              cloudSiteInitializedRef.current = true;
+              const merged = { ...DEFAULT_SITE_SETTINGS, ...cloudSite };
+              const nextSig = buildStableSignature(merged);
+              if (nextSig && nextSig === siteSettingsSigRef.current) return;
+              siteSettingsSigRef.current = nextSig;
+              setSiteSettings(merged);
+              writeCachedJson(STORAGE_SITE_SETTINGS_CACHE_KEY, merged);
+            }
+          },
+          (err) => {
+            console.warn('Site settings sync error (retrying):', err);
+            onError(err);
+          }
+        ),
       (err) => console.error('Site settings sync error:', err)
     );
-    const unsubPromos = subscribePromoCodes(
-      (cloudPromos) => {
-        if (cloudPromos.length > 0) {
-          hasSeenCloudPromosRef.current = true;
-          const nextSig = buildStableSignature(cloudPromos);
-          if (nextSig && nextSig === promosSigRef.current) return;
-          promosSigRef.current = nextSig;
-          setPromoCodes(cloudPromos);
-          writeCachedJson(STORAGE_PROMOS_CACHE_KEY, cloudPromos);
-        } else if (hasSeenCloudPromosRef.current || cloudSiteInitializedRef.current) {
-          if (promosSigRef.current === '[]') return;
-          promosSigRef.current = '[]';
-          setPromoCodes([]);
-        }
-      },
+    const unsubPromos = subscribeResilient(
+      (onError, onHealthy) =>
+        subscribePromoCodes(
+          (cloudPromos) => {
+            onHealthy();
+            if (cloudPromos.length > 0) {
+              hasSeenCloudPromosRef.current = true;
+              const nextSig = buildStableSignature(cloudPromos);
+              if (nextSig && nextSig === promosSigRef.current) return;
+              promosSigRef.current = nextSig;
+              setPromoCodes(cloudPromos);
+              writeCachedJson(STORAGE_PROMOS_CACHE_KEY, cloudPromos);
+            } else if (hasSeenCloudPromosRef.current || cloudSiteInitializedRef.current) {
+              if (promosSigRef.current === '[]') return;
+              promosSigRef.current = '[]';
+              setPromoCodes([]);
+            }
+          },
+          (err) => {
+            console.warn('Promo codes sync error (retrying):', err);
+            onError(err);
+          }
+        ),
       (err) => console.error('Promo codes sync error:', err)
     );
 
@@ -601,19 +681,49 @@ export default function App() {
     syncUserProfile(authUser);
     ensureCustomerRewardBalance(authUser.uid);
 
-    const unsubUserOrders = subscribeUserOrders(
-      authUser.uid,
-      (ordersList) => setUserOrders(ordersList),
+    const unsubUserOrders = subscribeResilient(
+      (onError, onHealthy) =>
+        subscribeUserOrders(
+          authUser.uid,
+          (ordersList) => {
+            onHealthy();
+            setUserOrders(ordersList);
+          },
+          (err) => {
+            console.warn('User order sync error (retrying):', err);
+            onError(err);
+          }
+        ),
       (err) => console.error('User order eligibility check error:', err)
     );
-    const unsubUserGiftCards = subscribeUserGiftCards(
-      authUser.uid,
-      (cards) => setGiftCards(cards),
+    const unsubUserGiftCards = subscribeResilient(
+      (onError, onHealthy) =>
+        subscribeUserGiftCards(
+          authUser.uid,
+          (cards) => {
+            onHealthy();
+            setGiftCards(cards);
+          },
+          (err) => {
+            console.warn('User gift cards sync error (retrying):', err);
+            onError(err);
+          }
+        ),
       (err) => console.error('User gift cards sync error:', err)
     );
-    const unsubRewardBalance = subscribeCustomerRewardBalance(
-      authUser.uid,
-      (balance) => setRewardBalance(balance),
+    const unsubRewardBalance = subscribeResilient(
+      (onError, onHealthy) =>
+        subscribeCustomerRewardBalance(
+          authUser.uid,
+          (balance) => {
+            onHealthy();
+            setRewardBalance(balance);
+          },
+          (err) => {
+            console.warn('Reward wallet sync error (retrying):', err);
+            onError(err);
+          }
+        ),
       (err) => console.error('Reward wallet sync error:', err)
     );
     return () => {
@@ -1154,7 +1264,10 @@ export default function App() {
       syncPublicUrl(sectionRouteMap[sectionId]);
     }
     const runScroll = () => {
-      const el = document.getElementById(sectionId);
+      let el = document.getElementById(sectionId);
+      if ((!el || el.offsetParent === null) && sectionId === 'categories') {
+        el = document.getElementById('best-selling');
+      }
       if (el) {
         el.scrollIntoView({ behavior: 'smooth', block: 'start' });
       }
@@ -1221,6 +1334,63 @@ export default function App() {
     );
   };
 
+  const handlePhotoSearchFile = async (file: File) => {
+    setPhotoSearchState((prev) => ({
+      ...prev,
+      active: false,
+      loading: true,
+      error: null,
+    }));
+    setActivePage('shop');
+    setActiveCategory('all');
+    try {
+      const { result, previewDataUrl } = await searchCatalogByPhoto(file, products);
+      setSearchQuery('');
+      setPhotoSearchState({
+        active: true,
+        loading: false,
+        error: null,
+        previewUrl: previewDataUrl,
+        identifiedComponent: result.identifiedComponent,
+        searchKeywords: result.searchKeywords,
+        matchedProductIds: result.matchedProductIds,
+        confidenceNote: result.confidenceNote,
+      });
+      window.setTimeout(() => {
+        document.getElementById('best-selling')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 60);
+    } catch (err: unknown) {
+      const message =
+        err instanceof Error && err.message
+          ? err.message
+          : 'Unable to analyze the selected photo. Please try again.';
+      setPhotoSearchState({
+        active: false,
+        loading: false,
+        error: message,
+        previewUrl: null,
+        identifiedComponent: '',
+        searchKeywords: [],
+        matchedProductIds: [],
+        confidenceNote: '',
+      });
+      showAddedToast(message, 0, 'info');
+    }
+  };
+
+  const handleClearPhotoSearch = () => {
+    setPhotoSearchState({
+      active: false,
+      loading: false,
+      error: null,
+      previewUrl: null,
+      identifiedComponent: '',
+      searchKeywords: [],
+      matchedProductIds: [],
+      confidenceNote: '',
+    });
+  };
+
   const handleClearFilters = () => {
     setActiveCategory('all');
     setSearchQuery('');
@@ -1229,6 +1399,7 @@ export default function App() {
     setAvailabilityFilter('all');
     setCompatibleMcus([]);
     setSortBy('featured');
+    handleClearPhotoSearch();
     if (
       typeof window !== 'undefined' &&
       (window.location.pathname.startsWith('/category/') || window.location.search.includes('q='))
@@ -1525,6 +1696,14 @@ export default function App() {
     return map;
   }, [categories]);
 
+  const categoryCounts = useMemo(() => {
+    const map: Record<string, number> = {};
+    products.forEach((p) => {
+      map[p.category] = (map[p.category] || 0) + 1;
+    });
+    return map;
+  }, [products]);
+
   const matchesSearchAndFilters = (
     product: Product,
     rawQuery: string,
@@ -1541,6 +1720,14 @@ export default function App() {
     if (availabilityFilter === 'out-of-stock' && product.stock > 0) return false;
     if (!matchesCompatibilityFilter(product, compatibleMcus)) return false;
 
+    if (photoSearchState.active) {
+      const directHit = photoSearchState.matchedProductIds.includes(product.id);
+      const keywordHit = photoSearchState.searchKeywords.some((kw) =>
+        matchesSmartHardwareSearch(product, kw)
+      );
+      if (!directHit && !keywordHit) return false;
+    }
+
     if (!rawQuery.trim()) return true;
 
     return matchesSmartHardwareSearch(product, rawQuery);
@@ -1549,8 +1736,17 @@ export default function App() {
   const liveSearchResults = useMemo(() => {
     const parsedMin = minPrice.trim() !== '' && !Number.isNaN(Number(minPrice)) ? Number(minPrice) : null;
     const parsedMax = maxPrice.trim() !== '' && !Number.isNaN(Number(maxPrice)) ? Number(maxPrice) : null;
-    return products.filter((p) => matchesSearchAndFilters(p, searchQuery, parsedMin, parsedMax));
-  }, [products, categoryLabels, searchQuery, minPrice, maxPrice, availabilityFilter, compatibleMcus]);
+    const list = products.filter((p) => matchesSearchAndFilters(p, searchQuery, parsedMin, parsedMax));
+    if (photoSearchState.active && photoSearchState.matchedProductIds.length > 0) {
+      const rank = new Map(photoSearchState.matchedProductIds.map((id, idx) => [id, idx]));
+      return [...list].sort((a, b) => {
+        const ra = rank.has(a.id) ? (rank.get(a.id) as number) : Number.MAX_SAFE_INTEGER;
+        const rb = rank.has(b.id) ? (rank.get(b.id) as number) : Number.MAX_SAFE_INTEGER;
+        return ra - rb;
+      });
+    }
+    return list;
+  }, [products, categoryLabels, searchQuery, minPrice, maxPrice, availabilityFilter, compatibleMcus, photoSearchState]);
 
   const filteredCatalog = useMemo(() => {
     const parsedMin = minPrice.trim() !== '' && !Number.isNaN(Number(minPrice)) ? Number(minPrice) : null;
@@ -1562,6 +1758,20 @@ export default function App() {
     });
 
     const sorted = [...filtered];
+    if (photoSearchState.active && photoSearchState.matchedProductIds.length > 0 && sortBy === 'featured') {
+      const rank = new Map(photoSearchState.matchedProductIds.map((id, idx) => [id, idx]));
+      sorted.sort((a, b) => {
+        const ra = rank.has(a.id) ? (rank.get(a.id) as number) : Number.MAX_SAFE_INTEGER;
+        const rb = rank.has(b.id) ? (rank.get(b.id) as number) : Number.MAX_SAFE_INTEGER;
+        if (ra !== rb) return ra - rb;
+        return (
+          (typeof a.displayOrder === 'number' ? a.displayOrder : Number.MAX_SAFE_INTEGER) -
+          (typeof b.displayOrder === 'number' ? b.displayOrder : Number.MAX_SAFE_INTEGER)
+        );
+      });
+      return sorted;
+    }
+
     if (sortBy === 'popular') {
       sorted.sort((a, b) => b.reviews - a.reviews || b.rating - a.rating);
     } else if (sortBy === 'price-asc') {
@@ -1590,6 +1800,7 @@ export default function App() {
     maxPrice,
     availabilityFilter,
     sortBy,
+    photoSearchState,
   ]);
 
   const justArrivedProducts = useMemo(
@@ -1726,123 +1937,9 @@ export default function App() {
     siteSettings.blogImages,
   ]);
 
-  // IntersectionObserver for subtle scroll-triggered stagger-up reveal across all layout sections
-  useEffect(() => {
-    const rootEl = layoutRootRef.current;
-    if (!rootEl || typeof window === 'undefined') return;
-
-    const getSections = () =>
-      Array.from(rootEl.querySelectorAll<HTMLElement>('[data-scroll-section]'));
-
-    const revealAllImmediately = () => {
-      getSections().forEach((el) => {
-        el.style.removeProperty('--stagger-delay');
-        el.classList.add('is-revealed');
-      });
-    };
-
-    const prefersReducedMotion =
-      typeof window.matchMedia === 'function' &&
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-
-    if (prefersReducedMotion || typeof IntersectionObserver === 'undefined') {
-      revealAllImmediately();
-      return;
-    }
-
-    let observer: IntersectionObserver | null = null;
-
-    const revealBatch = (candidates: HTMLElement[]) => {
-      const visible = candidates
-        .filter((el) => {
-          if (el.classList.contains('is-revealed')) return false;
-          const rect = el.getBoundingClientRect();
-          return rect.height > 0;
-        })
-        .sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top);
-
-      visible.forEach((el, idx) => {
-        el.style.setProperty('--stagger-delay', `${Math.min(idx * 75, 225)}ms`);
-        el.classList.add('is-revealed');
-        observer?.unobserve(el);
-      });
-    };
-
-    observer = new IntersectionObserver(
-      (entries) => {
-        const entering: HTMLElement[] = [];
-        for (const entry of entries) {
-          const target = entry.target as HTMLElement;
-          if (target.classList.contains('is-revealed')) {
-            observer?.unobserve(target);
-            continue;
-          }
-          if (entry.isIntersecting || entry.boundingClientRect.top < window.innerHeight * 0.96) {
-            entering.push(target);
-          }
-        }
-        if (entering.length > 0) {
-          revealBatch(entering);
-        }
-      },
-      {
-        threshold: 0.01,
-        rootMargin: '0px 0px -32px 0px',
-      }
-    );
-
-    const syncObservedSections = () => {
-      const sections = getSections();
-      const alreadyInView: HTMLElement[] = [];
-      for (const el of sections) {
-        if (el.classList.contains('is-revealed')) continue;
-        const rect = el.getBoundingClientRect();
-        if (rect.height > 0 && rect.top < window.innerHeight * 0.96) {
-          alreadyInView.push(el);
-        } else {
-          observer?.observe(el);
-        }
-      }
-      if (alreadyInView.length > 0) {
-        revealBatch(alreadyInView);
-      }
-    };
-
-    syncObservedSections();
-
-    let rafId: number | null = null;
-    const scheduleSync = () => {
-      if (rafId !== null) return;
-      rafId = window.requestAnimationFrame(() => {
-        rafId = null;
-        syncObservedSections();
-      });
-    };
-
-    window.addEventListener('scroll', scheduleSync, { passive: true });
-    window.addEventListener('resize', scheduleSync, { passive: true });
-
-    const mutationObserver =
-      typeof MutationObserver !== 'undefined'
-        ? new MutationObserver(() => scheduleSync())
-        : null;
-    mutationObserver?.observe(rootEl, { childList: true, subtree: true });
-
-    return () => {
-      observer?.disconnect();
-      mutationObserver?.disconnect();
-      window.removeEventListener('scroll', scheduleSync);
-      window.removeEventListener('resize', scheduleSync);
-      if (rafId !== null) {
-        window.cancelAnimationFrame(rafId);
-      }
-    };
-  }, [activePage, recentlyViewedIds.length]);
-
   return (
     <div
-      ref={layoutRootRef}
-      className="min-h-screen flex flex-col bg-[#F5F8FC] text-[#071A3D] pb-[calc(5.5rem+env(safe-area-inset-bottom))] md:pb-0"
+      className="min-h-screen flex flex-col bg-[#F4F6FA] text-[#071A3D] pb-[calc(5.5rem+env(safe-area-inset-bottom))] md:pb-0"
     >
       <ArchitecturalSideRails />
 
@@ -1850,6 +1947,8 @@ export default function App() {
         activePage={activePage}
         language={language}
         categories={categories}
+        activeCategory={activeCategory}
+        categoryCounts={categoryCounts}
         cartCount={totalCartCount}
         cartPulseKey={cartPulseTick}
         wishlistCount={wishlistedProducts.length}
@@ -1864,6 +1963,12 @@ export default function App() {
         categoryLabels={categoryLabels}
         newsTickerEnabled={siteSettings.newsTickerEnabled ?? true}
         newsTickerItems={siteSettings.newsTickerItems}
+        photoSearchState={{
+          ...photoSearchState,
+          matchedCount: liveSearchResults.length,
+        }}
+        onPhotoSearchFile={handlePhotoSearchFile}
+        onClearPhotoSearch={handleClearPhotoSearch}
         onSearchChange={setSearchQuery}
         onMinPriceChange={setMinPrice}
         onMaxPriceChange={setMaxPrice}
@@ -1907,19 +2012,6 @@ export default function App() {
           </div>
         ) : (
           <>
-            <div data-scroll-section className="scroll-reveal-section is-revealed min-[1500px]:pointer-events-none">
-              <HeroSection
-                siteSettings={siteSettings}
-                products={products}
-                onShopNow={() => scrollToSection('best-selling')}
-                onExploreKits={() => {
-                  const hasKits = categories.some((c) => c.id === 'robotics-kits');
-                  handleSelectCategory(hasKits ? 'robotics-kits' : 'all');
-                }}
-                onSelectProduct={openProductDetail}
-              />
-            </div>
-
             {!gpsBarDismissed &&
               gpsSnapshot.checked &&
               !gpsSnapshot.blockedByPolicy &&
@@ -1979,49 +2071,26 @@ export default function App() {
                 </div>
               )}
 
-            <div data-scroll-section className="scroll-reveal-section hidden md:block min-[1500px]:pointer-events-none">
-              <SectionDivider
-                indexCode="01"
-                label="Featured Campaigns"
-                fromBg="#FFFFFF"
-                toBg="#FFFFFF"
-                accent="cyan"
-              />
-            </div>
-
-            <div data-scroll-section className="scroll-reveal-section min-[1500px]:pointer-events-none">
+            <div data-scroll-section className="scroll-reveal-section is-revealed min-[1500px]:pointer-events-none">
               <ScrollingBannerSection
                 banners={banners}
-                onSelectCategory={handleSelectCategory}
-              />
-            </div>
-
-            <div data-scroll-section className="scroll-reveal-section min-[1500px]:pointer-events-none">
-              <SectionDivider
-                indexCode="02"
-                label="Hardware Departments"
-                fromBg="#FFFFFF"
-                toBg="#E6ECF4"
-                accent="blue"
-              />
-            </div>
-
-            <div data-scroll-section className="scroll-reveal-section min-[1500px]:pointer-events-none">
-              <CategoryCarousel
-                categories={categories}
+                promoCodes={promoCodes}
                 products={products}
-                activeCategory={activeCategory}
                 onSelectCategory={handleSelectCategory}
+                onSelectProduct={openProductDetail}
+                onOpenOffer={() => scrollToSection('first-order')}
               />
             </div>
 
-            <div data-scroll-section className="scroll-reveal-section min-[1500px]:pointer-events-none">
-              <SectionDivider
-                indexCode="03"
-                label="Product Catalog"
-                fromBg="#E6ECF4"
-                toBg="#FFFFFF"
-                accent="emerald"
+            <div data-scroll-section className="scroll-reveal-section md:hidden min-[1500px]:pointer-events-none">
+              <MakerDealsStrip
+                sectionId="maker-deals-mobile"
+                products={products}
+                language={language}
+                wishlistIds={wishlistIds}
+                onToggleWishlist={handleToggleWishlist}
+                onSelectProduct={openProductDetail}
+                onAddToCart={handleStripAddToCart}
               />
             </div>
 
@@ -2042,6 +2111,8 @@ export default function App() {
                 compareIds={compareIds}
                 cartQtyByProductId={defaultVariantCartQtyByProductId}
                 restockWatchedIds={restockWatchedIds}
+                photoSearchState={photoSearchState}
+                onClearPhotoSearch={handleClearPhotoSearch}
                 onSelectCategory={(catId) => handleSelectCategory(catId, false)}
                 onToggleCompatibleMcu={handleToggleCompatibleMcu}
                 onClearCompatibleMcus={() => setCompatibleMcus([])}
@@ -2091,7 +2162,7 @@ export default function App() {
               <BrandPartnersStrip onSelectBrand={handleQuickSearch} />
             </div>
 
-            <div data-scroll-section className="scroll-reveal-section min-[1500px]:pointer-events-none">
+            <div data-scroll-section className="scroll-reveal-section hidden md:block min-[1500px]:pointer-events-none">
               <MakerDealsStrip
                 products={products}
                 language={language}
@@ -2130,26 +2201,6 @@ export default function App() {
             </div>
 
             <div data-scroll-section className="scroll-reveal-section min-[1500px]:pointer-events-none">
-              <Suspense
-                fallback={
-                  <div className="py-12 text-center text-xs font-mono text-slate-500">
-                    Loading Maker Engineering Hub...
-                  </div>
-                }
-              >
-                <MakerHubSection
-                  products={products}
-                  user={authUser}
-                  language={language}
-                  requestedTab={requestedMakerTab}
-                  onAddToCart={handleAddToCart}
-                  onSelectProduct={openProductDetail}
-                  onNotify={(msg) => showAddedToast(msg, 1, 'info')}
-                />
-              </Suspense>
-            </div>
-
-            <div data-scroll-section className="scroll-reveal-section min-[1500px]:pointer-events-none">
               <RecentlyViewedStrip
                 products={recentlyViewedProducts}
                 language={language}
@@ -2165,7 +2216,7 @@ export default function App() {
                 indexCode="06"
                 label="Knowledge Center"
                 fromBg="#FFFFFF"
-                toBg="#E6ECF4"
+                toBg="#F4F6FA"
                 accent="indigo"
               />
             </div>
@@ -2228,10 +2279,6 @@ export default function App() {
               setCompatibleMcus([mcuId]);
               scrollToSection('best-selling');
             }}
-            onOpenMakerTool={(tab) => {
-              setRequestedMakerTab({ tab, seq: Date.now() });
-              scrollToSection('maker-hub');
-            }}
             onOpenCart={() => {
               setStartInCheckout(false);
               setCartOpen(true);
@@ -2257,7 +2304,6 @@ export default function App() {
             onOpenAuth={() => setAuthModalOpen(true)}
             onOpenAdmin={() => setAdminOpen(true)}
             onOpenTracking={() => openTrackingPage()}
-            onOpenMakerHub={() => scrollToSection('maker-hub')}
           />
         )}
 
@@ -2650,7 +2696,7 @@ export default function App() {
                   <p className="text-xs font-bold truncate">{toastProduct.name}</p>
                   <p className="text-[11px] text-slate-300">
                     {toastProduct.status === 'info'
-                      ? 'Robotera BD Maker Hub'
+                      ? 'Robotera BD Storefront'
                       : toastProduct.status === 'max-stock'
                       ? `Max available stock (${toastProduct.stockLimit ?? 0}) already in cart`
                       : toastProduct.status === 'capped'

@@ -1,10 +1,12 @@
 import React, { useRef, useState } from 'react';
-import { Image as ImageIcon, RotateCcw, Upload } from 'lucide-react';
+import { Image as ImageIcon, Monitor, RotateCcw, Smartphone, Upload } from 'lucide-react';
 import { isSafeImageUrl } from '../lib/security';
 
 interface ImageSourceFieldProps {
   label: string;
   sizeSpec?: string;
+  pcSizeSpec?: string;
+  mobileSizeSpec?: string;
   value?: string;
   placeholder?: string;
   helperText?: string;
@@ -63,6 +65,8 @@ async function compressImageFile(
 export const ImageSourceField: React.FC<ImageSourceFieldProps> = ({
   label,
   sizeSpec,
+  pcSizeSpec,
+  mobileSizeSpec,
   value = '',
   placeholder = 'https://... or upload image from device',
   helperText,
@@ -99,16 +103,34 @@ export const ImageSourceField: React.FC<ImageSourceFieldProps> = ({
   };
 
   const hasValue = Boolean(value && value.trim().length > 0);
+  const hasResponsiveSpecs = Boolean(pcSizeSpec || mobileSizeSpec);
 
   return (
     <div className="space-y-1.5">
       <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0">
+        <div className="min-w-0 space-y-1">
           <label className="block text-xs font-semibold text-slate-700">{label}</label>
-          {sizeSpec && (
-            <p className="font-mono text-[11px] font-medium text-[#0057E7] mt-0.5">
-              Size &amp; Ratio: {sizeSpec}
-            </p>
+          {hasResponsiveSpecs ? (
+            <div className="flex flex-wrap items-center gap-1.5">
+              {pcSizeSpec && (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#EFF6FF] border border-blue-200/80 font-mono text-[10.5px] font-semibold text-[#0057E7]">
+                  <Monitor className="w-3 h-3 shrink-0" />
+                  <span>{pcSizeSpec}</span>
+                </span>
+              )}
+              {mobileSizeSpec && (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-50 border border-amber-200/90 font-mono text-[10.5px] font-semibold text-amber-800">
+                  <Smartphone className="w-3 h-3 shrink-0" />
+                  <span>{mobileSizeSpec}</span>
+                </span>
+              )}
+            </div>
+          ) : (
+            sizeSpec && (
+              <p className="font-mono text-[11px] font-medium text-[#0057E7]">
+                Size &amp; Ratio: {sizeSpec}
+              </p>
+            )
           )}
         </div>
         {hasValue && (

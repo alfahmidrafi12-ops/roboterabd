@@ -1,20 +1,15 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
-  BatteryCharging,
   CornerDownLeft,
   Cpu,
-  FileSpreadsheet,
-  GraduationCap,
   Heart,
-  Layers,
   PackageSearch,
   Plus,
   Search,
   ShoppingCart,
   Truck,
   User as UserIcon,
-  Wrench,
   X,
 } from 'lucide-react';
 import { isWatermarkedUrl } from '../data/brandMedia';
@@ -32,8 +27,6 @@ import {
 } from '../types/store';
 import { HardwareArtwork } from './HardwareArtwork';
 
-export type MakerPaletteTab = 'bom' | 'power' | 'bundle' | 'fab' | 'campus';
-
 interface CommandPaletteProps {
   isOpen: boolean;
   products: Product[];
@@ -45,7 +38,6 @@ interface CommandPaletteProps {
   onAddToCart: (product: Product, quantity: number) => AddToCartResult | void;
   onSelectCategory: (categoryId: CategoryId) => void;
   onSelectMcuCompatibility: (mcuId: McuCompatibilityId) => void;
-  onOpenMakerTool: (tab: MakerPaletteTab) => void;
   onOpenCart: () => void;
   onOpenWishlist: () => void;
   onOpenTracking: () => void;
@@ -54,7 +46,7 @@ interface CommandPaletteProps {
 
 interface PaletteCommandItem {
   key: string;
-  group: 'Products' | 'Maker Hub Tools' | 'MCU Compatibility' | 'Departments' | 'Store Actions';
+  group: 'Products' | 'MCU Compatibility' | 'Departments' | 'Store Actions';
   title: string;
   subtitle: string;
   badge?: string;
@@ -74,7 +66,6 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   onAddToCart,
   onSelectCategory,
   onSelectMcuCompatibility,
-  onOpenMakerTool,
   onOpenCart,
   onOpenWishlist,
   onOpenTracking,
@@ -98,50 +89,6 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   const items = useMemo<PaletteCommandItem[]>(() => {
     const trimmed = query.trim();
     const list: PaletteCommandItem[] = [];
-
-    const makerTools: Array<{
-      tab: MakerPaletteTab;
-      title: string;
-      subtitle: string;
-      keywords: string;
-      icon: React.ReactNode;
-    }> = [
-      {
-        tab: 'bom',
-        title: 'BOM / CSV Bulk Order Importer',
-        subtitle: 'Paste SKUs or upload CSV with 5+ pcs bulk pricing',
-        keywords: 'bom csv bulk paste import',
-        icon: <FileSpreadsheet className="w-4 h-4 text-[#087BFF]" />,
-      },
-      {
-        tab: 'power',
-        title: 'Power, LiPo & Resistor Lab Calculator',
-        subtitle: 'Size 2S–4S LiPo packs, 5V buck rails & LED/divider resistors',
-        keywords: 'power lipo battery calculator buck resistor ohm divider',
-        icon: <BatteryCharging className="w-4 h-4 text-[#087BFF]" />,
-      },
-      {
-        tab: 'bundle',
-        title: 'Custom Robotics Kit Builder (-8%)',
-        subtitle: 'Pair MCU + sensor + motor + power for automatic 8% kit savings',
-        keywords: 'kit bundle discount builder 8%',
-        icon: <Layers className="w-4 h-4 text-[#087BFF]" />,
-      },
-      {
-        tab: 'fab',
-        title: '3D Print (FDM) & Custom PCB Quote',
-        subtitle: 'Instant BDT pricing estimate for STL & 2/4-layer Gerber boards',
-        keywords: '3d print pcb gerber stl fabrication quote',
-        icon: <Wrench className="w-4 h-4 text-[#087BFF]" />,
-      },
-      {
-        tab: 'campus',
-        title: 'Campus Competition Bot Builds',
-        subtitle: 'BUET SLAM rover, IUT RoboSoccer, KUET 6-DOF arm presets',
-        keywords: 'campus buet iut kuet bracu preset competition rover arm',
-        icon: <GraduationCap className="w-4 h-4 text-[#087BFF]" />,
-      },
-    ];
 
     if (trimmed) {
       const matchedProducts = products
@@ -177,21 +124,6 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       }
 
       const ql = trimmed.toLowerCase();
-      for (const tool of makerTools) {
-        if (`${tool.title} ${tool.subtitle} ${tool.keywords}`.toLowerCase().includes(ql)) {
-          list.push({
-            key: `tool-${tool.tab}`,
-            group: 'Maker Hub Tools',
-            title: tool.title,
-            subtitle: tool.subtitle,
-            icon: tool.icon,
-            onExecute: () => {
-              onClose();
-              onOpenMakerTool(tool.tab);
-            },
-          });
-        }
-      }
 
       for (const plat of MCU_COMPATIBILITY_PLATFORMS) {
         if (`${plat.label} ${plat.voltageHint}`.toLowerCase().includes(ql)) {
@@ -225,20 +157,6 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         }
       }
     } else {
-      for (const tool of makerTools) {
-        list.push({
-          key: `tool-${tool.tab}`,
-          group: 'Maker Hub Tools',
-          title: tool.title,
-          subtitle: tool.subtitle,
-          icon: tool.icon,
-          onExecute: () => {
-            onClose();
-            onOpenMakerTool(tool.tab);
-          },
-        });
-      }
-
       for (const plat of MCU_COMPATIBILITY_PLATFORMS) {
         list.push({
           key: `mcu-${plat.id}`,
@@ -312,7 +230,6 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     onSelectProduct,
     onSelectCategory,
     onSelectMcuCompatibility,
-    onOpenMakerTool,
     onOpenCart,
     onOpenWishlist,
     onOpenTracking,

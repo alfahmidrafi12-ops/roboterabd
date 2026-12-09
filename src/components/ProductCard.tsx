@@ -328,6 +328,17 @@ export const ProductCard: React.FC<ProductCardProps> = React.memo(({
     onOpenDetail(product);
   };
 
+  const handleCardSurfaceClick = (e: React.MouseEvent<HTMLElement>) => {
+    if (suppressNextClickRef.current) {
+      suppressNextClickRef.current = false;
+      return;
+    }
+    const target = e.target as HTMLElement | null;
+    if (target?.closest('button, a, input, select, label')) return;
+    playTapSound();
+    onOpenDetail(product);
+  };
+
   const quickViewOverlayNode = quickViewOpen ? (
     <QuickViewModal
       product={product}
@@ -361,7 +372,10 @@ export const ProductCard: React.FC<ProductCardProps> = React.memo(({
   if (layout === 'list') {
     return (
       <>
-      <article className="motion-card group bg-white rounded-2xl border border-slate-200/90 hover:border-[#087BFF]/75 shadow-[0_4px_16px_-8px_rgba(7,26,61,0.08)] hover:shadow-[0_16px_32px_-12px_rgba(8,123,255,0.16)] flex flex-col sm:flex-row overflow-hidden">
+      <article
+        onClick={handleCardSurfaceClick}
+        className="motion-card group cursor-pointer bg-white rounded-2xl border border-slate-200/90 hover:border-[#087BFF]/75 shadow-[0_4px_16px_-8px_rgba(7,26,61,0.08)] hover:shadow-[0_16px_32px_-12px_rgba(8,123,255,0.16)] flex flex-col sm:flex-row overflow-hidden"
+      >
         {/* Clean Light Product Image Stage */}
         <div
           onTouchStart={handleStageTouchStart}
@@ -553,7 +567,8 @@ export const ProductCard: React.FC<ProductCardProps> = React.memo(({
                 <button
                   type="button"
                   disabled={isOutOfStock || isAtCartLimit || qty <= 1}
-                  onClick={() => {
+                  onClick={(e) => {
+                    e.stopPropagation();
                     playStepTickSound(false);
                     setQty((prev) => Math.max(1, prev - 1));
                   }}
@@ -571,7 +586,8 @@ export const ProductCard: React.FC<ProductCardProps> = React.memo(({
                 <button
                   type="button"
                   disabled={isOutOfStock || isAtCartLimit || qty >= maxSelectableQty}
-                  onClick={() => {
+                  onClick={(e) => {
+                    e.stopPropagation();
                     playStepTickSound(true);
                     setQty((prev) => Math.min(maxSelectableQty, prev + 1));
                   }}
@@ -653,7 +669,10 @@ export const ProductCard: React.FC<ProductCardProps> = React.memo(({
 
   return (
     <>
-    <article className="motion-card-rich group bg-white rounded-2xl border border-slate-200/90 hover:border-[#087BFF]/75 shadow-[0_4px_16px_-8px_rgba(7,26,61,0.08)] hover:shadow-[0_20px_38px_-14px_rgba(8,123,255,0.2)] flex flex-col overflow-hidden h-full">
+    <article
+      onClick={handleCardSurfaceClick}
+      className="motion-card-rich group cursor-pointer bg-white rounded-2xl border border-slate-200/90 hover:border-[#087BFF]/75 shadow-[0_4px_16px_-8px_rgba(7,26,61,0.08)] hover:shadow-[0_20px_38px_-14px_rgba(8,123,255,0.2)] flex flex-col overflow-hidden h-full"
+    >
       {/* Consistent Clean Studio Product Image Area */}
       <div
         onMouseEnter={() => setMediaHovered(true)}
@@ -665,7 +684,7 @@ export const ProductCard: React.FC<ProductCardProps> = React.memo(({
         onContextMenu={(e) => {
           if (touchHolding || suppressNextClickRef.current) e.preventDefault();
         }}
-        className={`card-shine card-scan relative bg-[#F7FAFE] border-b border-slate-100 h-[168px] sm:h-[200px] overflow-hidden shrink-0 transition-transform duration-200 ${
+        className={`card-shine card-scan relative bg-[#F7FAFE] border-b border-slate-100 h-[134px] sm:h-[164px] overflow-hidden shrink-0 transition-transform duration-200 ${
           touchHolding ? 'scale-[0.985]' : ''
         }`}
       >
@@ -677,7 +696,7 @@ export const ProductCard: React.FC<ProductCardProps> = React.memo(({
           href={productHref}
           onClick={handleProductNav}
           aria-label={`View details for ${product.name}`}
-          className="w-full h-full p-3.5 sm:p-4 flex items-center justify-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#087BFF]"
+          className="w-full h-full p-2.5 sm:p-3.5 flex items-center justify-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#087BFF]"
         >
           <div key={activeImageUrl || 'default'} className="animate-media-flip w-full h-full flex items-center justify-center">
             <ProductMedia product={product} imageOverride={activeImageUrl} eagerImage={eagerImage} />
@@ -700,9 +719,15 @@ export const ProductCard: React.FC<ProductCardProps> = React.memo(({
 
         {badge && (
           <span
-            className={`pointer-events-none absolute top-2.5 left-2.5 text-[9.5px] sm:text-[10px] font-mono font-bold tracking-[0.06em] px-2 py-0.5 rounded-md transition-transform duration-200 group-hover:scale-105 ${badge.cls}`}
+            className={`pointer-events-none absolute top-2 left-2 text-[9.5px] sm:text-[10px] font-mono font-bold tracking-[0.04em] px-1.5 py-0.5 rounded-md transition-transform duration-200 group-hover:scale-105 ${
+              hasDiscount && !isOutOfStock && discountPct && discountPct > 0
+                ? 'bg-[#FDE047] text-[#071A3D] font-extrabold shadow-xs'
+                : badge.cls
+            }`}
           >
-            {badge.label}
+            {hasDiscount && !isOutOfStock && discountPct && discountPct > 0
+              ? `-${discountPct}%`
+              : badge.label}
           </span>
         )}
 
@@ -801,9 +826,9 @@ export const ProductCard: React.FC<ProductCardProps> = React.memo(({
       </div>
 
       {/* Product Information Hierarchy */}
-      <div className="p-3.5 sm:p-4 flex flex-col flex-1 min-w-0">
+      <div className="p-2.5 sm:p-3.5 flex flex-col flex-1 min-w-0">
         {/* 1. Category & 3. Model / SKU */}
-        <div className="flex items-center justify-between gap-2 text-[10px] sm:text-[10.5px] mb-1">
+        <div className="flex items-center justify-between gap-2 text-[9.5px] sm:text-[10.5px] mb-0.5">
           <span className="truncate font-bold uppercase tracking-[0.06em] text-[#087BFF] transition-transform duration-200 group-hover:translate-x-0.5">
             <HighlightMatch
               text={displayCategory}
@@ -822,23 +847,23 @@ export const ProductCard: React.FC<ProductCardProps> = React.memo(({
           onClick={handleProductNav}
           className="block text-left focus-visible:outline-none focus-visible:underline"
         >
-          <h3 className="font-hero text-[13.5px] sm:text-[15px] font-bold text-[#071A3D] leading-[1.35] line-clamp-2 group-hover:text-[#087BFF] transition-all duration-200 group-hover:translate-x-0.5 min-h-[2.3rem] sm:min-h-[2.55rem]">
+          <h3 className="font-hero text-[12.5px] sm:text-[14px] font-bold text-[#071A3D] leading-[1.3] line-clamp-2 group-hover:text-[#087BFF] transition-all duration-200 group-hover:translate-x-0.5 min-h-[2.05rem] sm:min-h-[2.28rem]">
             <HighlightMatch text={product.name} query={highlightQuery} />
           </h3>
         </a>
 
         {/* 4. Real Ratings & 8. Stock Availability */}
-        <div className="mt-1.5 flex items-center flex-wrap gap-x-1.5 gap-y-0.5 text-[11px] sm:text-xs text-[#475569] min-h-[1.1rem]">
+        <div className="mt-1 flex items-center flex-wrap gap-x-1.5 gap-y-0.5 text-[10.5px] sm:text-[11.5px] text-[#475569] min-h-[1rem]">
           {hasRatings && (
             <>
-              <span className="inline-flex items-center gap-1">
-                <Star className="icon-hover-twinkle w-3 h-3 sm:w-3.5 sm:h-3.5 text-amber-500 fill-amber-500 shrink-0" />
+              <span className="inline-flex items-center gap-0.5">
+                <Star className="icon-hover-twinkle w-3 h-3 text-amber-500 fill-amber-500 shrink-0" />
                 <span className="font-bold text-[#071A3D] tabular-nums">
                   {product.rating.toFixed(1)}
                 </span>
                 <span className="text-[#64748B] tabular-nums">({product.reviews})</span>
               </span>
-              <span aria-hidden="true" className="hidden sm:inline text-slate-300">
+              <span aria-hidden="true" className="text-slate-300">
                 ·
               </span>
             </>
@@ -856,7 +881,7 @@ export const ProductCard: React.FC<ProductCardProps> = React.memo(({
         </div>
 
         {product.specs.length > 0 && (
-          <p className="mt-1 font-mono text-[10.5px] text-[#64748B] truncate">
+          <p className="hidden sm:block mt-1 font-mono text-[10px] text-[#64748B] truncate">
             {product.specs
               .slice(0, 2)
               .map((s) => s.value)
@@ -866,7 +891,7 @@ export const ProductCard: React.FC<ProductCardProps> = React.memo(({
 
         {/* Multi-image Thumbnail Selector Strip (Inline preview & Selection option switcher) */}
         {galleryOptions.length > 1 && (
-          <div className="mt-2 flex items-center gap-1.5 overflow-x-auto pb-0.5">
+          <div className="mt-1.5 flex items-center gap-1 overflow-x-auto pb-0.5">
             {galleryOptions.slice(0, 4).map((opt, idx) => {
               const isSelected = idx === safeThumbIdx;
               const optLabel = getSelectionOptionDisplayLabel(opt, idx);
@@ -887,7 +912,7 @@ export const ProductCard: React.FC<ProductCardProps> = React.memo(({
                       ? `${optLabel} — ৳${optPrice.toLocaleString('en-IN')}`
                       : `Photo ${idx + 1}`
                   }
-                  className={`w-7 h-7 rounded-md border p-0.5 shrink-0 bg-[#F8FAFC] overflow-hidden transition-all ${
+                  className={`w-5 h-5 sm:w-6 sm:h-6 rounded border p-0.5 shrink-0 bg-[#F8FAFC] overflow-hidden transition-all ${
                     isSelected
                       ? 'border-[#087BFF] ring-1 ring-[#087BFF]'
                       : 'border-slate-200 hover:border-slate-400 opacity-85 hover:opacity-100'
@@ -905,14 +930,18 @@ export const ProductCard: React.FC<ProductCardProps> = React.memo(({
             {galleryOptions.length > 4 && (
               <button
                 type="button"
-                onClick={() => onOpenDetail(product)}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  playTapSound();
+                  onOpenDetail(product);
+                }}
                 className="text-[10px] font-mono font-bold text-[#087BFF] hover:underline px-1 shrink-0"
               >
                 +{galleryOptions.length - 4}
               </button>
             )}
             {selectionModeActive && activeSelectionLabel && (
-              <span className="text-[10.5px] font-semibold text-[#087BFF] truncate ml-0.5">
+              <span className="text-[10px] font-semibold text-[#087BFF] truncate ml-0.5">
                 {activeSelectionLabel}
               </span>
             )}
@@ -920,76 +949,68 @@ export const ProductCard: React.FC<ProductCardProps> = React.memo(({
         )}
 
         {/* 5. Prominent BDT Price + 6. Original Price + 7. Discount % */}
-        <div className="mt-2.5 flex items-baseline gap-1.5 sm:gap-2 flex-wrap">
+        <div className="mt-1.5 sm:mt-2 flex items-baseline gap-1.5 flex-wrap">
           <span
             key={priceFlashKey}
-            className={`${priceFlashKey > 0 ? 'animate-price-flash ' : ''}inline-block font-mono text-[15px] sm:text-[18px] font-extrabold text-[#071A3D] group-hover:text-[#087BFF] transition-colors tabular-nums`}
+            className={`${priceFlashKey > 0 ? 'animate-price-flash ' : ''}inline-block font-mono text-[14.5px] sm:text-[16.5px] font-extrabold text-[#071A3D] group-hover:text-[#087BFF] transition-colors tabular-nums`}
           >
             ৳{activePrice.toLocaleString('en-IN')}
           </span>
           {hasDiscount && activeOriginalPrice && (
-            <span className="font-mono text-[11px] sm:text-xs text-slate-400 line-through tabular-nums">
+            <span className="font-mono text-[10.5px] sm:text-xs text-slate-400 line-through tabular-nums">
               ৳{activeOriginalPrice.toLocaleString('en-IN')}
             </span>
           )}
-          {discountPct && discountPct > 0 && !isOutOfStock && (
-            <span className="font-mono text-[10.5px] sm:text-[11px] font-bold text-[#087BFF] tabular-nums">
-              -{discountPct}%
-            </span>
-          )}
           {selectionModeActive && priceRange.hasVaryingPrices && (
-            <span className="font-mono text-[10px] text-[#64748B] tabular-nums">
+            <span className="hidden sm:inline font-mono text-[10px] text-[#64748B] tabular-nums">
               (৳{priceRange.min.toLocaleString('en-IN')}–৳{priceRange.max.toLocaleString('en-IN')})
             </span>
           )}
         </div>
         {!isOutOfStock && product.stock >= 5 && (
-          <p className="mt-0.5 text-[10.5px] font-mono text-emerald-700 font-medium tabular-nums">
+          <p className="hidden sm:block mt-0.5 text-[10px] font-mono text-emerald-700 font-medium tabular-nums">
             5+ pcs: ৳{getBulkUnitPrice(activePrice, 5).toLocaleString('en-IN')}/ea
           </p>
         )}
 
-        {/* 9. Quantity Selector & 10. Full-Width Electric Blue Add to Cart CTA */}
-        <div className="mt-auto pt-3.5 flex flex-col gap-2 min-w-0">
-          <div className="flex items-center justify-between gap-2 min-w-0">
-            <div className="flex items-center justify-between border border-slate-200 rounded-xl bg-[#F8FAFC] h-8.5 flex-1 min-w-0">
+        {/* 9 & 10. Single-Row Quantity Selector + Electric Blue Add to Cart CTA */}
+        <div className="mt-auto pt-2.5 sm:pt-3 flex items-center gap-1.5 min-w-0">
+          {!isOutOfStock && (
+            <div className="flex items-center justify-between border border-slate-200 rounded-xl bg-[#F8FAFC] h-8 sm:h-9 w-[54px] sm:w-[76px] shrink-0">
               <button
                 type="button"
-                disabled={isOutOfStock || isAtCartLimit || qty <= 1}
-                onClick={() => {
+                disabled={isAtCartLimit || qty <= 1}
+                onClick={(e) => {
+                  e.stopPropagation();
                   playStepTickSound(false);
                   setQty((prev) => Math.max(1, prev - 1));
                 }}
                 aria-label="Decrease quantity"
-                className="w-8 h-full flex items-center justify-center text-[#475569] hover:text-[#071A3D] hover:bg-white active:scale-90 rounded-l-xl transition-all disabled:opacity-35 disabled:cursor-not-allowed shrink-0"
+                className="w-4.5 sm:w-6 h-full flex items-center justify-center text-[#475569] hover:text-[#071A3D] hover:bg-white active:scale-90 rounded-l-xl transition-all disabled:opacity-35 disabled:cursor-not-allowed shrink-0"
               >
-                <Minus className="w-3.5 h-3.5" />
+                <Minus className="w-2.5 h-2.5 sm:w-3 sm:h-3" />
               </button>
               <span
                 key={qty}
-                className="animate-qty-pop flex-1 text-center text-xs font-mono font-bold text-[#071A3D] tabular-nums"
+                className="animate-qty-pop flex-1 text-center text-[11px] sm:text-xs font-mono font-bold text-[#071A3D] tabular-nums"
               >
-                {isOutOfStock || isAtCartLimit ? 0 : qty}
+                {isAtCartLimit ? 0 : qty}
               </span>
               <button
                 type="button"
-                disabled={isOutOfStock || isAtCartLimit || qty >= maxSelectableQty}
-                onClick={() => {
+                disabled={isAtCartLimit || qty >= maxSelectableQty}
+                onClick={(e) => {
+                  e.stopPropagation();
                   playStepTickSound(true);
                   setQty((prev) => Math.min(maxSelectableQty, prev + 1));
                 }}
                 aria-label="Increase quantity"
-                className="w-8 h-full flex items-center justify-center text-[#475569] hover:text-[#071A3D] hover:bg-white active:scale-90 rounded-r-xl transition-all disabled:opacity-35 disabled:cursor-not-allowed shrink-0"
+                className="w-4.5 sm:w-6 h-full flex items-center justify-center text-[#475569] hover:text-[#071A3D] hover:bg-white active:scale-90 rounded-r-xl transition-all disabled:opacity-35 disabled:cursor-not-allowed shrink-0"
               >
-                <Plus className="w-3.5 h-3.5" />
+                <Plus className="w-2.5 h-2.5 sm:w-3 sm:h-3" />
               </button>
             </div>
-            {inCartQty > 0 && !isOutOfStock && (
-              <span className="font-mono text-[10px] font-bold text-[#087BFF] bg-[#EFF6FF] border border-[#087BFF]/20 px-2 py-1 rounded-lg whitespace-nowrap shrink-0 tabular-nums">
-                {inCartQty} in cart
-              </span>
-            )}
-          </div>
+          )}
 
           {isOutOfStock ? (
             <button
@@ -1003,21 +1024,21 @@ export const ProductCard: React.FC<ProductCardProps> = React.memo(({
                   onOpenDetail(product);
                 }
               }}
-              className={`w-full min-w-0 h-10 px-3 rounded-xl text-[11px] font-bold tracking-[0.04em] uppercase inline-flex items-center justify-center gap-1.5 whitespace-nowrap active:scale-[0.98] transition-all duration-200 border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087BFF] ${
+              className={`flex-1 min-w-0 h-8 sm:h-9 px-2.5 rounded-xl text-[10.5px] sm:text-[11px] font-bold tracking-[0.02em] inline-flex items-center justify-center gap-1.5 whitespace-nowrap active:scale-[0.98] transition-all duration-200 border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087BFF] ${
                 isRestockWatched
                   ? 'bg-emerald-50 border-emerald-300 text-emerald-800 hover:bg-emerald-100'
-                  : 'bg-[#071A3D] border-[#071A3D] hover:bg-[#087BFF] hover:border-[#087BFF] text-white shadow-[0_8px_18px_-10px_rgba(7,26,61,0.45)]'
+                  : 'bg-[#071A3D] border-[#071A3D] hover:bg-[#087BFF] hover:border-[#087BFF] text-white shadow-[0_6px_14px_-8px_rgba(7,26,61,0.45)]'
               }`}
             >
               {isRestockWatched ? (
                 <>
                   <BellRing className="w-3.5 h-3.5 shrink-0 text-emerald-600 animate-bell-ring" />
-                  <span className="truncate">Alert Set</span>
+                  <span>Alert Set</span>
                 </>
               ) : (
                 <>
                   <Bell className="w-3.5 h-3.5 shrink-0 text-[#00CFFF]" />
-                  <span className="truncate">Notify Me</span>
+                  <span>Notify Me</span>
                 </>
               )}
             </button>
@@ -1025,28 +1046,33 @@ export const ProductCard: React.FC<ProductCardProps> = React.memo(({
             <button
               type="button"
               onClick={handleAdd}
-              className={`cta-sheen w-full min-w-0 h-10 px-3 rounded-xl text-[11px] font-bold tracking-[0.04em] uppercase inline-flex items-center justify-center gap-1.5 whitespace-nowrap active:scale-[0.98] transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087BFF] ${
+              className={`cta-sheen flex-1 min-w-0 h-8 sm:h-9 px-1.5 sm:px-2.5 rounded-xl text-[10.5px] sm:text-[11.5px] font-bold tracking-tight inline-flex items-center justify-center gap-1 whitespace-nowrap active:scale-[0.98] transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087BFF] ${
                 justAdded
                   ? 'animate-spring-pop bg-[#071A3D] text-white'
                   : isAtCartLimit
                   ? 'bg-slate-100 hover:bg-slate-200 border border-slate-200 text-[#071A3D]'
-                  : 'bg-[#087BFF] hover:bg-[#0669DB] text-white shadow-[0_8px_18px_-8px_rgba(8,123,255,0.5)]'
+                  : 'bg-[#087BFF] hover:bg-[#0669DB] text-white shadow-[0_6px_14px_-6px_rgba(8,123,255,0.45)]'
               }`}
             >
               {justAdded ? (
                 <>
                   <Check className="w-3.5 h-3.5 shrink-0 animate-icon-pop text-[#00CFFF]" />
-                  <span className="truncate">Added</span>
+                  <span>Added</span>
                 </>
               ) : isAtCartLimit ? (
                 <>
-                  <Check className="w-3.5 h-3.5 shrink-0 text-[#087BFF]" />
-                  <span className="truncate">Max in Cart ({inCartQty})</span>
+                  <Check className="w-3 h-3 shrink-0 text-[#087BFF]" />
+                  <span>Max ({inCartQty})</span>
                 </>
               ) : (
                 <>
-                  <AnimatedCartIcon className="w-3.5 h-3.5 shrink-0" />
-                  <span className="truncate">{t(language, 'product.addToCart')}</span>
+                  <AnimatedCartIcon className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
+                  <span>{t(language, 'product.addToCart')}</span>
+                  {inCartQty > 0 && (
+                    <span className="hidden sm:inline font-mono text-[10.5px] opacity-90">
+                      ({inCartQty})
+                    </span>
+                  )}
                 </>
               )}
             </button>

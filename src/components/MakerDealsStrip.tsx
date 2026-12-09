@@ -11,6 +11,7 @@ interface MakerDealsStripProps {
   products: Product[];
   language?: StoreLanguage;
   wishlistIds?: string[];
+  sectionId?: string;
   onToggleWishlist?: (productId: string) => void;
   onSelectProduct: (product: Product) => void;
   onAddToCart: (product: Product, quantity?: number) => AddToCartResult | void;
@@ -63,6 +64,7 @@ export const MakerDealsStrip: React.FC<MakerDealsStripProps> = React.memo(({
   products,
   language = 'en',
   wishlistIds = [],
+  sectionId = 'maker-deals',
   onToggleWishlist,
   onSelectProduct,
   onAddToCart,
@@ -85,140 +87,107 @@ export const MakerDealsStrip: React.FC<MakerDealsStripProps> = React.memo(({
 
   return (
     <section
-      id="maker-deals"
-      className="scroll-mt-[108px] bg-[#F3F7FC] min-[1500px]:bg-transparent min-[1500px]:pointer-events-none"
+      id={sectionId}
+      className="scroll-mt-[108px] bg-[#F4F6FA] md:bg-[#F3F7FC] min-[1500px]:bg-transparent min-[1500px]:pointer-events-none"
     >
-      {/* MOBILE-ONLY COMPACT FLASH DEALS (< 768px) */}
-      <div className="md:hidden relative z-20 pointer-events-auto w-full bg-[#F8FAFD] px-3 py-5 border-y border-slate-200/80">
-        <div className="flex items-center justify-between gap-2 mb-3.5">
-          <div className="inline-flex items-center gap-1.5 min-w-0">
-            <span className="h-[2px] w-4 bg-[#087BFF] shrink-0" aria-hidden="true" />
-            <Zap className="w-3.5 h-3.5 text-[#087BFF] shrink-0" />
-            <p className="font-mono text-[11px] font-bold tracking-[0.14em] uppercase text-[#071A3D] truncate">
-              {t(language, 'section.weeklyDealsKicker')}
-            </p>
-          </div>
-          <DealCycleTimer />
-        </div>
-
+      {/* MOBILE-ONLY COMPACT 2-COLUMN HORIZONTAL DEAL CARDS (< 768px) */}
+      <div className="md:hidden relative z-20 pointer-events-auto w-full bg-[#F4F6FA] px-3 pt-1 pb-3.5">
         <div className="grid grid-cols-2 gap-2.5">
-          {dealProducts.map((product) => {
+          {dealProducts.slice(0, 2).map((product) => {
             const hasImage = product.imageUrl && !isWatermarkedUrl(product.imageUrl);
             const discountPct =
               product.originalPrice && product.originalPrice > product.price
                 ? Math.round(((product.originalPrice - product.price) / product.originalPrice) * 100)
                 : 0;
+            const isWishlisted = wishlistIds.includes(product.id);
 
             return (
               <div
                 key={product.id}
-                className="bg-white border border-slate-200/90 rounded-xl p-2.5 flex flex-col justify-between shadow-[0_2px_10px_-6px_rgba(7,26,61,0.08)]"
+                role="button"
+                tabIndex={0}
+                onClick={() => {
+                  playTapSound();
+                  onSelectProduct(product);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    playTapSound();
+                    onSelectProduct(product);
+                  }
+                }}
+                aria-label={`View deal for ${product.name}`}
+                className="relative bg-white border border-slate-200/80 rounded-2xl p-2.5 flex items-center gap-2 shadow-[0_2px_10px_-6px_rgba(7,26,61,0.08)] active:scale-[0.985] transition-transform cursor-pointer"
               >
-                <div>
-                  <div className="flex items-center justify-between gap-1 mb-2">
-                    <span className="text-[9.5px] font-mono font-semibold text-[#64748B] uppercase truncate">
-                      {product.sku}
+                <div className="w-14 h-14 rounded-xl bg-[#F6F8FC] border border-slate-100 p-1 shrink-0 flex items-center justify-center overflow-hidden">
+                  {hasImage ? (
+                    <img
+                      src={product.imageUrl}
+                      alt={product.name}
+                      loading="eager"
+                      decoding="async"
+                      referrerPolicy="no-referrer"
+                      className="w-full h-full object-contain"
+                    />
+                  ) : (
+                    <HardwareArtwork kind={product.artwork} className="w-11 h-11" />
+                  )}
+                </div>
+
+                <div className="min-w-0 flex-1 pr-1">
+                  <div className="flex items-center justify-between gap-1">
+                    <span className="inline-flex items-center gap-0.5 text-[9.5px] font-bold uppercase tracking-wider text-[#64748B]">
+                      <Tag className="w-2.5 h-2.5 text-[#087BFF]" />
+                      <span>DEAL</span>
                     </span>
+                    {onToggleWishlist && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          playTapSound();
+                          onToggleWishlist(product.id);
+                        }}
+                        aria-pressed={isWishlisted}
+                        aria-label={
+                          isWishlisted
+                            ? `Remove ${product.name} from wishlist`
+                            : `Save ${product.name} to wishlist`
+                        }
+                        className={`w-5 h-5 rounded-full flex items-center justify-center border transition-colors ${
+                          isWishlisted
+                            ? 'bg-[#071A3D] border-[#071A3D] text-white'
+                            : 'bg-[#F8FAFC] border-slate-200 text-[#64748B]'
+                        }`}
+                      >
+                        <Heart
+                          key={isWishlisted ? 'saved' : 'unsaved'}
+                          className={`w-2.5 h-2.5 ${isWishlisted ? 'fill-current animate-heart-pop' : ''}`}
+                        />
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="mt-0.5">
                     {discountPct > 0 ? (
-                      <span className="inline-flex items-center gap-0.5 font-mono text-[9.5px] font-bold px-1.5 py-0.5 bg-[#087BFF] text-white rounded tabular-nums shrink-0">
+                      <span className="inline-block font-mono text-[10px] font-extrabold px-1.5 py-0.5 bg-[#FDE047] text-[#071A3D] rounded tabular-nums leading-none">
                         -{discountPct}%
                       </span>
                     ) : (
-                      <span className="font-mono text-[9px] font-bold px-1.5 py-0.5 bg-[#071A3B] text-[#38BDF8] rounded uppercase shrink-0">
+                      <span className="inline-block font-mono text-[9.5px] font-extrabold px-1.5 py-0.5 bg-[#FDE047] text-[#071A3D] rounded uppercase leading-none">
                         PICK
                       </span>
                     )}
                   </div>
 
-                  <div className="relative h-24 w-full bg-[#F7FAFE] border border-slate-100 rounded-lg overflow-hidden mb-2">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        playTapSound();
-                        onSelectProduct(product);
-                      }}
-                      aria-label={`View details for ${product.name}`}
-                      className="w-full h-full flex items-center justify-center focus:outline-none"
-                    >
-                      {hasImage ? (
-                        <img
-                          src={product.imageUrl}
-                          alt={product.name}
-                          loading="eager"
-                          decoding="async"
-                          referrerPolicy="no-referrer"
-                          className="h-full w-full object-contain p-2"
-                        />
-                      ) : (
-                        <HardwareArtwork kind={product.artwork} className="w-16 h-16" />
-                      )}
-                    </button>
-                    {onToggleWishlist && (() => {
-                      const isWishlisted = wishlistIds.includes(product.id);
-                      return (
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            playTapSound();
-                            onToggleWishlist(product.id);
-                          }}
-                          aria-pressed={isWishlisted}
-                          aria-label={
-                            isWishlisted
-                              ? `Remove ${product.name} from wishlist`
-                              : `Save ${product.name} to wishlist`
-                          }
-                          className={`motion-press absolute top-1.5 right-1.5 z-10 w-6 h-6 rounded-full flex items-center justify-center border transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087BFF] ${
-                            isWishlisted
-                              ? 'bg-[#071A3D] border-[#071A3D] text-white'
-                              : 'bg-white/95 border-slate-200 text-[#64748B] hover:text-[#087BFF] hover:border-[#087BFF]/50'
-                          }`}
-                        >
-                          <Heart
-                            key={isWishlisted ? 'saved' : 'unsaved'}
-                            className={`w-3 h-3 ${isWishlisted ? 'fill-current animate-heart-pop' : ''}`}
-                          />
-                        </button>
-                      );
-                    })()}
-                  </div>
+                  <h3 className="mt-1 font-hero text-[11.5px] font-semibold text-[#1E293B] leading-[1.22] line-clamp-2">
+                    {product.name}
+                  </h3>
 
-                  <button
-                    type="button"
-                    onClick={() => {
-                      playTapSound();
-                      onSelectProduct(product);
-                    }}
-                    className="w-full text-left focus:outline-none"
-                  >
-                    <h3 className="font-hero text-xs font-bold text-[#071A3D] line-clamp-2 min-h-[2rem] leading-snug">
-                      {product.name}
-                    </h3>
-                  </button>
-                </div>
-
-                <div className="mt-2 pt-2 border-t border-slate-100 flex items-center justify-between gap-1.5">
-                  <div className="min-w-0">
-                    <div className="text-sm font-extrabold text-[#071A3D] font-mono tabular-nums truncate">
-                      ৳{product.price.toLocaleString('en-IN')}
-                    </div>
-                    {product.originalPrice && product.originalPrice > product.price && (
-                      <div className="text-[10px] text-slate-400 line-through font-mono tabular-nums truncate">
-                        ৳{product.originalPrice.toLocaleString('en-IN')}
-                      </div>
-                    )}
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => onAddToCart(product, 1)}
-                    aria-label={`Add ${product.name} to cart`}
-                    className="inline-flex items-center justify-center gap-1 px-2.5 h-8 rounded-lg bg-[#087BFF] active:bg-[#0669DB] text-white text-[11px] font-bold uppercase tracking-wide shrink-0"
-                  >
-                    <ShoppingCart className="w-3 h-3" />
-                    <span>Add</span>
-                  </button>
+                  <p className="mt-0.5 font-mono text-[13.5px] font-extrabold text-[#071A3D] tabular-nums leading-tight">
+                    ৳{product.price.toLocaleString('en-IN')}
+                  </p>
                 </div>
               </div>
             );
@@ -259,7 +228,13 @@ export const MakerDealsStrip: React.FC<MakerDealsStripProps> = React.memo(({
             return (
               <div
                 key={product.id}
-                className="motion-card-rich group bg-white border border-slate-200/90 hover:border-[#087BFF]/70 rounded-2xl p-4 flex flex-col justify-between shadow-[0_4px_16px_-8px_rgba(7,26,61,0.08)] hover:shadow-[0_20px_38px_-14px_rgba(8,123,255,0.18)]"
+                onClick={(e) => {
+                  const target = e.target as HTMLElement | null;
+                  if (target?.closest('button, a')) return;
+                  playTapSound();
+                  onSelectProduct(product);
+                }}
+                className="motion-card-rich group cursor-pointer bg-white border border-slate-200/90 hover:border-[#087BFF]/70 rounded-2xl p-4 flex flex-col justify-between shadow-[0_4px_16px_-8px_rgba(7,26,61,0.08)] hover:shadow-[0_20px_38px_-14px_rgba(8,123,255,0.18)]"
               >
                 <div>
                   <div className="flex items-center justify-between gap-2 mb-3">
@@ -361,11 +336,14 @@ export const MakerDealsStrip: React.FC<MakerDealsStripProps> = React.memo(({
 
                   <button
                     type="button"
-                    onClick={() => onAddToCart(product, 1)}
-                    className="cta-sheen motion-press inline-flex items-center gap-1.5 px-3.5 h-9 rounded-xl bg-[#087BFF] hover:bg-[#0669DB] text-white text-xs font-bold uppercase tracking-wider transition-colors shadow-[0_6px_14px_-6px_rgba(8,123,255,0.45)] cursor-pointer"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onAddToCart(product, 1);
+                    }}
+                    className="cta-sheen motion-press inline-flex items-center gap-1.5 px-3 h-9 rounded-xl bg-[#087BFF] hover:bg-[#0669DB] text-white text-xs font-bold tracking-tight transition-colors shadow-[0_6px_14px_-6px_rgba(8,123,255,0.45)] cursor-pointer whitespace-nowrap"
                   >
-                    <ShoppingCart className="w-3.5 h-3.5" />
-                    <span>Add</span>
+                    <ShoppingCart className="w-3.5 h-3.5 shrink-0" />
+                    <span>{t(language, 'product.addToCart')}</span>
                   </button>
                 </div>
               </div>

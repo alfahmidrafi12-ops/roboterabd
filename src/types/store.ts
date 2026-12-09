@@ -167,6 +167,27 @@ export interface OrderTrackingInfo {
   updatedAt: unknown;
 }
 
+export interface BlogEditorialSection {
+  heading: string;
+  paragraphs?: string[];
+  numberedPoints?: Array<{ lead: string; body: string }>;
+}
+
+export interface BlogComparisonTable {
+  title: string;
+  columns: string[];
+  rows: Array<{
+    cells: string[];
+    highlight?: boolean;
+  }>;
+  caption?: string;
+}
+
+export interface BlogChecklistGroup {
+  title: string;
+  items: Array<{ subtitle: string; detail: string }>;
+}
+
 export interface BlogPost {
   id: string;
   title: string;
@@ -177,6 +198,9 @@ export interface BlogPost {
   excerpt: string;
   artwork: ArtworkKind;
   content: string[];
+  sections?: BlogEditorialSection[];
+  comparisonTable?: BlogComparisonTable;
+  checklist?: BlogChecklistGroup;
 }
 
 export type PromoDiscountType = 'percent' | 'flat';

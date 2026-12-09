@@ -84,7 +84,7 @@ function createFirestoreClient() {
     return initializeFirestore(
       app,
       {
-        experimentalForceLongPolling: true,
+        experimentalAutoDetectLongPolling: true,
       },
       firebaseConfig.firestoreDatabaseId
     );
@@ -745,6 +745,106 @@ function stripUndefined<T extends Record<string, unknown>>(obj: T): Record<strin
     }
   }
   return cleaned;
+}
+
+function isPermanentFirestoreError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const code = 'code' in err ? String((err as { code?: unknown }).code || '') : '';
+  return (
+    code === 'permission-denied' ||
+    code === 'unauthenticated' ||
+    code === 'failed-precondition' ||
+    code === 'invalid-argument'
+  );
+}
+
+export function subscribeResilient(
+  start: (onError: (err: unknown) => void, onHealthy: () => void) => () => void,
+  onFatalError?: (err: unknown) => void
+): () => void {
+  let disposed = false;
+  let activeUnsub: (() => void) | null = null;
+  let retryTimer: number | null = null;
+  let attempt = 0;
+  let needsResubscribe = false;
+
+  const clearRetryTimer = () => {
+    if (retryTimer !== null && typeof window !== 'undefined') {
+      window.clearTimeout(retryTimer);
+      retryTimer = null;
+    }
+  };
+
+  const cleanupCurrent = () => {
+    if (activeUnsub) {
+      try {
+        activeUnsub();
+      } catch {
+        // Ignore teardown errors
+      }
+      activeUnsub = null;
+    }
+  };
+
+  const attach = () => {
+    if (disposed) return;
+    clearRetryTimer();
+    cleanupCurrent();
+    needsResubscribe = false;
+
+    activeUnsub = start(
+      (err) => {
+        if (disposed) return;
+        if (isPermanentFirestoreError(err)) {
+          onFatalError?.(err);
+          return;
+        }
+        needsResubscribe = true;
+        cleanupCurrent();
+        if (typeof window === 'undefined') return;
+        const delayMs = Math.min(30_000, 2_000 * Math.pow(2, attempt));
+        attempt = Math.min(attempt + 1, 4);
+        retryTimer = window.setTimeout(() => {
+          retryTimer = null;
+          attach();
+        }, delayMs);
+      },
+      () => {
+        attempt = 0;
+        needsResubscribe = false;
+      }
+    );
+  };
+
+  const handleWake = () => {
+    if (disposed) return;
+    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+    if (needsResubscribe) {
+      attempt = 0;
+      attach();
+    }
+  };
+
+  attach();
+
+  if (typeof window !== 'undefined') {
+    window.addEventListener('online', handleWake);
+  }
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', handleWake);
+  }
+
+  return () => {
+    disposed = true;
+    clearRetryTimer();
+    cleanupCurrent();
+    if (typeof window !== 'undefined') {
+      window.removeEventListener('online', handleWake);
+    }
+    if (typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', handleWake);
+    }
+  };
 }
 
 export function subscribeProducts(

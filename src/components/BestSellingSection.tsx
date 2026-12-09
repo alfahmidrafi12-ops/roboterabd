@@ -26,11 +26,9 @@ import {
   isProductCompatibleWithMcu,
   MCU_COMPATIBILITY_PLATFORMS,
 } from '../lib/makerTools';
-import { getCategorySeoInfo } from '../lib/seo';
 import { playTapSound } from '../lib/sound';
 import { HighlightMatch } from './HighlightMatch';
 import { ProductCard } from './ProductCard';
-import { Reveal } from './Reveal';
 
 interface BestSellingSectionProps {
   products: Product[];
@@ -62,6 +60,16 @@ interface BestSellingSectionProps {
   onAddToCart: (product: Product, quantity: number, variant?: string) => AddToCartResult | void;
   onOpenDetail: (product: Product) => void;
   onRequestRestockAlert?: (product: Product) => void;
+  photoSearchState?: {
+    active: boolean;
+    loading: boolean;
+    error: string | null;
+    previewUrl: string | null;
+    identifiedComponent: string;
+    searchKeywords: string[];
+    confidenceNote: string;
+  };
+  onClearPhotoSearch?: () => void;
 }
 
 const TECH_FILTER_KEYWORDS = [
@@ -125,6 +133,8 @@ export const BestSellingSection: React.FC<BestSellingSectionProps> = ({
   onAddToCart,
   onOpenDetail,
   onRequestRestockAlert,
+  photoSearchState,
+  onClearPhotoSearch,
 }) => {
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
@@ -226,10 +236,6 @@ export const BestSellingSection: React.FC<BestSellingSectionProps> = ({
   const remainingProductsCount = Math.max(0, displayedProducts.length - paginatedProducts.length);
 
   const activeCategoryName = activeCategory === 'all' ? null : categoryLabels[activeCategory];
-  const activeCategoryIntro =
-    activeCategory !== 'all'
-      ? getCategorySeoInfo(activeCategory, activeCategoryName || undefined)
-      : null;
 
   const hasAnyFilter = Boolean(
     searchQuery.trim() ||
@@ -676,33 +682,213 @@ export const BestSellingSection: React.FC<BestSellingSectionProps> = ({
   return (
     <section
       id="best-selling"
-      className="scroll-mt-[108px] bg-[#F3F7FC] min-[1500px]:bg-transparent min-[1500px]:pointer-events-none"
+      className="scroll-mt-[108px] bg-[#F4F6FA] md:bg-[#F3F7FC] min-[1500px]:bg-transparent min-[1500px]:pointer-events-none"
     >
-      <div className="relative z-20 pointer-events-auto w-full max-w-[1440px] mx-auto bg-gradient-to-b from-white via-[#F3F7FC] to-white min-[1500px]:border-x min-[1500px]:border-slate-200/90 px-4 sm:px-6 lg:px-10 py-11 sm:py-14 lg:py-16">
-        {/* Catalog Header */}
-        <div className="flex flex-col lg:flex-row lg:items-end lg:justify-between gap-3 md:gap-5 pb-4 md:pb-6 border-b border-slate-200/90 mb-5 md:mb-6">
+      <div className="relative z-20 pointer-events-auto w-full max-w-[1440px] mx-auto bg-[#F4F6FA] md:bg-gradient-to-b md:from-white md:via-[#F3F7FC] md:to-white min-[1500px]:border-x min-[1500px]:border-slate-200/90 px-3 sm:px-6 lg:px-10 pt-3 pb-9 sm:py-14 lg:py-16">
+        {(photoSearchState?.active || photoSearchState?.loading || photoSearchState?.error) && (
+          <div className="mb-4 rounded-2xl border border-[#087BFF]/30 bg-[#EFF6FF] p-3 sm:p-4 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              {photoSearchState.previewUrl && (
+                <img
+                  src={photoSearchState.previewUrl}
+                  alt="Uploaded search reference"
+                  className="w-12 h-12 rounded-xl object-cover border border-white shadow-xs shrink-0"
+                />
+              )}
+              <div className="min-w-0">
+                {photoSearchState.loading ? (
+                  <>
+                    <p className="font-hero text-sm font-bold text-[#071A3D]">
+                      Analyzing hardware photo...
+                    </p>
+                    <p className="text-xs text-[#475569]">
+                      Matching visible board, sensor, or connector against our catalog.
+                    </p>
+                  </>
+                ) : photoSearchState.error ? (
+                  <>
+                    <p className="font-hero text-sm font-bold text-red-700">
+                      Photo search notice
+                    </p>
+                    <p className="text-xs text-red-600">{photoSearchState.error}</p>
+                  </>
+                ) : (
+                  <>
+                    <p className="font-hero text-sm font-bold text-[#071A3D] truncate">
+                      Visual match: {photoSearchState.identifiedComponent}
+                    </p>
+                    <p className="text-xs text-[#475569] line-clamp-1">
+                      {photoSearchState.confidenceNote ||
+                        `Keywords: ${photoSearchState.searchKeywords.join(', ')}`}
+                    </p>
+                  </>
+                )}
+              </div>
+            </div>
+
+            {!photoSearchState.loading && onClearPhotoSearch && (
+              <button
+                type="button"
+                onClick={onClearPhotoSearch}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-xs font-semibold text-[#071A3D] hover:text-red-600 transition-colors shrink-0"
+              >
+                <X className="w-3.5 h-3.5" />
+                <span>Clear Photo Search</span>
+              </button>
+            )}
+          </div>
+        )}
+        {/* MOBILE-ONLY CLEAN CATALOG HEADER + HORIZONTAL CATEGORY TABS + FULL-WIDTH FILTER & SORT (< 768px) */}
+        <div className="md:hidden space-y-2.5 mb-3.5">
+          {/* Row 1: Title + Product Count */}
+          <div className="flex items-baseline justify-between gap-2">
+            <h2 className="font-hero text-[22px] font-extrabold text-[#071A3D] tracking-[-0.02em] leading-none">
+              All Hardware
+            </h2>
+            <span className="text-xs font-medium text-[#64748B] tabular-nums shrink-0">
+              {displayedProducts.length} {displayedProducts.length === 1 ? 'product' : 'products'} found
+            </span>
+          </div>
+
+          {/* Row 2: Horizontal Scrollable Category Tabs with Inline Counts */}
+          <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5">
+            <button
+              type="button"
+              onClick={() => {
+                playTapSound();
+                onSelectCategory('all');
+              }}
+              className={`motion-pill px-3.5 py-2 rounded-xl border text-[12px] whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 transition-colors ${
+                activeCategory === 'all'
+                  ? 'bg-[#071A3D] border-[#071A3D] text-white font-semibold shadow-xs'
+                  : 'bg-white border-slate-200/90 text-[#1E293B] font-medium'
+              }`}
+            >
+              <span>All</span>
+              <span
+                className={`font-mono text-[11px] tabular-nums ${
+                  activeCategory === 'all' ? 'text-blue-200' : 'text-[#64748B]'
+                }`}
+              >
+                {sourcePool.length}
+              </span>
+            </button>
+
+            {activeCategories.map((cat) => {
+              const selected = activeCategory === cat.id;
+              const catCount = liveCategoryCounts[cat.id] ?? 0;
+              return (
+                <button
+                  key={cat.id}
+                  type="button"
+                  onClick={() => {
+                    playTapSound();
+                    onSelectCategory(selected ? 'all' : cat.id);
+                  }}
+                  className={`motion-pill px-3.5 py-2 rounded-xl border text-[12px] whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 transition-colors ${
+                    selected
+                      ? 'bg-[#071A3D] border-[#071A3D] text-white font-semibold shadow-xs'
+                      : 'bg-white border-slate-200/90 text-[#1E293B] font-medium'
+                  }`}
+                >
+                  <span>{cat.name}</span>
+                  <span
+                    className={`font-mono text-[11px] tabular-nums ${
+                      selected ? 'text-blue-200' : 'text-[#64748B]'
+                    }`}
+                  >
+                    {catCount}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Row 3: Full-Width Filter & Sort Button */}
+          <button
+            type="button"
+            onClick={() => {
+              playTapSound();
+              setMobileFiltersOpen(true);
+            }}
+            className="motion-press w-full h-10 rounded-xl bg-white border border-slate-300/85 shadow-[0_1px_4px_rgba(7,26,61,0.04)] flex items-center justify-center gap-2 text-[13px] font-semibold text-[#071A3D]"
+          >
+            <SlidersHorizontal className="w-3.5 h-3.5 text-[#071A3D]" />
+            <span>Filter &amp; sort</span>
+            {(activeAdvancedCount > 0 || sortBy !== 'featured') && (
+              <span className="px-1.5 py-0.5 rounded-md bg-[#087BFF] text-white text-[10px] font-mono font-bold tabular-nums leading-none">
+                {activeAdvancedCount + (sortBy !== 'featured' ? 1 : 0)}
+              </span>
+            )}
+          </button>
+
+          {/* Compact Active Filter Chips on Mobile */}
+          {hasAnyFilter && (
+            <div className="flex flex-wrap items-center gap-1.5 text-[11px] pt-0.5">
+              {searchQuery.trim() && (
+                <button
+                  type="button"
+                  onClick={() => onSearchChange('')}
+                  className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[#087BFF]/10 border border-[#087BFF]/25 text-[#071A3D] font-medium"
+                >
+                  <Search className="w-3 h-3 text-[#087BFF]" />
+                  <span>&ldquo;{searchQuery.trim()}&rdquo;</span>
+                  <X className="w-3 h-3 text-[#64748B]" />
+                </button>
+              )}
+              {activeCategoryName && (
+                <button
+                  type="button"
+                  onClick={() => onSelectCategory('all')}
+                  className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white border border-slate-200 text-[#071A3D] font-medium"
+                >
+                  <span>{activeCategoryName}</span>
+                  <X className="w-3 h-3 text-[#64748B]" />
+                </button>
+              )}
+              {availabilityFilter !== 'all' && (
+                <button
+                  type="button"
+                  onClick={() => onAvailabilityChange('all')}
+                  className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white border border-slate-200 text-[#071A3D] font-medium capitalize"
+                >
+                  <span>{availabilityFilter.replace('-', ' ')}</span>
+                  <X className="w-3 h-3 text-[#64748B]" />
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={handleResetAll}
+                className="inline-flex items-center gap-1 px-2 py-1 text-[#087BFF] font-semibold"
+              >
+                <RotateCcw className="w-3 h-3" />
+                <span>Reset</span>
+              </button>
+            </div>
+          )}
+        </div>
+
+        {/* DESKTOP Catalog Header & Toolbar (>= 768px) — Unchanged */}
+        <div className="hidden md:flex flex-col lg:flex-row lg:items-end lg:justify-between gap-5 pb-6 border-b border-slate-200/90 mb-6">
           <div className="max-w-2xl">
-            <div className="inline-flex items-center gap-2 mb-0.5 md:mb-1.5">
+            <div className="inline-flex items-center gap-2 mb-1.5">
               <span className="h-[2px] w-5 bg-[#087BFF]" aria-hidden="true" />
               <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.16em] text-[#087BFF]">
                 PRODUCT CATALOG
               </p>
             </div>
-            <div className="hidden md:flex flex-wrap items-baseline gap-3">
+            <div className="flex flex-wrap items-baseline gap-3">
               <h2 className="font-hero text-2xl sm:text-[32px] font-extrabold text-[#071A3D] tracking-[-0.025em] leading-tight">
                 Explore Our Hardware
               </h2>
-              <span className="hidden md:inline text-xs font-mono font-semibold text-[#087BFF] tabular-nums">
+              <span className="inline text-xs font-mono font-semibold text-[#087BFF] tabular-nums">
                 {displayedProducts.length} of {sourcePool.length}{' '}
                 {sourcePool.length === 1 ? 'Product' : 'Products'}
               </span>
             </div>
-            <p className="hidden md:block mt-1.5 text-sm text-[#475569] leading-relaxed">
-              Discover carefully selected electronics, robotics components and engineering tools.
-            </p>
           </div>
 
-          {/* Toolbar: Search, Mobile Drawer Trigger, Sort & Grid/List Toggle */}
+          {/* Toolbar: Search, Tablet Drawer Trigger, Sort & Grid/List Toggle */}
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 w-full lg:w-auto">
             <div className="relative flex-1 sm:w-64">
               <Search className="w-4 h-4 text-[#64748B] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -809,22 +995,8 @@ export const BestSellingSection: React.FC<BestSellingSectionProps> = ({
           </div>
         </div>
 
-        {activeCategoryIntro && (
-          <div
-            key={activeCategory}
-            className="animate-slide-tilt-in mb-6 rounded-2xl bg-white border border-slate-200/90 p-4 sm:p-5 shadow-[0_4px_16px_-10px_rgba(7,26,61,0.06)]"
-          >
-            <h3 className="font-hero text-base sm:text-lg font-bold text-[#071A3D]">
-              {activeCategoryIntro.introHeading}
-            </h3>
-            <p className="mt-1 text-xs sm:text-sm text-[#475569] leading-relaxed max-w-4xl">
-              {activeCategoryIntro.introText}
-            </p>
-          </div>
-        )}
-
-        {/* Discovery Quick Tabs + Active Filter Indicators */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6">
+        {/* Discovery Quick Tabs + Active Filter Indicators (Desktop >= 768px) */}
+        <div className="hidden md:flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6">
           <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1 sm:pb-0">
             {(
               [
@@ -1013,7 +1185,7 @@ export const BestSellingSection: React.FC<BestSellingSectionProps> = ({
             ) : (
               <div
                 key={`grid-${activeCategory}-${discoveryTab}-${sortBy}-${availabilityFilter}`}
-                className="animate-view-swap grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3.5 sm:gap-5"
+                className="animate-view-swap grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-2.5 sm:gap-5"
               >
                 {paginatedProducts.map((product, idx) => (
                   <div
