@@ -73,6 +73,9 @@ import {
   RestockAlert,
   RewardTransaction,
   SiteImagesConfig,
+  SpinOutcome,
+  SpinState,
+  SpinVoucher,
   StoredOrder,
   UserProfile,
   VisitorLog,
@@ -1287,6 +1290,7 @@ export async function saveCategory(category: CategoryItem): Promise<void> {
       countLabel: truncateStr(category.countLabel, 40) || '0 Items',
       artwork: category.artwork,
       imageUrl: sanitizeSafeImageUrl(category.imageUrl),
+      bannerImageUrl: sanitizeSafeImageUrl(category.bannerImageUrl),
       order: clampNum(Number(category.order) || 1, 0, 1000),
       active: category.active ?? true,
       updatedAt: serverTimestamp(),
@@ -1604,45 +1608,96 @@ export async function createOrderInFirestore(
       : '';
 
     let verifiedPromoOrGiftDiscount = 0;
+    let matchedPublicPromoCode = false;
+    let matchedSpinVoucherRef: ReturnType<typeof doc> | null = null;
+
     if (normalizedCoupon.length >= 3) {
-      const promoSnap = await getDoc(doc(db, 'promo_codes', normalizedCoupon));
-      const matchedPromo = promoSnap.exists()
-        ? (promoSnap.data() as PromoCode)
-        : DEFAULT_PROMO_CODES.find((p) => p.code.toUpperCase() === normalizedCoupon) ?? null;
-
-      if (!matchedPromo || !matchedPromo.active) {
-        throw new Error(`Promo code ${normalizedCoupon} is invalid or inactive.`);
+      let matchedPromo: PromoCode | null = null;
+      if (!normalizedCoupon.startsWith('SPN-')) {
+        const promoSnap = await getDoc(doc(db, 'promo_codes', normalizedCoupon));
+        matchedPromo = promoSnap.exists()
+          ? (promoSnap.data() as PromoCode)
+          : DEFAULT_PROMO_CODES.find((p) => p.code.toUpperCase() === normalizedCoupon) ?? null;
       }
-      if (matchedPromo.firstOrderOnly) {
-        const priorOrdersSnap = await getDocs(
-          query(collection(db, 'orders'), where('userId', '==', currentUid), limit(10))
-        );
-        const hasPriorNonCancelled = priorOrdersSnap.docs.some(
-          (d) => (d.data() as StoredOrder).status !== 'Cancelled'
-        );
-        if (hasPriorNonCancelled) {
-          throw new Error(`Promo code ${normalizedCoupon} is valid only on your 1st order.`);
+
+      if (matchedPromo) {
+        if (!matchedPromo.active) {
+          throw new Error(`Promo code ${normalizedCoupon} is invalid or inactive.`);
         }
-      }
-      if (matchedPromo.minOrderAmount && safeSubtotal < matchedPromo.minOrderAmount) {
-        throw new Error(
-          `Promo code ${normalizedCoupon} requires a minimum order of ৳${matchedPromo.minOrderAmount}.`
-        );
-      }
+        if (matchedPromo.firstOrderOnly) {
+          const priorOrdersSnap = await getDocs(
+            query(collection(db, 'orders'), where('userId', '==', currentUid), limit(10))
+          );
+          const hasPriorNonCancelled = priorOrdersSnap.docs.some(
+            (d) => (d.data() as StoredOrder).status !== 'Cancelled'
+          );
+          if (hasPriorNonCancelled) {
+            throw new Error(`Promo code ${normalizedCoupon} is valid only on your 1st order.`);
+          }
+        }
+        if (matchedPromo.minOrderAmount && safeSubtotal < matchedPromo.minOrderAmount) {
+          throw new Error(
+            `Promo code ${normalizedCoupon} requires a minimum order of ৳${matchedPromo.minOrderAmount}.`
+          );
+        }
 
-      if (matchedPromo.discountType === 'percent') {
-        const rawPromoDiscount = Math.round((safeSubtotal * matchedPromo.discountValue) / 100);
-        verifiedPromoOrGiftDiscount =
-          matchedPromo.maxDiscountAmount && matchedPromo.maxDiscountAmount > 0
-            ? Math.min(rawPromoDiscount, matchedPromo.maxDiscountAmount)
-            : rawPromoDiscount;
+        if (matchedPromo.discountType === 'percent') {
+          const rawPromoDiscount = Math.round((safeSubtotal * matchedPromo.discountValue) / 100);
+          verifiedPromoOrGiftDiscount =
+            matchedPromo.maxDiscountAmount && matchedPromo.maxDiscountAmount > 0
+              ? Math.min(rawPromoDiscount, matchedPromo.maxDiscountAmount)
+              : rawPromoDiscount;
+        } else {
+          verifiedPromoOrGiftDiscount = Math.round(matchedPromo.discountValue);
+        }
+        verifiedPromoOrGiftDiscount = Math.min(
+          subtotalAfterKitAndBulk,
+          Math.max(0, verifiedPromoOrGiftDiscount)
+        );
+        matchedPublicPromoCode = true;
       } else {
-        verifiedPromoOrGiftDiscount = Math.round(matchedPromo.discountValue);
+        const spinVoucherRef = doc(db, 'spin_vouchers', normalizedCoupon);
+        let voucherSnap;
+        try {
+          voucherSnap = await getDoc(spinVoucherRef);
+        } catch {
+          throw new Error(
+            `Promo code ${normalizedCoupon} is locked to the winning account and cannot be used on another account.`
+          );
+        }
+        if (!voucherSnap.exists()) {
+          throw new Error(`Promo code ${normalizedCoupon} is invalid or inactive.`);
+        }
+        const voucher = voucherSnap.data() as SpinVoucher;
+        if (voucher.userId !== currentUid) {
+          throw new Error(
+            `Promo code ${normalizedCoupon} is locked to the winning account and cannot be used on another account.`
+          );
+        }
+        if (voucher.redeemed) {
+          throw new Error(`Spin promo code ${normalizedCoupon} has already been used.`);
+        }
+        if (voucher.minOrderAmount && safeSubtotal < voucher.minOrderAmount) {
+          throw new Error(
+            `Promo code ${normalizedCoupon} requires a minimum order of ৳${voucher.minOrderAmount}.`
+          );
+        }
+
+        if (voucher.discountType === 'percent') {
+          const rawVoucherDiscount = Math.round((safeSubtotal * voucher.discountValue) / 100);
+          verifiedPromoOrGiftDiscount =
+            voucher.maxDiscountAmount && voucher.maxDiscountAmount > 0
+              ? Math.min(rawVoucherDiscount, voucher.maxDiscountAmount)
+              : rawVoucherDiscount;
+        } else {
+          verifiedPromoOrGiftDiscount = Math.round(voucher.discountValue);
+        }
+        verifiedPromoOrGiftDiscount = Math.min(
+          subtotalAfterKitAndBulk,
+          Math.max(0, verifiedPromoOrGiftDiscount)
+        );
+        matchedSpinVoucherRef = spinVoucherRef;
       }
-      verifiedPromoOrGiftDiscount = Math.min(
-        subtotalAfterKitAndBulk,
-        Math.max(0, verifiedPromoOrGiftDiscount)
-      );
     }
 
     let validRedeemedGiftRef: ReturnType<typeof doc> | null = null;
@@ -1765,7 +1820,7 @@ export async function createOrderInFirestore(
     batch.set(doc(db, 'orders', safeOrderId), orderPayload);
     batch.set(doc(db, 'order_tracking', safeOrderId), trackingPayload);
 
-    if (normalizedCoupon.length >= 3) {
+    if (normalizedCoupon.length >= 3 && matchedPublicPromoCode) {
       const uidRedemptionId = `${normalizedCoupon}__u__${currentUid}`;
       const rawEmailLower = auth.currentUser?.email?.trim().toLowerCase() || undefined;
       const canonicalEmail = rawEmailLower
@@ -1799,6 +1854,17 @@ export async function createOrderInFirestore(
           createdAt: serverTimestamp(),
         });
       }
+    }
+
+    if (matchedSpinVoucherRef) {
+      batch.update(matchedSpinVoucherRef, {
+        redeemed: true,
+        redeemedOrderId: safeOrderId,
+        redeemedAt: new Date().toLocaleString('en-BD', {
+          dateStyle: 'medium',
+          timeStyle: 'short',
+        }),
+      });
     }
 
     if (validRedeemedGiftRef) {
@@ -2721,6 +2787,339 @@ export async function deleteFabQuote(quoteId: string): Promise<void> {
     await deleteDoc(doc(db, 'fab_quotes', quoteId));
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export const SPIN_MAX_PER_MONTH = 2;
+export const SPIN_COOLDOWN_DAYS = 15;
+export const SPIN_COOLDOWN_MS = SPIN_COOLDOWN_DAYS * 24 * 60 * 60 * 1000;
+export const SPIN_WIN_PROBABILITY = 0.01; // 1% win rate, 99% Nothing/None
+
+export function getDhakaYearMonth(ms = Date.now()): { year: number; month: number } {
+  const bdDate = new Date(ms + 6 * 60 * 60 * 1000);
+  return {
+    year: bdDate.getUTCFullYear(),
+    month: bdDate.getUTCMonth() + 1,
+  };
+}
+
+export function spinTimestampToMillis(val: unknown): number {
+  if (!val) return 0;
+  if (typeof val === 'number' && Number.isFinite(val)) return val;
+  if (val instanceof Date) return val.getTime();
+  if (
+    typeof val === 'object' &&
+    'toMillis' in val &&
+    typeof (val as { toMillis: () => number }).toMillis === 'function'
+  ) {
+    return (val as { toMillis: () => number }).toMillis();
+  }
+  if (typeof val === 'object' && 'seconds' in val) {
+    const sec = Number((val as { seconds: unknown }).seconds);
+    if (Number.isFinite(sec)) return sec * 1000;
+  }
+  return 0;
+}
+
+export interface SpinQuotaStatus {
+  spinsUsedThisMonth: number;
+  remainingThisMonth: number;
+  lastSpinAtMs: number;
+  cooldownEndsAtMs: number;
+  cooldownRemainingMs: number;
+  canSpinNow: boolean;
+  blockReason: 'cooldown' | 'monthly_limit' | null;
+}
+
+export function getSpinQuotaStatus(
+  spinState: SpinState | null | undefined,
+  nowMs = Date.now()
+): SpinQuotaStatus {
+  const { year, month } = getDhakaYearMonth(nowMs);
+  if (!spinState) {
+    return {
+      spinsUsedThisMonth: 0,
+      remainingThisMonth: SPIN_MAX_PER_MONTH,
+      lastSpinAtMs: 0,
+      cooldownEndsAtMs: 0,
+      cooldownRemainingMs: 0,
+      canSpinNow: true,
+      blockReason: null,
+    };
+  }
+
+  const sameMonth = spinState.year === year && spinState.month === month;
+  const spinsUsedThisMonth = sameMonth ? Math.min(SPIN_MAX_PER_MONTH, Math.max(0, spinState.spinsThisMonth)) : 0;
+  const remainingThisMonth = Math.max(0, SPIN_MAX_PER_MONTH - spinsUsedThisMonth);
+  const lastSpinAtMs = spinTimestampToMillis(spinState.lastSpinAt);
+  const cooldownEndsAtMs = lastSpinAtMs > 0 ? lastSpinAtMs + SPIN_COOLDOWN_MS : 0;
+  const cooldownRemainingMs = Math.max(0, cooldownEndsAtMs - nowMs);
+
+  let blockReason: SpinQuotaStatus['blockReason'] = null;
+  if (spinsUsedThisMonth >= SPIN_MAX_PER_MONTH) {
+    blockReason = 'monthly_limit';
+  } else if (cooldownRemainingMs > 0) {
+    blockReason = 'cooldown';
+  }
+
+  return {
+    spinsUsedThisMonth,
+    remainingThisMonth,
+    lastSpinAtMs,
+    cooldownEndsAtMs,
+    cooldownRemainingMs,
+    canSpinNow: blockReason === null,
+    blockReason,
+  };
+}
+
+export function getPromoComparisonValue(promo: PromoCode, referenceSubtotal = 1000): number {
+  if (promo.discountType === 'flat') {
+    return Math.max(0, Number(promo.discountValue) || 0);
+  }
+  const raw = (referenceSubtotal * Math.max(0, Number(promo.discountValue) || 0)) / 100;
+  return promo.maxDiscountAmount && promo.maxDiscountAmount > 0
+    ? Math.min(raw, promo.maxDiscountAmount)
+    : raw;
+}
+
+export function pickLowestDiscountPromo(promos: PromoCode[]): PromoCode | null {
+  const active = promos.filter((p) => p.active);
+  if (active.length === 0) return null;
+  const sorted = [...active].sort((a, b) => {
+    const diff = getPromoComparisonValue(a) - getPromoComparisonValue(b);
+    if (diff !== 0) return diff;
+    if (a.discountValue !== b.discountValue) return a.discountValue - b.discountValue;
+    return a.code.localeCompare(b.code);
+  });
+  return sorted[0];
+}
+
+function secureRandomFloat(): number {
+  if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+    const buf = new Uint32Array(1);
+    crypto.getRandomValues(buf);
+    return buf[0] / 4294967296;
+  }
+  return Math.random();
+}
+
+function generatePersonalSpinVoucherCode(sourcePromoCode: string): string {
+  const cleanBase = normalizePromoCodeString(sourcePromoCode).slice(0, 10) || 'OFFER';
+  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let suffix = '';
+  if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+    const bytes = new Uint8Array(6);
+    crypto.getRandomValues(bytes);
+    for (let i = 0; i < bytes.length; i++) {
+      suffix += alphabet[bytes[i] % alphabet.length];
+    }
+  } else {
+    for (let i = 0; i < 6; i++) {
+      suffix += alphabet[Math.floor(Math.random() * alphabet.length)];
+    }
+  }
+  return `SPN-${cleanBase}-${suffix}`.slice(0, 32);
+}
+
+export function subscribeUserSpinState(
+  userId: string,
+  onData: (state: SpinState | null) => void,
+  onError?: (err: unknown) => void
+): () => void {
+  const path = `spin_states/${userId}`;
+  return onSnapshot(
+    doc(db, 'spin_states', userId),
+    (snap) => {
+      onData(snap.exists() ? (snap.data() as SpinState) : null);
+    },
+    (error) => {
+      if (onError) onError(error);
+      else handleFirestoreError(error, OperationType.GET, path);
+    }
+  );
+}
+
+export function subscribeUserSpinVouchers(
+  userId: string,
+  onData: (vouchers: SpinVoucher[]) => void,
+  onError?: (err: unknown) => void
+): () => void {
+  const path = 'spin_vouchers';
+  const q = query(collection(db, path), where('userId', '==', userId));
+  return onSnapshot(
+    q,
+    (snapshot) => {
+      const list = snapshot.docs.map((d) => d.data() as SpinVoucher);
+      list.sort(
+        (a, b) =>
+          Number(a.redeemed) - Number(b.redeemed) ||
+          spinTimestampToMillis(b.createdAt) - spinTimestampToMillis(a.createdAt)
+      );
+      onData(list);
+    },
+    (error) => {
+      if (onError) onError(error);
+      else handleFirestoreError(error, OperationType.LIST, path);
+    }
+  );
+}
+
+export interface ExecuteSpinResult {
+  won: boolean;
+  wonPromo?: PromoCode;
+  voucher?: SpinVoucher;
+  spinsThisMonth: number;
+  year: number;
+  month: number;
+}
+
+export async function isCurrentUserAdmin(): Promise<boolean> {
+  const currentUser = auth.currentUser;
+  if (!currentUser?.uid) return false;
+  if (isPrimaryAdminUser(currentUser)) return true;
+  if (!currentUser.email || !currentUser.emailVerified) return false;
+  try {
+    const safeUid = currentUser.uid.replace(/[^a-zA-Z0-9_-]/g, '-').slice(0, 128);
+    const snap = await getDoc(doc(db, 'admins', safeUid));
+    if (!snap.exists()) return false;
+    const rec = snap.data() as AdminUser;
+    return rec.active === true && rec.email.toLowerCase() === currentUser.email.toLowerCase();
+  } catch {
+    return false;
+  }
+}
+
+export async function executeOfferSpin(
+  userId: string,
+  activePromos: PromoCode[]
+): Promise<ExecuteSpinResult> {
+  const currentUid = auth.currentUser?.uid;
+  if (!currentUid || currentUid !== userId) {
+    throw new Error('Please sign in to your account to spin the offer wheel.');
+  }
+
+  const adminBypass = await isCurrentUserAdmin();
+  const stateRef = doc(db, 'spin_states', currentUid);
+  const existingSnap = await getDoc(stateRef);
+  const existingState = existingSnap.exists() ? (existingSnap.data() as SpinState) : null;
+  const nowMs = Date.now();
+  const status = getSpinQuotaStatus(existingState, nowMs);
+
+  if (!adminBypass && !status.canSpinNow) {
+    if (status.blockReason === 'monthly_limit') {
+      throw new Error('Monthly spin limit reached (2 spins per month for this account).');
+    }
+    const daysLeft = Math.max(1, Math.ceil(status.cooldownRemainingMs / (24 * 60 * 60 * 1000)));
+    throw new Error(`Next spin unlocks after the 15-day cooldown (${daysLeft} day(s) remaining).`);
+  }
+
+  const { year, month } = getDhakaYearMonth(nowMs);
+  const sameMonth = existingState ? existingState.year === year && existingState.month === month : false;
+  const currentSpinsThisMonth = sameMonth ? Math.max(0, existingState?.spinsThisMonth ?? 0) : 0;
+  const nextSpinsThisMonth = adminBypass
+    ? currentSpinsThisMonth + 1
+    : status.spinsUsedThisMonth + 1;
+  const nextTotalSpins = (existingState?.totalSpins ?? 0) + 1;
+
+  // 1% chance to win a promo code, 99% chance Nothing; if won, always awards lowest-tier active promo
+  const lowestPromo = pickLowestDiscountPromo(activePromos);
+  const roll = secureRandomFloat();
+  const won = Boolean(lowestPromo && roll < SPIN_WIN_PROBABILITY);
+
+  const batch = writeBatch(db);
+  let mintedVoucher: SpinVoucher | undefined;
+
+  if (won && lowestPromo) {
+    const voucherCode = generatePersonalSpinVoucherCode(lowestPromo.code);
+    const voucherDocPayload = stripUndefined({
+      code: voucherCode,
+      userId: truncateStr(currentUid, 128),
+      sourcePromoCode: normalizePromoCodeString(lowestPromo.code),
+      discountType: lowestPromo.discountType,
+      discountValue: lowestPromo.discountValue,
+      minOrderAmount:
+        lowestPromo.minOrderAmount !== undefined && lowestPromo.minOrderAmount > 0
+          ? lowestPromo.minOrderAmount
+          : undefined,
+      maxDiscountAmount:
+        lowestPromo.discountType === 'percent' &&
+        lowestPromo.maxDiscountAmount !== undefined &&
+        lowestPromo.maxDiscountAmount > 0
+          ? lowestPromo.maxDiscountAmount
+          : undefined,
+      description:
+        truncateStr(
+          `Spin reward (${lowestPromo.code}) — valid once for this account only`,
+          160
+        ) || 'Single-use spin reward locked to your account',
+      redeemed: false,
+      createdAt: serverTimestamp(),
+    });
+
+    batch.set(doc(db, 'spin_vouchers', voucherCode), voucherDocPayload);
+    mintedVoucher = {
+      code: voucherCode,
+      userId: currentUid,
+      sourcePromoCode: normalizePromoCodeString(lowestPromo.code),
+      discountType: lowestPromo.discountType,
+      discountValue: lowestPromo.discountValue,
+      minOrderAmount: lowestPromo.minOrderAmount,
+      maxDiscountAmount: lowestPromo.maxDiscountAmount,
+      description: String(voucherDocPayload.description),
+      redeemed: false,
+      createdAt: new Date(nowMs),
+    };
+  }
+
+  const nextStatePayload = stripUndefined({
+    userId: truncateStr(currentUid, 128),
+    year,
+    month,
+    spinsThisMonth: nextSpinsThisMonth,
+    lastSpinAt: serverTimestamp(),
+    lastOutcome: (won ? 'won' : 'nothing') as SpinOutcome,
+    lastWonVoucherCode: mintedVoucher ? mintedVoucher.code : undefined,
+    totalSpins: nextTotalSpins,
+    updatedAt: serverTimestamp(),
+  });
+
+  if (existingState) {
+    batch.set(stateRef, nextStatePayload);
+  } else {
+    batch.set(stateRef, nextStatePayload);
+  }
+
+  try {
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `spin_states/${currentUid}`);
+  }
+
+  return {
+    won,
+    wonPromo: won && lowestPromo ? lowestPromo : undefined,
+    voucher: mintedVoucher,
+    spinsThisMonth: nextSpinsThisMonth,
+    year,
+    month,
+  };
+}
+
+export async function checkSpinVoucherOwnershipStatus(
+  code: string,
+  userId: string
+): Promise<'owned-valid' | 'owned-redeemed' | 'locked-or-invalid'> {
+  const cleanCode = normalizePromoCodeString(code);
+  if (!cleanCode || !userId) return 'locked-or-invalid';
+  try {
+    const snap = await getDoc(doc(db, 'spin_vouchers', cleanCode));
+    if (!snap.exists()) return 'locked-or-invalid';
+    const data = snap.data() as SpinVoucher;
+    if (data.userId !== userId) return 'locked-or-invalid';
+    return data.redeemed ? 'owned-redeemed' : 'owned-valid';
+  } catch {
+    return 'locked-or-invalid';
   }
 }
 

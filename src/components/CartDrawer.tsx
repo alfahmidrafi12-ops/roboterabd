@@ -1,17 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { User } from 'firebase/auth';
 import {
-  AlertTriangle,
   ArrowLeft,
   ArrowRight,
-  Award,
-  Check,
-  CheckCircle2,
   Coins,
-  Cpu,
   Download,
   ExternalLink,
-  FileText,
   Gift,
   Loader2,
   LocateFixed,
@@ -22,20 +16,14 @@ import {
   Plus,
   Printer,
   Radio,
-  Share2,
-  ShieldCheck,
   Trash2,
-  Truck,
   X,
-  Zap,
 } from 'lucide-react';
 import { t } from '../lib/i18n';
 import {
-  analyzeCartWiringHealth,
   BD_DELIVERY_ZONES,
   COURIER_PARTNERS,
   calculateCartBulkDiscount,
-  encodeSharedCartUrl,
   getBulkDiscountPercent,
   getBulkUnitPrice,
   getZoneDeliveryQuote,
@@ -44,6 +32,7 @@ import { trackVisitorVisit } from '../lib/visitorTracker';
 import {
   calculateOrderRewardPoints,
   calculateRewardValueBdt,
+  checkSpinVoucherOwnershipStatus,
   checkUserPromoRedemption,
   createOrderInFirestore,
   formatPhoneForCheckoutInput,
@@ -62,7 +51,6 @@ import {
 } from '../lib/giftCard';
 import {
   buildOrderReceiptPdf,
-  buildUniversityQuotationPdf,
   formatReceiptDateTime,
   generateOrderTrackingQrDataUrl,
   triggerPdfDownload,
@@ -82,6 +70,7 @@ import {
   OrderReceipt,
   Product,
   PromoCode,
+  SpinVoucher,
   StoreLanguage,
   StoredOrder,
 } from '../types/store';
@@ -98,6 +87,7 @@ interface CartDrawerProps {
   cartPulseKey?: number;
   recommendedProducts?: Product[];
   promoCodes?: PromoCode[];
+  spinVouchers?: SpinVoucher[];
   userOrders?: StoredOrder[];
   availableGiftCards?: GiftCardReward[];
   rewardBalance?: CustomerRewardBalance | null;
@@ -138,8 +128,9 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
   isOpen,
   items,
   cartPulseKey = 0,
-  recommendedProducts = [],
+  recommendedProducts: _recommendedProducts = [],
   promoCodes = [],
+  spinVouchers = [],
   userOrders = [],
   availableGiftCards = [],
   rewardBalance = null,
@@ -152,8 +143,8 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
   onClose,
   onUpdateQty,
   onRemoveItem,
-  onQuickAdd,
-  onSelectProduct,
+  onQuickAdd: _onQuickAdd,
+  onSelectProduct: _onSelectProduct,
   onApplyCoupon,
   onClearCart,
   onOrderCreated,
@@ -170,14 +161,8 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
   const prevPulseKeyRef = useRef(cartPulseKey);
   const prevUserUidRef = useRef<string | null>(user?.uid ?? null);
 
-  // Engineering Quote & Share Cart State
+  // Courier Selection State (used in checkout)
   const [courierPartner, setCourierPartner] = useState<CourierPartner>('Steadfast');
-  const [shareCopied, setShareCopied] = useState(false);
-  const [quoteFormOpen, setQuoteFormOpen] = useState(false);
-  const [quoteInstitution, setQuoteInstitution] = useState('');
-  const [quoteDepartment, setQuoteDepartment] = useState('');
-  const [quoteAttn, setQuoteAttn] = useState(user?.displayName || '');
-  const [generatingQuote, setGeneratingQuote] = useState(false);
 
   // Checkout Form State
   const [customerName, setCustomerName] = useState(user?.displayName || '');
@@ -347,6 +332,16 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
       ) ?? null
     : null;
 
+  const matchedSpinVoucher =
+    !matchedPromo && appliedCoupon && user
+      ? spinVouchers.find(
+          (v) =>
+            v.code.toUpperCase() === appliedCoupon.toUpperCase() &&
+            v.userId === user.uid &&
+            !v.redeemed
+        ) ?? null
+      : null;
+
   const isPromoLocallyUsed = matchedPromo
     ? userOrders.some(
         (o) => o.couponCode?.toUpperCase() === matchedPromo.code.toUpperCase()
@@ -361,7 +356,29 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
       (!matchedPromo.minOrderAmount || subtotal >= matchedPromo.minOrderAmount)
   );
 
-  const effectivePromo = isPromoEligible ? matchedPromo : null;
+  const isSpinVoucherEligible = Boolean(
+    user &&
+      matchedSpinVoucher &&
+      !matchedSpinVoucher.redeemed &&
+      matchedSpinVoucher.userId === user.uid &&
+      (!matchedSpinVoucher.minOrderAmount || subtotal >= matchedSpinVoucher.minOrderAmount)
+  );
+
+  const effectivePromo = isPromoEligible
+    ? matchedPromo
+    : isSpinVoucherEligible && matchedSpinVoucher
+    ? {
+        id: matchedSpinVoucher.code,
+        code: matchedSpinVoucher.code,
+        discountType: matchedSpinVoucher.discountType,
+        discountValue: matchedSpinVoucher.discountValue,
+        minOrderAmount: matchedSpinVoucher.minOrderAmount,
+        maxDiscountAmount: matchedSpinVoucher.maxDiscountAmount,
+        firstOrderOnly: false,
+        description: matchedSpinVoucher.description,
+        active: true,
+      }
+    : null;
   const effectiveCoupon = effectivePromo?.code ?? null;
 
   const unredeemedGiftCards = user
@@ -459,58 +476,6 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
   const deliveryFee = items.length > 0 ? deliveryQuote.fee : 0;
   const total = discountedSubtotal + deliveryFee;
 
-  const handleShareCartLink = async () => {
-    const url = encodeSharedCartUrl(items);
-    if (!url) return;
-    try {
-      await navigator.clipboard.writeText(url);
-      playVoucherCopySound();
-      setShareCopied(true);
-      window.setTimeout(() => setShareCopied(false), 2200);
-    } catch {
-      setShareCopied(false);
-    }
-  };
-
-  const handleDownloadLabQuotation = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (generatingQuote || items.length === 0) return;
-    setGeneratingQuote(true);
-    try {
-      const refCode = `QT-${Date.now().toString().slice(-6)}`;
-      const { blob, filename } = await buildUniversityQuotationPdf({
-        quoteRef: refCode,
-        institutionName: quoteInstitution.trim() || 'University Robotics & Embedded Lab',
-        departmentName: quoteDepartment.trim() || undefined,
-        attentionTo: quoteAttn.trim() || customerName.trim() || 'Lab Procurement Coordinator',
-        phone: phone.trim() || undefined,
-        email: user?.email || undefined,
-        district,
-        courierName: courierPartner,
-        items: items.map((item) => ({
-          sku: item.product.sku,
-          name: item.product.name,
-          variant: item.variant,
-          quantity: item.quantity,
-          baseUnitPrice: item.product.price,
-          discountedUnitPrice: getBulkUnitPrice(item.product.price, item.quantity),
-        })),
-        subtotal,
-        bulkDiscount: bulkDiscount + kitBundleDiscount,
-        couponCode: effectiveCoupon ?? undefined,
-        couponDiscount: cappedPromoOrGiftDiscount + rewardDiscount,
-        deliveryFee,
-        total,
-        notes: orderNotes.trim() || undefined,
-      });
-      triggerPdfDownload(blob, filename);
-      playSuccessSound();
-      setQuoteFormOpen(false);
-    } finally {
-      setGeneratingQuote(false);
-    }
-  };
-
   const hasOutOfStockInCart = items.some((item) => item.product.stock <= 0);
 
   const stepIndex = step === 'cart' ? 0 : step === 'checkout' ? 1 : 2;
@@ -532,11 +497,63 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
       return;
     }
 
+    const localSpinVoucher = spinVouchers.find(
+      (v) => v.code.toUpperCase() === cleaned && v.userId === user.uid
+    );
+    if (localSpinVoucher) {
+      if (localSpinVoucher.redeemed) {
+        playErrorSound();
+        setCouponError(
+          `Spin reward code ${localSpinVoucher.code} has already been redeemed once on this account.`
+        );
+        return;
+      }
+      if (localSpinVoucher.minOrderAmount && subtotal < localSpinVoucher.minOrderAmount) {
+        playErrorSound();
+        setCouponError(
+          `${localSpinVoucher.code} requires a minimum order of ৳${localSpinVoucher.minOrderAmount.toLocaleString('en-IN')}.`
+        );
+        return;
+      }
+      playSuccessSound();
+      setSelectedGiftCardCode(null);
+      onApplyCoupon(localSpinVoucher.code);
+      setCouponError('');
+      setCouponInput('');
+      return;
+    }
+
     const promo = promoCodes.find((p) => p.code.toUpperCase() === cleaned);
     if (!promo || !promo.active) {
-      playErrorSound();
-      setCouponError('Invalid or inactive promo code.');
-      return;
+      setCheckingCoupon(true);
+      setCouponError('');
+      try {
+        const spinStatus = await checkSpinVoucherOwnershipStatus(cleaned, user.uid);
+        if (spinStatus === 'owned-valid') {
+          playSuccessSound();
+          setSelectedGiftCardCode(null);
+          onApplyCoupon(cleaned);
+          setCouponError('');
+          setCouponInput('');
+          return;
+        }
+        if (spinStatus === 'owned-redeemed') {
+          playErrorSound();
+          setCouponError(
+            `Spin reward code ${cleaned} has already been used once by your account.`
+          );
+          return;
+        }
+        playErrorSound();
+        setCouponError(
+          cleaned.startsWith('SPN-')
+            ? 'This spin promo code is locked to another account or does not exist.'
+            : 'Invalid or inactive promo code.'
+        );
+        return;
+      } finally {
+        setCheckingCoupon(false);
+      }
     }
 
     if (promo.firstOrderOnly && hasPlacedOrderBefore) {
@@ -836,14 +853,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
     copiedGiftTimerRef.current = window.setTimeout(() => setCopiedGiftCode(false), 1800);
   };
 
-  const cartProductIds = new Set(items.map((item) => item.product.id));
-  const pairableRecommendations = recommendedProducts
-    .filter((p) => p.stock > 0 && !cartProductIds.has(p.id))
-    .slice(0, 4);
   const totalUnitCount = items.reduce((sum, item) => sum + item.quantity, 0);
-  const milestoneTarget = giftCardPreview.eligible ? MIN_ORDER_FOR_REWARD_BDT : MIN_GIFT_CARD_SPEND;
-  const milestoneProgress = Math.min(1, Math.max(0.05, discountedSubtotal / milestoneTarget));
-  const wiringReport = analyzeCartWiringHealth(items, recommendedProducts);
 
   return (
     <div className="fixed inset-0 z-50 flex justify-end">
@@ -915,8 +925,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                 </div>
                 {step === 'cart' && items.length > 0 && (
                   <p className="text-[11px] font-mono text-[#475569] tabular-nums">
-                    Subtotal ৳{subtotal.toLocaleString('en-IN')} · {items.length}{' '}
-                    {items.length === 1 ? 'SKU' : 'SKUs'}
+                    ৳{subtotal.toLocaleString('en-IN')}
                   </p>
                 )}
               </div>
@@ -947,8 +956,8 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
             </div>
           </div>
 
-          {/* 3-Step Animated Order Journey Bar */}
-          {(items.length > 0 || step === 'receipt') && (
+          {/* Step progress shown during checkout/receipt */}
+          {step !== 'cart' && (items.length > 0 || step === 'receipt') && (
             <div className="px-5 sm:px-6 pb-3 space-y-1.5">
               <div className="flex items-center justify-between text-[10px] font-mono font-bold uppercase tracking-wider">
                 {['01 Cart', '02 Checkout', '03 Confirmed'].map((label, idx) => (
@@ -1256,135 +1265,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
           </div>
         ) : step === 'cart' ? (
           <>
-            <div className="flex-1 overflow-y-auto p-5 sm:p-6 space-y-4 bg-[#F8FAFC]/65">
-              {/* Courier Rates + Animated Gift Card / Reward Milestone Progress */}
-              <div className="rounded-2xl bg-gradient-to-br from-[#071A3B] via-[#0B2350] to-[#0E2F6B] text-white border border-[#1B3E78] p-4 text-xs space-y-2.5 shadow-[0_12px_28px_-14px_rgba(7,26,61,0.45)]">
-                <div className="flex flex-wrap items-center justify-between gap-1.5 text-[11px]">
-                  <span className="font-semibold text-white inline-flex items-center gap-1.5">
-                    <Truck className="w-3.5 h-3.5 text-[#00CFFF] shrink-0" />
-                    <span>Nationwide Courier</span>
-                  </span>
-                  <span className="font-mono tabular-nums text-slate-200">
-                    Dhaka <strong className="text-[#00CFFF]">৳80</strong> · Outside{' '}
-                    <strong className="text-[#00CFFF]">৳150</strong>
-                  </span>
-                </div>
-
-                <div className="space-y-1.5 pt-2 border-t border-white/12">
-                  <div className="flex items-center justify-between gap-2 text-[11px]">
-                    <span className="inline-flex items-center gap-1.5 text-slate-200 min-w-0">
-                      <Gift className="w-3.5 h-3.5 text-[#00CFFF] shrink-0" />
-                      {giftCardPreview.eligible ? (
-                        earnedPointsPreview > 0 ? (
-                          <span className="truncate">
-                            Unlocked{' '}
-                            <strong className="font-mono text-[#2DD4BF] tabular-nums">
-                              ৳{giftCardPreview.value} Gift Card
-                            </strong>{' '}
-                            + <strong className="font-mono text-[#00CFFF]">+{earnedPointsPreview} pts</strong>
-                          </span>
-                        ) : (
-                          <span className="truncate">
-                            Unlocked{' '}
-                            <strong className="font-mono text-[#2DD4BF] tabular-nums">
-                              ৳{giftCardPreview.value} Gift Card
-                            </strong>{' '}
-                            · Add <strong className="font-mono text-white">৳{remainingForReward.toLocaleString('en-IN')}</strong> for +100 pts
-                          </span>
-                        )
-                      ) : (
-                        <span className="truncate">
-                          Add{' '}
-                          <strong className="font-mono text-[#00CFFF] tabular-nums">
-                            ৳{giftCardPreview.remainingToUnlock.toLocaleString('en-IN')}
-                          </strong>{' '}
-                          more for a <strong className="text-white">Digital Gift Card</strong>
-                        </span>
-                      )}
-                    </span>
-                    <span className="font-mono text-[10px] font-bold text-[#00CFFF] shrink-0 tabular-nums">
-                      {Math.round(milestoneProgress * 100)}%
-                    </span>
-                  </div>
-                  <div className="relative h-1.5 w-full rounded-full bg-white/15 overflow-hidden">
-                    <div
-                      className="relative h-full w-full origin-left rounded-full bg-gradient-to-r from-[#087BFF] via-[#00CFFF] to-[#2DD4BF] transition-transform duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] will-change-transform overflow-hidden"
-                      style={{ transform: `scaleX(${milestoneProgress})` }}
-                    >
-                      <span className="animate-progress-glow absolute inset-y-0 w-12 bg-gradient-to-r from-transparent via-white/70 to-transparent" />
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              {wiringReport && (
-                <div
-                  className={`rounded-2xl border p-3.5 text-xs space-y-2 transition-colors ${
-                    wiringReport.status === 'attention'
-                      ? 'bg-[#FFFBEB] border-amber-200/90 text-[#071A3D]'
-                      : 'bg-white border-slate-200/90 text-[#071A3D]'
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-1.5 font-bold text-[#071A3D]">
-                      <Cpu
-                        className={`w-3.5 h-3.5 shrink-0 ${
-                          wiringReport.status === 'attention' ? 'text-amber-600' : 'text-[#087BFF]'
-                        }`}
-                      />
-                      <span>Workbench Wiring Check</span>
-                    </span>
-                    <span
-                      className={`font-mono text-[10px] font-bold uppercase tracking-wider ${
-                        wiringReport.status === 'attention' ? 'text-amber-700' : 'text-[#0F766E]'
-                      }`}
-                    >
-                      {wiringReport.status === 'attention' ? 'Review Rail' : 'Verified'}
-                    </span>
-                  </div>
-                  <div className="space-y-2">
-                    {wiringReport.diagnostics.map((diag) => (
-                      <div
-                        key={diag.id}
-                        className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-2 border-t border-slate-200/70 first:border-t-0 first:pt-0"
-                      >
-                        <div className="flex items-start gap-2 min-w-0">
-                          {diag.severity === 'warn' ? (
-                            <AlertTriangle className="w-3.5 h-3.5 text-amber-600 shrink-0 mt-0.5" />
-                          ) : diag.severity === 'tip' ? (
-                            <Zap className="w-3.5 h-3.5 text-[#087BFF] shrink-0 mt-0.5" />
-                          ) : (
-                            <CheckCircle2 className="w-3.5 h-3.5 text-[#0F766E] shrink-0 mt-0.5" />
-                          )}
-                          <div className="min-w-0">
-                            <p className="font-semibold text-[11.5px] text-[#071A3D] leading-snug">
-                              {diag.title}
-                            </p>
-                            <p className="text-[11px] text-[#475569] leading-relaxed">
-                              {diag.detail}
-                            </p>
-                          </div>
-                        </div>
-
-                        {diag.recommendedProduct && onQuickAdd && (
-                          <button
-                            type="button"
-                            onClick={() => onQuickAdd(diag.recommendedProduct!)}
-                            className="motion-press self-start sm:self-center shrink-0 h-8 px-2.5 rounded-xl bg-[#071A3D] hover:bg-[#087BFF] text-white text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap transition-colors"
-                          >
-                            <Plus className="w-3 h-3" />
-                            <span>
-                              {diag.recommendedProduct.name.split(' ')[0]} (৳
-                              {diag.recommendedProduct.price.toLocaleString('en-IN')})
-                            </span>
-                          </button>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-
+            <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-3 bg-[#F8FAFC]/65">
               <div className="space-y-3">
                 {items.map((item, idx) => {
                   const outOfStock = item.product.stock <= 0;
@@ -1495,182 +1376,16 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                 })}
               </div>
 
-              {/* Share Cart Link & Official University/Lab PDF Quotation Bar */}
-              <div className="rounded-xl border border-slate-200 bg-white p-3 space-y-2.5">
-                <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={handleShareCartLink}
-                    className="motion-press flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 bg-[#F5F8FC] hover:border-[#0866F5] text-xs font-semibold text-[#071A3B] transition-colors cursor-pointer"
-                  >
-                    <Share2 className={`w-3.5 h-3.5 text-[#0866F5] ${shareCopied ? 'animate-icon-pop' : ''}`} />
-                    <span>{shareCopied ? t(language, 'cart.copiedLink') : t(language, 'cart.shareCart')}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setQuoteFormOpen((prev) => !prev)}
-                    className="motion-press flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-[#071A3B] bg-[#071A3B] hover:bg-[#0866F5] hover:border-[#0866F5] text-xs font-semibold text-white transition-colors cursor-pointer"
-                  >
-                    <FileText className="w-3.5 h-3.5" />
-                    <span>{t(language, 'cart.officialQuote')}</span>
-                  </button>
-                </div>
-
-                {quoteFormOpen && (
-                  <form onSubmit={handleDownloadLabQuotation} className="animate-accordion-reveal pt-2 border-t border-slate-100 space-y-2">
-                    <input
-                      type="text"
-                      value={quoteInstitution}
-                      onChange={(e) => setQuoteInstitution(e.target.value)}
-                      placeholder="University / Lab Name (e.g. BUET Robotics Society)"
-                      className="w-full border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs"
-                    />
-                    <div className="grid grid-cols-2 gap-2">
-                      <input
-                        type="text"
-                        value={quoteDepartment}
-                        onChange={(e) => setQuoteDepartment(e.target.value)}
-                        placeholder="Dept (e.g. EEE / CSE)"
-                        className="border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs"
-                      />
-                      <input
-                        type="text"
-                        value={quoteAttn}
-                        onChange={(e) => setQuoteAttn(e.target.value)}
-                        placeholder="Attention To"
-                        className="border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs"
-                      />
-                    </div>
-                    <button
-                      type="submit"
-                      disabled={generatingQuote}
-                      className="w-full py-2 rounded-lg bg-[#0866F5] hover:bg-[#0654CC] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
-                    >
-                      <Download className="w-3.5 h-3.5" />
-                      <span>{generatingQuote ? 'Generating A4 Quote...' : 'Download Proforma Quotation (PDF)'}</span>
-                    </button>
-                  </form>
-                )}
-
-                {/* District & Courier Partner Estimator */}
-                <div className="pt-2 border-t border-slate-100 space-y-1.5">
-                  <div className="flex items-center justify-between text-[11px]">
-                    <span className="font-semibold text-[#071A3B]">{t(language, 'cart.courierEtaLabel')}</span>
-                    <span className="font-mono font-bold text-[#0866F5]">{deliveryQuote.etaWindowLabel}</span>
-                  </div>
-                  <div className="grid grid-cols-2 gap-2">
-                    <select
-                      value={district}
-                      onChange={(e) => setDistrict(e.target.value)}
-                      aria-label="Delivery District"
-                      className="border border-slate-200 rounded-lg px-2 py-1.5 text-[11px] bg-[#F8FAFC]"
-                    >
-                      {BD_DELIVERY_ZONES.map((z) => (
-                        <option key={z.id} value={z.name}>
-                          {z.name} (৳{z.fee})
-                        </option>
-                      ))}
-                    </select>
-                    <select
-                      value={courierPartner}
-                      onChange={(e) => setCourierPartner(e.target.value as CourierPartner)}
-                      aria-label="Courier Partner"
-                      className="border border-slate-200 rounded-lg px-2 py-1.5 text-[11px] bg-[#F8FAFC]"
-                    >
-                      {COURIER_PARTNERS.map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.label}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
-              </div>
-
-              {/* Frequently Paired Add-Ons */}
-              {pairableRecommendations.length > 0 && onQuickAdd && (
-                <div className="pt-1.5 space-y-2.5">
-                  <div className="flex items-baseline justify-between gap-2">
-                    <p className="font-display text-xs font-bold text-[#071A3B]">
-                      Pair With Your Build
-                    </p>
-                    <span className="text-[10.5px] font-mono text-[#64748B]">
-                      Compatible Add-ons
-                    </span>
-                  </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                    {pairableRecommendations.map((prod) => (
-                      <div
-                        key={prod.id}
-                        className="motion-card group rounded-xl border border-slate-200/90 bg-white p-3 flex items-center gap-3 hover:border-[#087BFF]/55 shadow-[0_4px_12px_-10px_rgba(7,26,61,0.12)] transition-all"
-                      >
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (onSelectProduct) {
-                              playTapSound();
-                              onSelectProduct(prod);
-                            }
-                          }}
-                          aria-label={`View ${prod.name}`}
-                          className="card-scan relative w-11 h-11 rounded-lg bg-[#F5F8FC] border border-slate-200/80 p-1 shrink-0 flex items-center justify-center overflow-hidden"
-                        >
-                          <HardwareArtwork
-                            kind={prod.artwork}
-                            imageUrl={prod.imageUrl}
-                            alt={prod.name}
-                            fit="contain"
-                            className="thumb-hover-zoom w-full h-full"
-                          />
-                        </button>
-                        <div className="min-w-0 flex-1">
-                          <p className="text-[9.5px] font-mono text-[#64748B] truncate">
-                            {prod.categoryLabel}
-                          </p>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              if (onSelectProduct) {
-                                playTapSound();
-                                onSelectProduct(prod);
-                              }
-                            }}
-                            className="text-left w-full block"
-                          >
-                            <p className="text-[11.5px] font-bold text-[#071A3D] group-hover:text-[#0866F5] transition-colors truncate">
-                              {prod.name}
-                            </p>
-                          </button>
-                          <div className="mt-1 flex items-center justify-between gap-1.5">
-                            <span className="font-mono text-[11px] font-extrabold text-[#0866F5] tabular-nums">
-                              ৳{prod.price.toLocaleString('en-IN')}
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => onQuickAdd(prod)}
-                              className="cta-sheen motion-press px-2.5 py-1 rounded-lg bg-[#071A3D] hover:bg-[#087BFF] text-white text-[10px] font-bold inline-flex items-center gap-0.5 transition-colors shrink-0"
-                            >
-                              <Plus className="w-2.5 h-2.5" />
-                              <span>Add</span>
-                            </button>
-                          </div>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {/* Promo Code Input */}
+              {/* Minimal Promo Code Input */}
               <div className="pt-1">
                 {effectivePromo ? (
-                  <div className="animate-pop-in flex items-center justify-between bg-emerald-50 border border-emerald-200 rounded-lg px-3.5 py-2.5 text-xs">
+                  <div className="animate-pop-in flex items-center justify-between bg-emerald-50 border border-emerald-200 rounded-lg px-3.5 py-2 text-xs">
                     <span className="text-emerald-800 font-medium">
-                      Promo <strong className="font-mono">{effectivePromo.code}</strong> (
+                      <strong className="font-mono">{effectivePromo.code}</strong> (
                       {effectivePromo.discountType === 'percent'
                         ? `-${effectivePromo.discountValue}%`
                         : `-৳${effectivePromo.discountValue.toLocaleString('en-IN')}`}
-                      ) applied
+                      )
                     </span>
                     <button
                       type="button"
@@ -1686,34 +1401,29 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                       type="text"
                       value={couponInput}
                       onChange={(e) => setCouponInput(e.target.value)}
-                      placeholder={
-                        !user
-                          ? 'Sign in with Gmail/account to apply promo'
-                          : 'Enter promo code (1x per account & Gmail)'
-                      }
-                      className="flex-1 h-9 px-3 rounded-lg border border-slate-200 text-xs font-mono uppercase placeholder:normal-case placeholder:font-sans focus:outline-none focus:ring-2 focus:ring-[#0866F5]"
+                      placeholder="Promo code"
+                      className="flex-1 h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs font-mono uppercase placeholder:normal-case placeholder:font-sans focus:outline-none focus:ring-2 focus:ring-[#0866F5]"
                     />
                     <button
                       type="submit"
                       disabled={checkingCoupon}
                       className="h-9 px-3.5 rounded-lg bg-[#071A3B] text-white text-xs font-semibold hover:bg-[#0866F5] disabled:opacity-50 transition-colors"
                     >
-                      {checkingCoupon ? 'Checking...' : 'Apply'}
+                      {checkingCoupon ? '...' : 'Apply'}
                     </button>
                   </form>
                 )}
                 {couponError && <p className="text-xs text-red-600 mt-1.5">{couponError}</p>}
 
-                {/* Redeem Earned Digital Gift Card Credit (Mutually Exclusive with Promo) */}
+                {/* Compact Gift Card Credit Toggle (when eligible) */}
                 {unredeemedGiftCards.length > 0 && (
-                  <div className="mt-2.5 space-y-1.5">
+                  <div className="mt-2">
                     {activeGiftCard ? (
-                      <div className="animate-pop-in flex items-center justify-between bg-[#071A3B] text-white border border-[#00CFFF]/45 rounded-xl px-3.5 py-2.5 text-xs">
+                      <div className="animate-pop-in flex items-center justify-between bg-[#071A3B] text-white rounded-xl px-3.5 py-2 text-xs">
                         <span className="inline-flex items-center gap-1.5 min-w-0">
                           <Gift className="w-3.5 h-3.5 text-[#00CFFF] shrink-0" />
-                          <span className="truncate">
-                            Gift Card <strong className="font-mono">{activeGiftCard.code}</strong> (-৳
-                            {promoOrGiftDiscount.toLocaleString('en-IN')}) applied
+                          <span className="truncate font-mono">
+                            {activeGiftCard.code} (-৳{promoOrGiftDiscount.toLocaleString('en-IN')})
                           </span>
                         </span>
                         <button
@@ -1728,123 +1438,72 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                         </button>
                       </div>
                     ) : (
-                      <div className="rounded-xl bg-[#EFF6FF] border border-blue-200 px-3 py-2.5 flex items-center justify-between gap-2">
-                        <div className="min-w-0 flex items-center gap-2">
-                          <Gift className="w-4 h-4 text-[#0866F5] shrink-0" />
-                          <div className="min-w-0">
-                            <p className="text-[11px] font-bold text-[#071A3B] truncate">
-                              Use Gift Card {unredeemedGiftCards[0].code}
-                            </p>
-                            <p className="text-[10.5px] text-[#475569] tabular-nums">
-                              ৳{unredeemedGiftCards[0].value.toLocaleString('en-IN')} credit available
-                              {effectivePromo ? ' · Remove promo to use' : ''}
-                            </p>
-                          </div>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            playSuccessSound();
-                            if (effectivePromo) onApplyCoupon(null);
-                            setSelectedGiftCardCode(unredeemedGiftCards[0].code);
-                          }}
-                          className="px-2.5 py-1.5 rounded-lg bg-[#071A3B] hover:bg-[#087BFF] text-white text-[11px] font-semibold shrink-0 transition-colors"
-                        >
-                          Apply -৳{unredeemedGiftCards[0].value}
-                        </button>
-                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          playSuccessSound();
+                          if (effectivePromo) onApplyCoupon(null);
+                          setSelectedGiftCardCode(unredeemedGiftCards[0].code);
+                        }}
+                        className="w-full rounded-xl bg-white border border-slate-200 hover:border-[#0866F5] px-3 py-2 flex items-center justify-between text-xs text-[#071A3B] transition-colors"
+                      >
+                        <span className="inline-flex items-center gap-1.5 font-semibold truncate">
+                          <Gift className="w-3.5 h-3.5 text-[#0866F5] shrink-0" />
+                          <span>Gift Card ({unredeemedGiftCards[0].code})</span>
+                        </span>
+                        <span className="font-mono font-bold text-[#0866F5] shrink-0">
+                          -৳{unredeemedGiftCards[0].value}
+                        </span>
+                      </button>
                     )}
                   </div>
                 )}
 
-                {/* Use Your Robotera Reward Points (100 pts = ৳8) */}
-                {user && (
-                  <div className="mt-2.5 rounded-xl border border-slate-200 bg-white p-3 space-y-2">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#071A3B]">
-                        <Coins className="w-3.5 h-3.5 text-[#0866F5]" />
-                        <span>Use Your Robotera Reward Points</span>
+                {/* Compact Reward Points Toggle (only when redeemable) */}
+                {user && maxRedeemableRewardPoints >= MIN_REWARD_REDEEM_POINTS && (
+                  <div className="mt-2 rounded-xl border border-slate-200 bg-white px-3 py-2 flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#071A3B]">
+                      <Coins className="w-3.5 h-3.5 text-[#0866F5]" />
+                      <span>{availableRewardPoints.toLocaleString('en-IN')} pts</span>
+                    </span>
+                    <div className="inline-flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        disabled={appliedRewardPoints <= 0}
+                        onClick={() => {
+                          playTapSound();
+                          setRedeemedRewardPoints((prev) => Math.max(0, prev - 100));
+                        }}
+                        aria-label="Decrease redeemed points by 100"
+                        className="w-6 h-6 rounded-md border border-slate-200 bg-[#F5F8FC] hover:bg-slate-200 text-[#071A3D] font-mono text-xs font-bold disabled:opacity-35"
+                      >
+                        -
+                      </button>
+                      <span className="font-mono text-xs font-bold text-[#071A3B] tabular-nums min-w-[3.2rem] text-center">
+                        {appliedRewardPoints > 0 ? `-৳${rewardDiscount}` : '0 pts'}
                       </span>
-                      <span className="font-mono text-[11px] font-bold text-[#0866F5] tabular-nums">
-                        {availableRewardPoints.toLocaleString('en-IN')} pts (৳
-                        {calculateRewardValueBdt(availableRewardPoints).toFixed(2)})
-                      </span>
+                      <button
+                        type="button"
+                        disabled={appliedRewardPoints + 100 > maxRedeemableRewardPoints}
+                        onClick={() => {
+                          playTapSound();
+                          setRedeemedRewardPoints((prev) =>
+                            Math.min(maxRedeemableRewardPoints, prev + 100)
+                          );
+                        }}
+                        aria-label="Increase redeemed points by 100"
+                        className="w-6 h-6 rounded-md border border-slate-200 bg-[#F5F8FC] hover:bg-slate-200 text-[#071A3D] font-mono text-xs font-bold disabled:opacity-35"
+                      >
+                        +
+                      </button>
                     </div>
-
-                    {maxRedeemableRewardPoints >= MIN_REWARD_REDEEM_POINTS ? (
-                      <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-slate-100">
-                        <div className="inline-flex items-center gap-1.5">
-                          <button
-                            type="button"
-                            disabled={appliedRewardPoints <= 0}
-                            onClick={() => {
-                              playTapSound();
-                              setRedeemedRewardPoints((prev) => Math.max(0, prev - 100));
-                            }}
-                            aria-label="Decrease redeemed points by 100"
-                            className="w-7 h-7 rounded-lg border border-slate-200 bg-[#F5F8FC] hover:bg-slate-200 text-[#071A3B] font-mono text-xs font-bold disabled:opacity-35 transition-colors"
-                          >
-                            -100
-                          </button>
-                          <span className="px-2 font-mono text-xs font-bold text-[#071A3B] tabular-nums">
-                            {appliedRewardPoints.toLocaleString('en-IN')} pts
-                          </span>
-                          <button
-                            type="button"
-                            disabled={appliedRewardPoints + 100 > maxRedeemableRewardPoints}
-                            onClick={() => {
-                              playTapSound();
-                              setRedeemedRewardPoints((prev) =>
-                                Math.min(maxRedeemableRewardPoints, prev + 100)
-                              );
-                            }}
-                            aria-label="Increase redeemed points by 100"
-                            className="w-7 h-7 rounded-lg border border-slate-200 bg-[#F5F8FC] hover:bg-slate-200 text-[#071A3B] font-mono text-xs font-bold disabled:opacity-35 transition-colors"
-                          >
-                            +100
-                          </button>
-                          <button
-                            type="button"
-                            disabled={appliedRewardPoints === maxRedeemableRewardPoints}
-                            onClick={() => {
-                              playSuccessSound();
-                              setRedeemedRewardPoints(maxRedeemableRewardPoints);
-                            }}
-                            className="px-2 h-7 rounded-lg bg-[#071A3B] hover:bg-[#0866F5] text-white text-[10.5px] font-semibold disabled:opacity-35 transition-colors"
-                          >
-                            Max
-                          </button>
-                          {appliedRewardPoints > 0 && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                playTapSound();
-                                setRedeemedRewardPoints(0);
-                              }}
-                              className="text-[11px] font-semibold text-[#64748B] hover:text-red-600 px-1"
-                            >
-                              Clear
-                            </button>
-                          )}
-                        </div>
-                        <span className="font-mono text-xs font-bold text-emerald-700 tabular-nums">
-                          {rewardDiscount > 0 ? `-৳${rewardDiscount}` : '100 pts = ৳8'}
-                        </span>
-                      </div>
-                    ) : (
-                      <p className="text-[10.5px] text-[#64748B] leading-snug">
-                        {availableRewardPoints < MIN_REWARD_REDEEM_POINTS
-                          ? `Minimum ${MIN_REWARD_REDEEM_POINTS} pts required to redeem (100 pts = ৳${REWARD_BDT_PER_100_POINTS} off).`
-                          : 'Remaining product subtotal is under ৳8 for reward redemption.'}
-                      </p>
-                    )}
                   </div>
                 )}
               </div>
             </div>
 
-            {/* Cart Footer Summary */}
-            <div className="px-5 sm:px-6 py-4 sm:py-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] border-t border-slate-200 bg-[#F5F8FC] space-y-3 shrink-0">
+            {/* Minimal Cart Footer Summary */}
+            <div className="px-5 sm:px-6 py-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] border-t border-slate-200 bg-[#F5F8FC] space-y-3 shrink-0">
               <div className="space-y-1.5 text-xs">
                 <div className="flex justify-between text-[#64748B]">
                   <span>{t(language, 'cart.subtotal')}</span>
@@ -1862,7 +1521,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                 )}
                 {kitBundleDiscount > 0 && (
                   <div className="flex justify-between text-emerald-700 font-medium">
-                    <span>Complete 4-Part Kit Bonus (-8%)</span>
+                    <span>Bundle (-8%)</span>
                     <span className="font-mono tabular-nums">
                       -৳{kitBundleDiscount.toLocaleString('en-IN')}
                     </span>
@@ -1870,13 +1529,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                 )}
                 {cappedPromoOrGiftDiscount > 0 && effectivePromo && (
                   <div className="flex justify-between text-emerald-700 font-medium">
-                    <span>
-                      Promo {effectivePromo.code} (
-                      {effectivePromo.discountType === 'percent'
-                        ? `${effectivePromo.discountValue}%`
-                        : `৳${effectivePromo.discountValue.toLocaleString('en-IN')}`}
-                      )
-                    </span>
+                    <span>Promo ({effectivePromo.code})</span>
                     <span className="font-mono tabular-nums">
                       -৳{cappedPromoOrGiftDiscount.toLocaleString('en-IN')}
                     </span>
@@ -1884,7 +1537,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                 )}
                 {cappedPromoOrGiftDiscount > 0 && activeGiftCard && (
                   <div className="flex justify-between text-[#0866F5] font-semibold">
-                    <span>Gift Card ({activeGiftCard.code})</span>
+                    <span>Gift Card</span>
                     <span className="font-mono tabular-nums">
                       -৳{cappedPromoOrGiftDiscount.toLocaleString('en-IN')}
                     </span>
@@ -1892,25 +1545,14 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                 )}
                 {rewardDiscount > 0 && (
                   <div className="flex justify-between text-[#0866F5] font-semibold">
-                    <span>Reward Points (-{appliedRewardPoints} pts)</span>
+                    <span>Points (-{appliedRewardPoints})</span>
                     <span className="font-mono tabular-nums">
                       -৳{rewardDiscount.toLocaleString('en-IN')}
                     </span>
                   </div>
                 )}
-                <div className="flex justify-between text-[11px] text-[#475569]">
-                  <span className="inline-flex items-center gap-1">
-                    <Award className="w-3.5 h-3.5 text-[#0866F5]" />
-                    <span>Reward Points (100 pts / ৳1,000)</span>
-                  </span>
-                  <span className="font-mono tabular-nums font-semibold text-[#0F766E]">
-                    {earnedPointsPreview > 0
-                      ? `+${earnedPointsPreview} pts (৳${calculateRewardValueBdt(earnedPointsPreview).toFixed(0)})`
-                      : `Need ৳${remainingForReward.toLocaleString('en-IN')} more`}
-                  </span>
-                </div>
                 <div className="flex justify-between text-[#64748B]">
-                  <span>{courierPartner} ({estimatedDeliveryWindow})</span>
+                  <span>Delivery</span>
                   <span className="font-mono tabular-nums text-[#101828]">
                     ৳{deliveryFee}
                   </span>
@@ -1921,18 +1563,6 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                 </div>
               </div>
 
-              <p className="text-[10.5px] text-slate-600 flex items-start gap-1.5 leading-snug">
-                <ShieldCheck className="w-3.5 h-3.5 text-[#0D9488] shrink-0 mt-0.5" />
-                <span>{t(language, 'cart.qcGuarantee')}</span>
-              </p>
-
-              {!user && (
-                <p className="text-[11px] text-[#071A3B] bg-[#EFF6FF] border border-blue-100 rounded-lg px-3 py-2 flex items-center gap-2">
-                  <Lock className="w-3.5 h-3.5 text-[#0866F5] shrink-0" />
-                  <span>Account sign-in is required to place an order.</span>
-                </p>
-              )}
-
               <button
                 type="button"
                 disabled={hasOutOfStockInCart}
@@ -1942,14 +1572,9 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                 }}
                 className="cta-sheen active:scale-[0.98] group w-full h-11 rounded-xl bg-[#0866F5] hover:bg-[#0866F5]/90 border border-[#0866F5] hover:border-[#1685FF] text-white transition-all disabled:bg-slate-300 disabled:border-slate-300 disabled:text-slate-500 disabled:cursor-not-allowed text-sm font-semibold inline-flex items-center justify-center gap-2"
               >
-                {!hasOutOfStockInCart && (
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#FB923C]" aria-hidden="true" />
-                )}
                 <span>
                   {hasOutOfStockInCart
-                    ? 'Remove Unavailable Items First'
-                    : !user
-                    ? 'Sign In & Proceed to Checkout'
+                    ? 'Remove Unavailable Items'
                     : 'Proceed to Checkout'}
                 </span>
                 {!hasOutOfStockInCart && (

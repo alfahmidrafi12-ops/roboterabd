@@ -254,3 +254,35 @@ export function playVoucherCopySound(): void {
   });
 }
 
+/** Deep lub-dub heartbeat sub-bass thump during suspenseful spin deceleration */
+export function playHeartbeatSound(intensity = 1): void {
+  const clamped = Math.max(0.5, Math.min(1.5, intensity));
+  scheduleTone({
+    type: 'sine',
+    freqStart: 64,
+    freqEnd: 38,
+    duration: 0.11,
+    delay: 0,
+    volume: 0.075 * clamped,
+  });
+  scheduleTone({
+    type: 'sine',
+    freqStart: 74,
+    freqEnd: 42,
+    duration: 0.13,
+    delay: 0.145,
+    volume: 0.092 * clamped,
+  });
+}
+
+/** Crisp casino-wheel flipper peg snap synced to segment crossings */
+export function playWheelPegTickSound(slowPhase = false): void {
+  scheduleTone({
+    type: 'triangle',
+    freqStart: slowPhase ? 680 : 1080,
+    freqEnd: slowPhase ? 340 : 620,
+    duration: slowPhase ? 0.042 : 0.028,
+    volume: slowPhase ? 0.048 : 0.032,
+  });
+}
+

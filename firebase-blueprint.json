@@ -10,6 +10,7 @@
         "countLabel": { "type": "string", "minLength": 1, "maxLength": 40 },
         "artwork": { "type": "string", "minLength": 1, "maxLength": 40 },
         "imageUrl": { "type": "string", "maxLength": 300000 },
+        "bannerImageUrl": { "type": "string", "maxLength": 300000 },
         "order": { "type": "number" },
         "active": { "type": "boolean" },
         "updatedAt": { "type": "string", "format": "date-time" }
@@ -417,6 +418,43 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["orderId", "code", "userId", "value", "createdAt"]
+    },
+    "SpinState": {
+      "title": "SpinState",
+      "description": "Per-account spin wheel quota and 15-day cooldown record enforcing max 2 spins per month.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "year": { "type": "number" },
+        "month": { "type": "number" },
+        "spinsThisMonth": { "type": "number" },
+        "lastSpinAt": { "type": "string", "format": "date-time" },
+        "lastOutcome": { "type": "string", "enum": ["won", "nothing"] },
+        "lastWonVoucherCode": { "type": "string", "minLength": 3, "maxLength": 32, "pattern": "^[A-Z0-9_\\-]+$" },
+        "totalSpins": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "year", "month", "spinsThisMonth", "lastSpinAt", "totalSpins", "updatedAt"]
+    },
+    "SpinVoucher": {
+      "title": "SpinVoucher",
+      "description": "Single-use promo reward code minted exclusively for the winning customer account.",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string", "minLength": 3, "maxLength": 32, "pattern": "^[A-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sourcePromoCode": { "type": "string", "minLength": 3, "maxLength": 32, "pattern": "^[A-Z0-9_\\-]+$" },
+        "discountType": { "type": "string", "enum": ["percent", "flat"] },
+        "discountValue": { "type": "number" },
+        "minOrderAmount": { "type": "number" },
+        "maxDiscountAmount": { "type": "number" },
+        "description": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "redeemed": { "type": "boolean" },
+        "redeemedOrderId": { "type": "string", "minLength": 1, "maxLength": 40, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "redeemedAt": { "type": "string", "maxLength": 80 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["code", "userId", "sourcePromoCode", "discountType", "discountValue", "description", "redeemed", "createdAt"]
     }
   },
   "firestore": {
@@ -499,6 +537,14 @@
     "/fab_quotes/{quoteId}": {
       "schema": { "$ref": "#/entities/FabQuote" },
       "description": "Custom 3D print and PCB fabrication quote requests containing PII; readable and manageable strictly by owning customer or admins."
+    },
+    "/spin_states/{userId}": {
+      "schema": { "$ref": "#/entities/SpinState" },
+      "description": "Per-user spin quota and 15-day cooldown state enforcing max 2 spins per month."
+    },
+    "/spin_vouchers/{voucherCode}": {
+      "schema": { "$ref": "#/entities/SpinVoucher" },
+      "description": "Single-use promo codes minted from spin wins, readable and redeemable exclusively by the winning account."
     }
   }
 }

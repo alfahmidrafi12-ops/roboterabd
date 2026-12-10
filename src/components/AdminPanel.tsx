@@ -888,6 +888,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       countLabel: '0 Items',
       artwork: 'none',
       imageUrl: undefined,
+      bannerImageUrl: undefined,
       order: categories.length + 1,
       active: true,
     });
@@ -918,6 +919,9 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
         name: editingCategory.name.trim(),
         countLabel: editingCategory.countLabel.trim() || '0 Items',
         imageUrl: editingCategory.imageUrl?.trim() ? editingCategory.imageUrl.trim() : undefined,
+        bannerImageUrl: editingCategory.bannerImageUrl?.trim()
+          ? editingCategory.bannerImageUrl.trim()
+          : undefined,
         order: Number(editingCategory.order) || 1,
         active: editingCategory.active ?? true,
       });
@@ -3314,6 +3318,12 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                               <span className={cat.active !== false ? 'text-emerald-700 font-semibold' : 'text-slate-400'}>
                                 {cat.active !== false ? 'Active' : 'Hidden'}
                               </span>
+                              {cat.bannerImageUrl && (
+                                <>
+                                  <span aria-hidden="true" className="text-slate-300">·</span>
+                                  <span className="font-semibold text-[#0057E7]">Banner Set</span>
+                                </>
+                              )}
                             </div>
                           </div>
                         </div>
@@ -6191,7 +6201,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
           <div className="fixed inset-0 bg-black/50" onClick={() => setEditingCategory(null)} />
           <form
             onSubmit={handleSaveCategory}
-            className="relative z-10 w-full max-w-md bg-white rounded-2xl border border-slate-200 shadow-2xl p-4 sm:p-6 space-y-4 max-h-[92dvh] overflow-y-auto"
+            className="relative z-10 w-full max-w-lg bg-white rounded-2xl border border-slate-200 shadow-2xl p-4 sm:p-6 space-y-4 max-h-[92dvh] overflow-y-auto"
           >
             <div className="flex items-center justify-between border-b border-slate-200 pb-3">
               <h3 className="font-display text-lg font-bold text-[#06142E]">
@@ -6294,12 +6304,27 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                   label="Custom Category Image (Upload or URL)"
                   pcSizeSpec="PC: 400 × 400 px (1:1 · Header Index 28×28)"
                   mobileSizeSpec="Mobile: 256 × 256 px (1:1 Square)"
-                  helperText="Shown in Header Catalogue Index menu (28×28 px) and category previews with contain fit. Set Fallback Icon to None to show only this image."
+                  helperText="Shown in Shop by Category cards and Header Catalogue Index menu."
                   value={editingCategory.imageUrl}
                   maxDimension={800}
                   maxChars={140000}
                   onChange={(url) =>
                     setEditingCategory({ ...editingCategory, imageUrl: url })
+                  }
+                />
+              </div>
+
+              <div className="sm:col-span-2">
+                <ImageSourceField
+                  label="Category Page Banner (Wide Medium Banner)"
+                  pcSizeSpec="PC: 1280 × 310 px (Wide Medium Banner)"
+                  mobileSizeSpec="Mobile: 720 × 200 px (Zero-Zoom Natural Fit)"
+                  helperText="Full-width medium banner shown at the top when this category page is opened."
+                  value={editingCategory.bannerImageUrl}
+                  maxDimension={1280}
+                  maxChars={150000}
+                  onChange={(url) =>
+                    setEditingCategory({ ...editingCategory, bannerImageUrl: url })
                   }
                 />
               </div>
@@ -6489,7 +6514,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                       setEditingPromo({ ...editingPromo, active: e.target.checked })
                     }
                   />
-                  Active (immediately redeemable at checkout — 1 use per Gmail &amp; account)
+                  Active (appears on Offer Spin Wheel &amp; Offers page alongside existing promos — 1 use per account)
                 </label>
               </div>
             </div>

@@ -2,7 +2,6 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { User } from 'firebase/auth';
 import {
   AlertTriangle,
-  ArrowUpRight,
   Bell,
   BellRing,
   Camera,
@@ -82,12 +81,16 @@ import {
   StoredOrder,
 } from '../types/store';
 import { HardwareArtwork } from './HardwareArtwork';
+import { ProductCard } from './ProductCard';
 
 interface ProductModalProps {
   product: Product | null;
   allProducts?: Product[];
   cartItems?: CartItem[];
   categoryDisplayName?: string;
+  categoryLabels?: Record<string, string>;
+  wishlistIds?: string[];
+  restockWatchedIds?: string[];
   isWishlisted: boolean;
   defaultEmail?: string | null;
   watchedAlert?: LocalPriceWatch | null;
@@ -144,6 +147,9 @@ export const ProductModal: React.FC<ProductModalProps> = ({
   allProducts = [],
   cartItems = [],
   categoryDisplayName,
+  categoryLabels = {},
+  wishlistIds = [],
+  restockWatchedIds = [],
   isWishlisted,
   defaultEmail,
   watchedAlert,
@@ -195,10 +201,10 @@ export const ProductModal: React.FC<ProductModalProps> = ({
   const [restockError, setRestockError] = useState('');
   const [restockSuccess, setRestockSuccess] = useState('');
   const [heartBurstKey, setHeartBurstKey] = useState(0);
-  const [addedPairIds, setAddedPairIds] = useState<Record<string, boolean>>({});
   const [bundleAdded, setBundleAdded] = useState(false);
   const [showBulkTiers, setShowBulkTiers] = useState(false);
   const [showDeliveryEstimator, setShowDeliveryEstimator] = useState(false);
+  const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const timersRef = useRef<number[]>([]);
 
   const scheduleTimer = (fn: () => void, ms: number) => {
@@ -251,12 +257,30 @@ export const ProductModal: React.FC<ProductModalProps> = ({
       setRestockOpen(product.stock <= 0);
       setRestockError('');
       setRestockSuccess('');
-      setAddedPairIds({});
       setBundleAdded(false);
       setShowBulkTiers(false);
       setShowDeliveryEstimator(false);
+      if (scrollContainerRef.current) {
+        scrollContainerRef.current.scrollTop = 0;
+      }
     }
   }, [product?.id]);
+
+  useEffect(() => {
+    if (!product) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !zoomLightboxOpen) {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [product, zoomLightboxOpen, onClose]);
 
   useEffect(() => {
     if (selectedImageIndex >= galleryOptions.length && galleryOptions.length > 0) {
@@ -455,34 +479,28 @@ export const ProductModal: React.FC<ProductModalProps> = ({
 
   const pairedTotal = relatedAndPaired.paired.reduce((sum, item) => sum + item.price, 0);
 
-  const handleAddPairedItem = (item: Product) => {
-    const res = onAddToCart(item, 1);
-    if (!res || res.addedQty > 0) {
-      setAddedPairIds((prev) => ({ ...prev, [item.id]: true }));
-      scheduleTimer(() => {
-        setAddedPairIds((prev) => ({ ...prev, [item.id]: false }));
-      }, 1400);
+  const modalCartQtyByProductId = useMemo(() => {
+    const map: Record<string, number> = {};
+    for (const item of cartItems) {
+      map[item.product.id] = (map[item.product.id] ?? 0) + item.quantity;
     }
-  };
+    return map;
+  }, [cartItems]);
 
   const handleAddAllPaired = () => {
     if (relatedAndPaired.paired.length === 0) return;
-    const nextFlags: Record<string, boolean> = {};
     let addedCount = 0;
     relatedAndPaired.paired.forEach((item) => {
       const res = onAddToCart(item, 1, undefined, true);
       if (!res || res.addedQty > 0) {
-        nextFlags[item.id] = true;
         addedCount += 1;
       }
     });
     if (addedCount > 0) {
       playAddToCartSound();
-      setAddedPairIds((prev) => ({ ...prev, ...nextFlags }));
       setBundleAdded(true);
       scheduleTimer(() => {
         setBundleAdded(false);
-        setAddedPairIds({});
       }, 1600);
     } else {
       playErrorSound();
@@ -599,53 +617,64 @@ export const ProductModal: React.FC<ProductModalProps> = ({
   const earnedMakerPoints = Math.max(1, Math.round(activeUnitPrice / 100));
 
   return (
-    <div className={`fixed inset-0 ${zIndexClass} flex items-center justify-center p-0 md:p-4`}>
-      <div
-        className="animate-fade-in fixed inset-0 bg-[#071A3B]/60 backdrop-blur-sm"
-        onClick={onClose}
-        aria-hidden="true"
-      />
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="pdp-title"
-        className="animate-pop-in relative z-10 w-full max-w-5xl h-[100dvh] md:h-auto md:max-h-[92dvh] bg-[#F4F6FA] rounded-none md:rounded-2xl shadow-2xl border-0 md:border md:border-slate-200/90 overflow-hidden flex flex-col"
-      >
-        {/* Clean Minimal Top Breadcrumb & Close Bar */}
-        <div className="px-4 md:px-7 pt-[max(0.75rem,env(safe-area-inset-top))] pb-3 md:py-3.5 border-b border-slate-200/80 flex items-center justify-between gap-3 shrink-0 bg-white">
-          <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-xs text-[#64748B] min-w-0">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="pdp-title"
+      className={`animate-fade-in fixed inset-0 ${zIndexClass} w-screen h-[100dvh] bg-[#F4F6FA] flex flex-col overflow-hidden`}
+    >
+      {/* Full-Width Top Navigation & Breadcrumb Bar */}
+      <header className="w-full bg-white border-b border-slate-200/80 shrink-0">
+        <div className="w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 pt-[max(0.75rem,env(safe-area-inset-top))] pb-3 md:py-3.5 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
               onClick={onClose}
-              className="hover:text-[#071A3D] transition-colors shrink-0 cursor-pointer"
+              className="motion-press inline-flex items-center gap-1.5 h-9 px-3 rounded-xl bg-[#F4F6FA] hover:bg-[#071A3D] text-[#071A3D] hover:text-white border border-slate-200/90 text-xs font-semibold shrink-0 transition-colors cursor-pointer"
             >
-              Home
+              <ChevronLeft className="w-4 h-4 shrink-0" />
+              <span>Back</span>
             </button>
-            <ChevronRight className="w-3.5 h-3.5 text-slate-300 shrink-0" />
-            <span className="font-medium text-[#087BFF] truncate shrink-0 max-w-[140px] sm:max-w-xs">
-              {categoryDisplayName || product.categoryLabel}
-            </span>
-            <ChevronRight className="hidden sm:inline w-3.5 h-3.5 text-slate-300 shrink-0" />
-            <span className="hidden sm:inline text-[#071A3D] font-medium truncate">
-              {product.name}
-            </span>
-          </nav>
+
+            <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-xs text-[#64748B] min-w-0">
+              <button
+                type="button"
+                onClick={onClose}
+                className="hidden sm:inline hover:text-[#071A3D] transition-colors shrink-0 cursor-pointer"
+              >
+                Home
+              </button>
+              <ChevronRight className="hidden sm:inline w-3.5 h-3.5 text-slate-300 shrink-0" />
+              <span className="font-medium text-[#087BFF] truncate shrink-0 max-w-[140px] sm:max-w-xs">
+                {categoryDisplayName || product.categoryLabel}
+              </span>
+              <ChevronRight className="hidden md:inline w-3.5 h-3.5 text-slate-300 shrink-0" />
+              <span className="hidden md:inline text-[#071A3D] font-medium truncate">
+                {product.name}
+              </span>
+            </nav>
+          </div>
 
           <button
             type="button"
             onClick={onClose}
             aria-label="Close product details"
-            className="w-8 h-8 rounded-full flex items-center justify-center text-[#64748B] hover:text-[#071A3D] hover:bg-[#F4F6FA] shrink-0 transition-colors cursor-pointer"
+            className="w-9 h-9 rounded-full flex items-center justify-center text-[#64748B] hover:text-[#071A3D] hover:bg-[#F4F6FA] shrink-0 transition-colors cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
+      </header>
 
-        <div className="flex-1 overflow-y-auto overflow-x-hidden p-3 sm:p-5 md:p-7 pb-[max(1.5rem,env(safe-area-inset-bottom))] space-y-5">
-          {/* Primary 2-Column Product Showcase (PC Reference-Inspired Clean Split) */}
-          <div className="grid grid-cols-1 md:grid-cols-12 gap-5 md:gap-8 items-start">
+      <div
+        ref={scrollContainerRef}
+        className="flex-1 overflow-y-auto overflow-x-hidden"
+      >
+        <div className="w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-5 sm:py-7 lg:py-8 pb-[max(2.5rem,env(safe-area-inset-bottom))] space-y-6 lg:space-y-8">
+          {/* Primary 2-Column Full-Screen Product Showcase */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-10 items-start">
             {/* Left Column: Clean Framed White Gallery Card + Bottom Thumbnails */}
-            <div className="md:col-span-6 space-y-3">
+            <div className="lg:col-span-6 lg:sticky lg:top-6 space-y-3.5">
               {resolvedVideo && (
                 <div className="grid grid-cols-2 gap-1 p-1 bg-white border border-slate-200/80 rounded-xl">
                   <button
@@ -767,7 +796,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
                     }}
                     className={`group bg-[#F8FAFC] rounded-xl border border-slate-100 ${
                       activeImageUrl
-                        ? 'p-4 min-h-[220px] md:min-h-[360px] cursor-zoom-in'
+                        ? 'p-4 sm:p-6 min-h-[240px] sm:min-h-[340px] lg:min-h-[440px] cursor-zoom-in'
                         : 'p-6 aspect-square'
                     } flex items-center justify-center relative overflow-hidden`}
                   >
@@ -794,7 +823,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
                         fit="contain"
                         className={
                           activeImageUrl
-                            ? 'w-full h-auto max-h-[230px] md:max-h-[340px]'
+                            ? 'w-full h-auto max-h-[240px] sm:max-h-[320px] lg:max-h-[420px]'
                             : 'w-full h-full'
                         }
                       />
@@ -930,7 +959,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
             </div>
 
             {/* Right Column: Clean Editorial Title + Dark-Framed Purchase Card */}
-            <div className="md:col-span-6 flex flex-col min-w-0">
+            <div className="lg:col-span-6 flex flex-col min-w-0">
               <div className="flex flex-wrap items-center gap-2 text-xs text-[#64748B]">
                 <span className="font-mono font-bold text-[#087BFF]">{product.sku}</span>
                 <span aria-hidden="true" className="text-slate-300">·</span>
@@ -1879,116 +1908,55 @@ export const ProductModal: React.FC<ProductModalProps> = ({
                     )}
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                    {relatedAndPaired.paired.map((item) => {
-                      const pairHasDiscount = Boolean(
-                        item.originalPrice && item.originalPrice > item.price
-                      );
-                      const pairDiscountPct =
-                        pairHasDiscount && item.originalPrice
-                          ? Math.round(
-                              ((item.originalPrice - item.price) / item.originalPrice) * 100
-                            )
-                          : null;
-                      const isItemAdded = Boolean(addedPairIds[item.id]);
-
-                      return (
-                        <div
-                          key={`pair-${item.id}`}
-                          onClick={(e) => {
-                            const target = e.target as HTMLElement | null;
-                            if (target?.closest('button')) return;
-                            onSelectProduct?.(item);
-                          }}
-                          className="group cursor-pointer flex items-center gap-2.5 p-2.5 rounded-xl border border-slate-200/80 bg-[#F8FAFC] hover:bg-white hover:border-[#087BFF]/45 transition-all"
-                        >
-                          <div className="w-12 h-12 rounded-lg bg-white border border-slate-100 p-1 shrink-0 flex items-center justify-center overflow-hidden">
-                            <HardwareArtwork
-                              kind={item.artwork}
-                              imageUrl={item.imageUrl}
-                              alt={item.name}
-                              fit="contain"
-                              className="w-full h-full"
-                            />
-                          </div>
-
-                          <div className="min-w-0 flex-1">
-                            {pairDiscountPct !== null && (
-                              <span className="inline-block font-mono text-[9.5px] font-extrabold px-1.5 py-0.5 rounded bg-[#FDE047] text-[#071A3D] tabular-nums mb-0.5">
-                                -{pairDiscountPct}%
-                              </span>
-                            )}
-                            <p className="font-hero text-xs font-bold text-[#071A3D] group-hover:text-[#087BFF] leading-snug line-clamp-1 transition-colors">
-                              {item.name}
-                            </p>
-                            <p className="font-mono text-xs font-extrabold text-[#071A3D] tabular-nums mt-0.5">
-                              ৳{item.price.toLocaleString('en-IN')}
-                            </p>
-                          </div>
-
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              handleAddPairedItem(item);
-                            }}
-                            aria-label={`Add ${item.name} to cart`}
-                            className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 transition-colors ${
-                              isItemAdded
-                                ? 'bg-emerald-600 text-white'
-                                : 'bg-[#071A3D] hover:bg-[#087BFF] text-white'
-                            }`}
-                          >
-                            {isItemAdded ? (
-                              <Check className="w-3.5 h-3.5" />
-                            ) : (
-                              <Plus className="w-3.5 h-3.5" />
-                            )}
-                          </button>
-                        </div>
-                      );
-                    })}
+                  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-3.5">
+                    {relatedAndPaired.paired.map((item) => (
+                      <ProductCard
+                        key={`pair-${item.id}`}
+                        product={item}
+                        compact
+                        language={language}
+                        categoryDisplayName={categoryLabels[item.category] || item.categoryLabel}
+                        isWishlisted={wishlistIds.includes(item.id)}
+                        isRestockWatched={restockWatchedIds.includes(item.id)}
+                        inCartQty={modalCartQtyByProductId[item.id] ?? 0}
+                        onToggleWishlist={onToggleWishlist}
+                        onAddToCart={onAddToCart}
+                        onOpenDetail={(nextProd) => onSelectProduct?.(nextProd)}
+                        onRequestRestockAlert={(nextProd) => onSelectProduct?.(nextProd)}
+                      />
+                    ))}
                   </div>
                 </section>
               )}
 
               {relatedAndPaired.related.length > 0 && (
                 <section aria-label="Related Components" className="bg-white rounded-2xl border border-slate-200/75 p-4 sm:p-6">
-                  <div className="flex items-center justify-between gap-3 mb-3">
-                    <h3 className="font-hero text-sm sm:text-[15px] font-bold text-[#071A3D] tracking-tight">
-                      Related Components
-                    </h3>
-                    <span className="text-xs text-[#64748B]">Same category</span>
+                  <div className="flex items-center justify-between gap-3 mb-3.5">
+                    <div>
+                      <h3 className="font-hero text-sm sm:text-[15px] font-bold text-[#071A3D] tracking-tight">
+                        Related Components
+                      </h3>
+                      <p className="text-xs text-[#64748B] mt-0.5">
+                        Same category hardware
+                      </p>
+                    </div>
                   </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-3.5">
                     {relatedAndPaired.related.map((item) => (
-                      <button
+                      <ProductCard
                         key={`rel-${item.id}`}
-                        type="button"
-                        onClick={() => onSelectProduct?.(item)}
-                        className="group flex items-center gap-2.5 p-2.5 rounded-xl border border-slate-200/80 bg-[#F8FAFC] hover:bg-white hover:border-[#087BFF]/45 text-left transition-all"
-                      >
-                        <div className="w-12 h-12 rounded-lg bg-white border border-slate-100 p-1 shrink-0 flex items-center justify-center overflow-hidden">
-                          <HardwareArtwork
-                            kind={item.artwork}
-                            imageUrl={item.imageUrl}
-                            alt={item.name}
-                            fit="contain"
-                            className="w-full h-full"
-                          />
-                        </div>
-                        <div className="min-w-0 flex-1">
-                          <p className="font-hero text-xs font-bold text-[#071A3D] group-hover:text-[#087BFF] transition-colors line-clamp-1">
-                            {item.name}
-                          </p>
-                          <div className="flex items-center justify-between mt-1">
-                            <p className="font-mono text-xs font-extrabold text-[#071A3D] tabular-nums">
-                              ৳{item.price.toLocaleString('en-IN')}
-                            </p>
-                            <ArrowUpRight className="w-3.5 h-3.5 text-slate-400 group-hover:text-[#087BFF] transition-colors" />
-                          </div>
-                        </div>
-                      </button>
+                        product={item}
+                        compact
+                        language={language}
+                        categoryDisplayName={categoryLabels[item.category] || item.categoryLabel}
+                        isWishlisted={wishlistIds.includes(item.id)}
+                        isRestockWatched={restockWatchedIds.includes(item.id)}
+                        inCartQty={modalCartQtyByProductId[item.id] ?? 0}
+                        onToggleWishlist={onToggleWishlist}
+                        onAddToCart={onAddToCart}
+                        onOpenDetail={(nextProd) => onSelectProduct?.(nextProd)}
+                        onRequestRestockAlert={(nextProd) => onSelectProduct?.(nextProd)}
+                      />
                     ))}
                   </div>
                 </section>

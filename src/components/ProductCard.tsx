@@ -48,6 +48,7 @@ interface ProductCardProps {
   compareLimitReached?: boolean;
   inCartQty?: number;
   layout?: 'grid' | 'list';
+  compact?: boolean;
   language?: StoreLanguage;
   eagerImage?: boolean;
   onToggleWishlist: (productId: string) => void;
@@ -116,7 +117,7 @@ const ProductMedia: React.FC<ProductMediaProps> = ({
         decoding="async"
         referrerPolicy="no-referrer"
         onError={() => setImgFailed(true)}
-        className={`w-full h-full object-contain object-center transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:scale-[1.06] ${className}`}
+        className={`w-full h-full object-contain object-center transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] md:group-hover:scale-[1.06] ${className}`}
       />
     );
   }
@@ -148,6 +149,7 @@ export const ProductCard: React.FC<ProductCardProps> = React.memo(({
   compareLimitReached = false,
   inCartQty = 0,
   layout = 'grid',
+  compact = false,
   language = 'en',
   eagerImage = false,
   onToggleWishlist,
@@ -671,7 +673,9 @@ export const ProductCard: React.FC<ProductCardProps> = React.memo(({
     <>
     <article
       onClick={handleCardSurfaceClick}
-      className="motion-card-rich group cursor-pointer bg-white rounded-2xl border border-slate-200/90 hover:border-[#087BFF]/75 shadow-[0_4px_16px_-8px_rgba(7,26,61,0.08)] hover:shadow-[0_20px_38px_-14px_rgba(8,123,255,0.2)] flex flex-col overflow-hidden h-full"
+      className={`motion-card-rich group cursor-pointer bg-white border border-slate-200/90 hover:border-[#087BFF]/75 shadow-[0_4px_16px_-8px_rgba(7,26,61,0.08)] hover:shadow-[0_20px_38px_-14px_rgba(8,123,255,0.2)] flex flex-col overflow-hidden h-full ${
+        compact ? 'rounded-xl' : 'rounded-2xl'
+      }`}
     >
       {/* Consistent Clean Studio Product Image Area */}
       <div
@@ -684,9 +688,9 @@ export const ProductCard: React.FC<ProductCardProps> = React.memo(({
         onContextMenu={(e) => {
           if (touchHolding || suppressNextClickRef.current) e.preventDefault();
         }}
-        className={`card-shine card-scan relative bg-[#F7FAFE] border-b border-slate-100 h-[134px] sm:h-[164px] overflow-hidden shrink-0 transition-transform duration-200 ${
-          touchHolding ? 'scale-[0.985]' : ''
-        }`}
+        className={`card-shine card-scan relative bg-[#F7FAFE] border-b border-slate-100 overflow-hidden shrink-0 transition-transform duration-200 ${
+          compact ? 'h-[104px] sm:h-[126px]' : 'h-[134px] sm:h-[164px]'
+        } ${touchHolding ? 'scale-[0.985]' : ''}`}
       >
         {/* Precision Corner Reticles Reveal on Hover */}
         <span aria-hidden="true" className="pointer-events-none absolute top-2 left-2 w-2.5 h-2.5 border-t border-l border-[#087BFF]/0 group-hover:border-[#087BFF]/45 transition-all duration-300 group-hover:translate-x-0.5 group-hover:translate-y-0.5 z-10" />
@@ -696,26 +700,30 @@ export const ProductCard: React.FC<ProductCardProps> = React.memo(({
           href={productHref}
           onClick={handleProductNav}
           aria-label={`View details for ${product.name}`}
-          className="w-full h-full p-2.5 sm:p-3.5 flex items-center justify-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#087BFF]"
+          className={`w-full h-full flex items-center justify-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#087BFF] ${
+            compact ? 'p-2 sm:p-2.5' : 'p-2.5 sm:p-3.5'
+          }`}
         >
           <div key={activeImageUrl || 'default'} className="animate-media-flip w-full h-full flex items-center justify-center">
             <ProductMedia product={product} imageOverride={activeImageUrl} eagerImage={eagerImage} />
           </div>
         </a>
 
-        <button
-          type="button"
-          onClick={handleOpenQuickView}
-          aria-label={`Quick view specs for ${product.name}`}
-          className={`group/qv motion-press absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-10 inline-flex items-center gap-1.5 px-3 h-8 rounded-full bg-[#071A3B]/88 hover:bg-[#087BFF] backdrop-blur-md text-white text-[11px] font-semibold tracking-wide border border-white/25 shadow-[0_10px_24px_-8px_rgba(7,26,61,0.5)] transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#38BDF8] whitespace-nowrap ${
-            touchHolding
-              ? 'opacity-100 scale-100 pointer-events-auto'
-              : 'opacity-0 scale-95 pointer-events-none md:group-hover:opacity-100 md:group-hover:scale-100 md:group-hover:pointer-events-auto md:group-focus-within:opacity-100 md:group-focus-within:scale-100 md:group-focus-within:pointer-events-auto'
-          }`}
-        >
-          <Eye className="w-3.5 h-3.5 text-[#38BDF8] group-hover/qv:text-white transition-colors" />
-          <span>Quick View</span>
-        </button>
+        {!compact && (
+          <button
+            type="button"
+            onClick={handleOpenQuickView}
+            aria-label={`Quick view specs for ${product.name}`}
+            className={`group/qv motion-press absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-10 inline-flex items-center gap-1.5 px-3 h-8 rounded-full bg-[#071A3B]/88 hover:bg-[#087BFF] backdrop-blur-md text-white text-[11px] font-semibold tracking-wide border border-white/25 shadow-[0_10px_24px_-8px_rgba(7,26,61,0.5)] transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#38BDF8] whitespace-nowrap ${
+              touchHolding
+                ? 'opacity-100 scale-100 pointer-events-auto'
+                : 'opacity-0 scale-95 pointer-events-none md:group-hover:opacity-100 md:group-hover:scale-100 md:group-hover:pointer-events-auto md:group-focus-within:opacity-100 md:group-focus-within:scale-100 md:group-focus-within:pointer-events-auto'
+            }`}
+          >
+            <Eye className="w-3.5 h-3.5 text-[#38BDF8] group-hover/qv:text-white transition-colors" />
+            <span>Quick View</span>
+          </button>
+        )}
 
         {badge && (
           <span
@@ -747,7 +755,9 @@ export const ProductCard: React.FC<ProductCardProps> = React.memo(({
               ? `Remove ${product.name} from wishlist`
               : `Save ${product.name} to wishlist`
           }
-          className={`group/heart motion-press absolute top-2.5 right-2.5 z-10 w-7 h-7 sm:w-8 sm:h-8 rounded-full flex items-center justify-center border shadow-xs transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087BFF] ${
+          className={`group/heart motion-press absolute z-10 rounded-full flex items-center justify-center border shadow-xs transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087BFF] ${
+            compact ? 'top-2 right-2 w-6 h-6 sm:w-7 sm:h-7' : 'top-2.5 right-2.5 w-7 h-7 sm:w-8 sm:h-8'
+          } ${
             isWishlisted
               ? 'bg-[#071A3D] border-[#071A3D] text-white'
               : 'bg-white/95 border-slate-200 text-[#64748B] hover:text-[#087BFF] hover:border-[#087BFF]/50'
@@ -778,14 +788,16 @@ export const ProductCard: React.FC<ProductCardProps> = React.memo(({
             className={`inline-flex ${heartPopKey > 0 ? 'animate-heart-pop' : ''}`}
           >
             <Heart
-              className={`icon-hover-beat w-3.5 h-3.5 transition-transform ${
+              className={`icon-hover-beat transition-transform ${
+                compact ? 'w-3 h-3' : 'w-3.5 h-3.5'
+              } ${
                 isWishlisted ? 'fill-current' : ''
               }`}
             />
           </span>
         </button>
 
-        {galleryOptions.length > 1 && (
+        {!compact && galleryOptions.length > 1 && (
           <div className="absolute bottom-2.5 left-2.5 z-10 inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-white/95 border border-slate-200/90 text-[10px] font-mono font-semibold text-[#071A3D] shadow-sm tabular-nums">
             <ZoomIn className="w-2.5 h-2.5 text-[#087BFF]" />
             <span>
@@ -794,7 +806,7 @@ export const ProductCard: React.FC<ProductCardProps> = React.memo(({
           </div>
         )}
 
-        {onToggleCompare && (
+        {!compact && onToggleCompare && (
           <button
             type="button"
             onClick={(e) => {
@@ -826,7 +838,7 @@ export const ProductCard: React.FC<ProductCardProps> = React.memo(({
       </div>
 
       {/* Product Information Hierarchy */}
-      <div className="p-2.5 sm:p-3.5 flex flex-col flex-1 min-w-0">
+      <div className={`flex flex-col flex-1 min-w-0 ${compact ? 'p-2 sm:p-2.5' : 'p-2.5 sm:p-3.5'}`}>
         {/* 1. Category & 3. Model / SKU */}
         <div className="flex items-center justify-between gap-2 text-[9.5px] sm:text-[10.5px] mb-0.5">
           <span className="truncate font-bold uppercase tracking-[0.06em] text-[#087BFF] transition-transform duration-200 group-hover:translate-x-0.5">
@@ -847,7 +859,13 @@ export const ProductCard: React.FC<ProductCardProps> = React.memo(({
           onClick={handleProductNav}
           className="block text-left focus-visible:outline-none focus-visible:underline"
         >
-          <h3 className="font-hero text-[12.5px] sm:text-[14px] font-bold text-[#071A3D] leading-[1.3] line-clamp-2 group-hover:text-[#087BFF] transition-all duration-200 group-hover:translate-x-0.5 min-h-[2.05rem] sm:min-h-[2.28rem]">
+          <h3
+            className={`font-hero font-bold text-[#071A3D] leading-[1.3] line-clamp-2 group-hover:text-[#087BFF] transition-all duration-200 group-hover:translate-x-0.5 ${
+              compact
+                ? 'text-[11.5px] sm:text-[12.5px] min-h-[1.85rem] sm:min-h-[2rem]'
+                : 'text-[12.5px] sm:text-[14px] min-h-[2.05rem] sm:min-h-[2.28rem]'
+            }`}
+          >
             <HighlightMatch text={product.name} query={highlightQuery} />
           </h3>
         </a>
@@ -880,7 +898,7 @@ export const ProductCard: React.FC<ProductCardProps> = React.memo(({
           )}
         </div>
 
-        {product.specs.length > 0 && (
+        {!compact && product.specs.length > 0 && (
           <p className="hidden sm:block mt-1 font-mono text-[10px] text-[#64748B] truncate">
             {product.specs
               .slice(0, 2)
@@ -890,7 +908,7 @@ export const ProductCard: React.FC<ProductCardProps> = React.memo(({
         )}
 
         {/* Multi-image Thumbnail Selector Strip (Inline preview & Selection option switcher) */}
-        {galleryOptions.length > 1 && (
+        {!compact && galleryOptions.length > 1 && (
           <div className="mt-1.5 flex items-center gap-1 overflow-x-auto pb-0.5">
             {galleryOptions.slice(0, 4).map((opt, idx) => {
               const isSelected = idx === safeThumbIdx;
@@ -952,7 +970,9 @@ export const ProductCard: React.FC<ProductCardProps> = React.memo(({
         <div className="mt-1.5 sm:mt-2 flex items-baseline gap-1.5 flex-wrap">
           <span
             key={priceFlashKey}
-            className={`${priceFlashKey > 0 ? 'animate-price-flash ' : ''}inline-block font-mono text-[14.5px] sm:text-[16.5px] font-extrabold text-[#071A3D] group-hover:text-[#087BFF] transition-colors tabular-nums`}
+            className={`${priceFlashKey > 0 ? 'animate-price-flash ' : ''}inline-block font-mono font-extrabold text-[#071A3D] group-hover:text-[#087BFF] transition-colors tabular-nums ${
+              compact ? 'text-[13px] sm:text-[14.5px]' : 'text-[14.5px] sm:text-[16.5px]'
+            }`}
           >
             ৳{activePrice.toLocaleString('en-IN')}
           </span>
@@ -961,22 +981,28 @@ export const ProductCard: React.FC<ProductCardProps> = React.memo(({
               ৳{activeOriginalPrice.toLocaleString('en-IN')}
             </span>
           )}
-          {selectionModeActive && priceRange.hasVaryingPrices && (
+          {!compact && selectionModeActive && priceRange.hasVaryingPrices && (
             <span className="hidden sm:inline font-mono text-[10px] text-[#64748B] tabular-nums">
               (৳{priceRange.min.toLocaleString('en-IN')}–৳{priceRange.max.toLocaleString('en-IN')})
             </span>
           )}
         </div>
-        {!isOutOfStock && product.stock >= 5 && (
+        {!compact && !isOutOfStock && product.stock >= 5 && (
           <p className="hidden sm:block mt-0.5 text-[10px] font-mono text-emerald-700 font-medium tabular-nums">
             5+ pcs: ৳{getBulkUnitPrice(activePrice, 5).toLocaleString('en-IN')}/ea
           </p>
         )}
 
         {/* 9 & 10. Single-Row Quantity Selector + Electric Blue Add to Cart CTA */}
-        <div className="mt-auto pt-2.5 sm:pt-3 flex items-center gap-1.5 min-w-0">
+        <div className={`mt-auto flex items-center min-w-0 ${compact ? 'pt-2 gap-1' : 'pt-2.5 sm:pt-3 gap-1.5'}`}>
           {!isOutOfStock && (
-            <div className="flex items-center justify-between border border-slate-200 rounded-xl bg-[#F8FAFC] h-8 sm:h-9 w-[54px] sm:w-[76px] shrink-0">
+            <div
+              className={`flex items-center justify-between border border-slate-200 bg-[#F8FAFC] shrink-0 ${
+                compact
+                  ? 'rounded-lg h-7 sm:h-8 w-[46px] sm:w-[60px]'
+                  : 'rounded-xl h-8 sm:h-9 w-[54px] sm:w-[76px]'
+              }`}
+            >
               <button
                 type="button"
                 disabled={isAtCartLimit || qty <= 1}
@@ -986,7 +1012,9 @@ export const ProductCard: React.FC<ProductCardProps> = React.memo(({
                   setQty((prev) => Math.max(1, prev - 1));
                 }}
                 aria-label="Decrease quantity"
-                className="w-4.5 sm:w-6 h-full flex items-center justify-center text-[#475569] hover:text-[#071A3D] hover:bg-white active:scale-90 rounded-l-xl transition-all disabled:opacity-35 disabled:cursor-not-allowed shrink-0"
+                className={`h-full flex items-center justify-center text-[#475569] hover:text-[#071A3D] hover:bg-white active:scale-90 transition-all disabled:opacity-35 disabled:cursor-not-allowed shrink-0 ${
+                  compact ? 'w-4 sm:w-5 rounded-l-lg' : 'w-4.5 sm:w-6 rounded-l-xl'
+                }`}
               >
                 <Minus className="w-2.5 h-2.5 sm:w-3 sm:h-3" />
               </button>
@@ -1005,7 +1033,9 @@ export const ProductCard: React.FC<ProductCardProps> = React.memo(({
                   setQty((prev) => Math.min(maxSelectableQty, prev + 1));
                 }}
                 aria-label="Increase quantity"
-                className="w-4.5 sm:w-6 h-full flex items-center justify-center text-[#475569] hover:text-[#071A3D] hover:bg-white active:scale-90 rounded-r-xl transition-all disabled:opacity-35 disabled:cursor-not-allowed shrink-0"
+                className={`h-full flex items-center justify-center text-[#475569] hover:text-[#071A3D] hover:bg-white active:scale-90 transition-all disabled:opacity-35 disabled:cursor-not-allowed shrink-0 ${
+                  compact ? 'w-4 sm:w-5 rounded-r-lg' : 'w-4.5 sm:w-6 rounded-r-xl'
+                }`}
               >
                 <Plus className="w-2.5 h-2.5 sm:w-3 sm:h-3" />
               </button>
@@ -1024,7 +1054,11 @@ export const ProductCard: React.FC<ProductCardProps> = React.memo(({
                   onOpenDetail(product);
                 }
               }}
-              className={`flex-1 min-w-0 h-8 sm:h-9 px-2.5 rounded-xl text-[10.5px] sm:text-[11px] font-bold tracking-[0.02em] inline-flex items-center justify-center gap-1.5 whitespace-nowrap active:scale-[0.98] transition-all duration-200 border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087BFF] ${
+              className={`flex-1 min-w-0 font-bold tracking-[0.02em] inline-flex items-center justify-center gap-1.5 whitespace-nowrap active:scale-[0.98] transition-all duration-200 border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087BFF] ${
+                compact
+                  ? 'h-7 sm:h-8 px-2 rounded-lg text-[10px] sm:text-[10.5px]'
+                  : 'h-8 sm:h-9 px-2.5 rounded-xl text-[10.5px] sm:text-[11px]'
+              } ${
                 isRestockWatched
                   ? 'bg-emerald-50 border-emerald-300 text-emerald-800 hover:bg-emerald-100'
                   : 'bg-[#071A3D] border-[#071A3D] hover:bg-[#087BFF] hover:border-[#087BFF] text-white shadow-[0_6px_14px_-8px_rgba(7,26,61,0.45)]'
@@ -1046,7 +1080,11 @@ export const ProductCard: React.FC<ProductCardProps> = React.memo(({
             <button
               type="button"
               onClick={handleAdd}
-              className={`cta-sheen flex-1 min-w-0 h-8 sm:h-9 px-1.5 sm:px-2.5 rounded-xl text-[10.5px] sm:text-[11.5px] font-bold tracking-tight inline-flex items-center justify-center gap-1 whitespace-nowrap active:scale-[0.98] transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087BFF] ${
+              className={`cta-sheen flex-1 min-w-0 font-bold tracking-tight inline-flex items-center justify-center gap-1 whitespace-nowrap active:scale-[0.98] transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087BFF] ${
+                compact
+                  ? 'h-7 sm:h-8 px-1.5 sm:px-2 rounded-lg text-[10px] sm:text-[10.5px]'
+                  : 'h-8 sm:h-9 px-1.5 sm:px-2.5 rounded-xl text-[10.5px] sm:text-[11.5px]'
+              } ${
                 justAdded
                   ? 'animate-spring-pop bg-[#071A3D] text-white'
                   : isAtCartLimit
@@ -1080,7 +1118,7 @@ export const ProductCard: React.FC<ProductCardProps> = React.memo(({
         </div>
       </div>
     </article>
-    {quickViewOverlayNode}
+    {!compact && quickViewOverlayNode}
     </>
   );
 });

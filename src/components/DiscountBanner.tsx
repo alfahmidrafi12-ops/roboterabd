@@ -32,10 +32,8 @@ interface DiscountBannerProps {
 
 const SAMPLE_ORDER_PRESETS = [2000, 4500, 8000, 15000];
 
-function maskPromoCode(code: string): string {
-  const clean = code.trim();
-  if (clean.length <= 4) return '••••';
-  return `${clean.slice(0, 5)}${'•'.repeat(Math.max(3, clean.length - 5))}`;
+function maskPromoCode(): string {
+  return '••••••••';
 }
 
 export const DiscountBanner: React.FC<DiscountBannerProps> = ({
@@ -142,16 +140,14 @@ export const DiscountBanner: React.FC<DiscountBannerProps> = ({
 
     if (isOfferBlocked) {
       playErrorSound();
-      setFormError(
-        `Promo code ${featuredPromo.code} is limited to 1 use per verified account.`
-      );
+      setFormError('This welcome offer is limited to 1 use per verified account.');
       return;
     }
 
     const trimmedName = name.trim();
     if (!trimmedName) {
       playErrorSound();
-      setFormError('Please enter your full name or university club.');
+      setFormError('Please enter your name or club.');
       return;
     }
 
@@ -160,9 +156,7 @@ export const DiscountBanner: React.FC<DiscountBannerProps> = ({
       const signedInEmail = user.email.trim().toLowerCase();
       if (!enteredEmail || enteredEmail !== signedInEmail) {
         playErrorSound();
-        setFormError(
-          'Please enter the exact email address tied to your signed-in account to claim the welcome offer.'
-        );
+        setFormError('Please enter the email tied to your signed-in account.');
         return;
       }
     }
@@ -173,9 +167,7 @@ export const DiscountBanner: React.FC<DiscountBannerProps> = ({
       if (used) {
         playErrorSound();
         setAlreadyRedeemed(true);
-        setFormError(
-          `Promo code ${featuredPromo.code} has already been used by this account or Gmail address.`
-        );
+        setFormError('This welcome offer has already been used by this account.');
         return;
       }
       playSuccessSound();
@@ -247,8 +239,8 @@ export const DiscountBanner: React.FC<DiscountBannerProps> = ({
                     Your First Order
                   </h2>
 
-                  <p className="text-xs sm:text-[13.5px] text-slate-200 leading-snug max-w-xl">
-                    Verify your signed-in Gmail or account to unlock your single-use {promoLabel} discount code instantly at checkout.
+                  <p className="text-xs sm:text-[13.5px] text-slate-200 leading-snug max-w-md">
+                    Verify your account to unlock your single-use {promoLabel} discount at checkout.
                   </p>
                 </div>
 
@@ -454,7 +446,7 @@ export const DiscountBanner: React.FC<DiscountBannerProps> = ({
                         <div className="inline-flex items-center gap-1.5 rounded-lg bg-white/[0.08] border border-white/15 px-2.5 py-1 text-slate-200">
                           <Lock className="w-3 h-3 text-[#FDE047]" />
                           <span className="font-mono text-xs font-bold tracking-wider select-none">
-                            {maskPromoCode(featuredPromo.code)}
+                            {maskPromoCode()}
                           </span>
                         </div>
                       )}
@@ -471,10 +463,10 @@ export const DiscountBanner: React.FC<DiscountBannerProps> = ({
                           </div>
                           <div>
                             <h3 className="font-hero text-sm sm:text-base font-bold text-white leading-tight">
-                              Sign In to Unlock {promoLabel} Welcome Offer
+                              Sign In to Unlock {promoLabel} Off
                             </h3>
                             <p className="text-xs text-slate-300 mt-0.5 leading-snug">
-                              Verify with your Gmail or Robotera account so your discount saves straight to checkout.
+                              Verify your account to claim at checkout.
                             </p>
                           </div>
                         </div>

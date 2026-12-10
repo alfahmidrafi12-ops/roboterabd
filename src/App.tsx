@@ -6,6 +6,7 @@ import { ArchitecturalSideRails } from './components/ArchitecturalSideRails';
 import { BestSellingSection } from './components/BestSellingSection';
 import { BlogSection } from './components/BlogSection';
 import { BrandPartnersStrip } from './components/BrandPartnersStrip';
+import { CategoryCarousel } from './components/CategoryCarousel';
 import { DiscountBanner } from './components/DiscountBanner';
 import { FeaturedCarousel } from './components/FeaturedCarousel';
 import { FooterSection } from './components/FooterSection';
@@ -57,6 +58,9 @@ const AuthModal = lazyWithRetry(() =>
 const CartDrawer = lazyWithRetry(() =>
   import('./components/CartDrawer').then((m) => ({ default: m.CartDrawer }))
 );
+const CategoryPageView = lazyWithRetry(() =>
+  import('./components/CategoryPageView').then((m) => ({ default: m.CategoryPageView }))
+);
 const CommandPalette = lazyWithRetry(() =>
   import('./components/CommandPalette').then((m) => ({ default: m.CommandPalette }))
 );
@@ -69,6 +73,11 @@ const CompareModal = lazyWithRetry(() =>
 const OrderTrackingSection = lazyWithRetry(() =>
   import('./components/OrderTrackingSection').then((m) => ({
     default: m.OrderTrackingSection,
+  }))
+);
+const OffersSpinPage = lazyWithRetry(() =>
+  import('./components/OffersSpinPage').then((m) => ({
+    default: m.OffersSpinPage,
   }))
 );
 const ProductModal = lazyWithRetry(() =>
@@ -91,16 +100,20 @@ import {
   createPriceAlert,
   createRestockAlert,
   ensureCustomerRewardBalance,
+  isPrimaryAdminUser,
   subscribeAuth,
   subscribeBanners,
   subscribeCategories,
   subscribeCustomerRewardBalance,
+  subscribeMyAdminRecord,
   subscribeProducts,
   subscribePromoCodes,
   subscribeResilient,
   subscribeSiteSettings,
   subscribeUserGiftCards,
   subscribeUserOrders,
+  subscribeUserSpinState,
+  subscribeUserSpinVouchers,
   syncUserProfile,
   testConnection,
 } from './lib/firebase';
@@ -155,6 +168,7 @@ import {
 } from './lib/visitorTracker';
 import {
   AddToCartResult,
+  AdminUser,
   AvailabilityFilter,
   BannerItem,
   BlogPost,
@@ -170,6 +184,8 @@ import {
   PromoCode,
   SiteImagesConfig,
   SortOption,
+  SpinState,
+  SpinVoucher,
   StoredOrder,
 } from './types/store';
 
@@ -257,6 +273,7 @@ function parseTrackingHash(): { isTrack: boolean; orderId: string | null } {
 type PublicRouteTarget =
   | { type: 'home' }
   | { type: 'track' }
+  | { type: 'offers' }
   | { type: 'section'; sectionId: string }
   | { type: 'category'; categoryId: string }
   | { type: 'product'; productId: string }
@@ -266,6 +283,7 @@ function parsePublicPathname(): PublicRouteTarget {
   if (typeof window === 'undefined') return { type: 'home' };
   const path = window.location.pathname.replace(/\/+$/, '') || '/';
   if (path === '/track-order') return { type: 'track' };
+  if (path === '/offers') return { type: 'offers' };
   if (path === '/shop') return { type: 'section', sectionId: 'best-selling' };
   if (path === '/just-arrived') return { type: 'section', sectionId: 'just-arrived' };
   if (path === '/bundles') return { type: 'category', categoryId: 'robotics-kits' };
@@ -293,8 +311,12 @@ function getInitialSearchQueryParam(): string {
 export default function App() {
   const initialTrack = parseTrackingHash();
   const initialPathRoute = parsePublicPathname();
-  const [activePage, setActivePage] = useState<'shop' | 'track'>(
-    initialTrack.isTrack || initialPathRoute.type === 'track' ? 'track' : 'shop'
+  const [activePage, setActivePage] = useState<'shop' | 'track' | 'offers'>(
+    initialTrack.isTrack || initialPathRoute.type === 'track'
+      ? 'track'
+      : initialPathRoute.type === 'offers'
+      ? 'offers'
+      : 'shop'
   );
   const [activeCategory, setActiveCategory] = useState<CategoryId>(
     initialPathRoute.type === 'category' ? (initialPathRoute.categoryId as CategoryId) : 'all'
@@ -498,6 +520,9 @@ export default function App() {
   const notifiedBrowserRestockRef = useRef<Record<string, number>>({});
   const [giftCards, setGiftCards] = useState<GiftCardReward[]>([]);
   const [rewardBalance, setRewardBalance] = useState<CustomerRewardBalance | null>(null);
+  const [spinState, setSpinState] = useState<SpinState | null>(null);
+  const [spinVouchers, setSpinVouchers] = useState<SpinVoucher[]>([]);
+  const [delegatedAdminRecord, setDelegatedAdminRecord] = useState<AdminUser | null>(null);
 
   const [cartItems, setCartItems] = useState<CartItem[]>(() => {
     try {
@@ -675,6 +700,9 @@ export default function App() {
       setUserOrders([]);
       setGiftCards([]);
       setRewardBalance(null);
+      setSpinState(null);
+      setSpinVouchers([]);
+      setDelegatedAdminRecord(null);
       return;
     }
 
@@ -726,12 +754,48 @@ export default function App() {
         ),
       (err) => console.error('Reward wallet sync error:', err)
     );
+    const unsubSpinState = subscribeResilient(
+      (onError, onHealthy) =>
+        subscribeUserSpinState(
+          authUser.uid,
+          (state) => {
+            onHealthy();
+            setSpinState(state);
+          },
+          (err) => {
+            console.warn('Spin quota sync error (retrying):', err);
+            onError(err);
+          }
+        ),
+      (err) => console.error('Spin quota sync error:', err)
+    );
+    const unsubSpinVouchers = subscribeResilient(
+      (onError, onHealthy) =>
+        subscribeUserSpinVouchers(
+          authUser.uid,
+          (vouchers) => {
+            onHealthy();
+            setSpinVouchers(vouchers);
+          },
+          (err) => {
+            console.warn('Spin vouchers sync error (retrying):', err);
+            onError(err);
+          }
+        ),
+      (err) => console.error('Spin vouchers sync error:', err)
+    );
+    const unsubDelegatedAdmin = subscribeMyAdminRecord(authUser, setDelegatedAdminRecord);
     return () => {
       unsubUserOrders();
       unsubUserGiftCards();
       unsubRewardBalance();
+      unsubSpinState();
+      unsubSpinVouchers();
+      unsubDelegatedAdmin();
     };
-  }, [authUser?.uid]);
+  }, [authUser]);
+
+  const isStoreAdmin = isPrimaryAdminUser(authUser) || Boolean(delegatedAdminRecord?.active);
 
   // Capture visitor IP, operator location, and exact user GPS location for admin analytics
   useEffect(() => {
@@ -782,16 +846,23 @@ export default function App() {
       setAppliedCoupon(null);
       return;
     }
+    const upperCoupon = appliedCoupon.toUpperCase();
+    const spinVoucherMatch = spinVouchers.find(
+      (v) => v.code.toUpperCase() === upperCoupon && v.userId === authUser.uid && !v.redeemed
+    );
+    if (spinVoucherMatch) {
+      return;
+    }
     const promo = promoCodes.find(
-      (p) => p.code.toUpperCase() === appliedCoupon.toUpperCase() && p.active
+      (p) => p.code.toUpperCase() === upperCoupon && p.active
     );
     const usedLocally = userOrders.some(
-      (o) => o.couponCode?.toUpperCase() === appliedCoupon.toUpperCase()
+      (o) => o.couponCode?.toUpperCase() === upperCoupon
     );
     if (!promo || usedLocally || (promo.firstOrderOnly && hasPlacedOrderBefore)) {
       setAppliedCoupon(null);
     }
-  }, [appliedCoupon, authUser, hasPlacedOrderBefore, promoCodes, userOrders]);
+  }, [appliedCoupon, authUser, hasPlacedOrderBefore, promoCodes, spinVouchers, userOrders]);
 
   // Synchronize persisted cart items with authoritative live catalog prices, images, and stock
   useEffect(() => {
@@ -960,6 +1031,13 @@ export default function App() {
         return;
       }
 
+      if (pathRoute.type === 'offers') {
+        setSelectedProduct(null);
+        setActiveCategory('all');
+        setActivePage('offers');
+        return;
+      }
+
       if (!hashIsAdmin) {
         setActivePage('shop');
       }
@@ -968,23 +1046,32 @@ export default function App() {
         setSelectedProduct(null);
         setActiveCategory(pathRoute.categoryId as CategoryId);
         window.setTimeout(() => {
-          document.getElementById('best-selling')?.scrollIntoView({ behavior: 'auto', block: 'start' });
-        }, 80);
+          window.scrollTo({ top: 0, behavior: 'auto' });
+        }, 40);
       } else if (pathRoute.type === 'section') {
         setSelectedProduct(null);
+        setActiveCategory('all');
         window.setTimeout(() => {
           document.getElementById(pathRoute.sectionId)?.scrollIntoView({ behavior: 'auto', block: 'start' });
         }, 80);
       } else if (pathRoute.type === 'guide') {
         setSelectedProduct(null);
+        setActiveCategory('all');
         setDeepLinkGuideId(pathRoute.guideId);
         window.setTimeout(() => {
           document.getElementById('lab-guides')?.scrollIntoView({ behavior: 'auto', block: 'start' });
         }, 80);
       } else if (pathRoute.type === 'product') {
+        setDeepLinkGuideId(null);
+        setActiveGuide(null);
         setDeepLinkProductId(pathRoute.productId);
       } else {
+        setDeepLinkGuideId(null);
+        setActiveGuide(null);
         setSelectedProduct(null);
+        if (cleanPath === '/' || cleanPath === '/shop') {
+          setActiveCategory('all');
+        }
         if (urlSearchQuery) {
           window.setTimeout(() => {
             document.getElementById('best-selling')?.scrollIntoView({ behavior: 'auto', block: 'start' });
@@ -1213,6 +1300,8 @@ export default function App() {
     if (typeof window !== 'undefined' && window.location.pathname.startsWith('/product/')) {
       if (activePage === 'track') {
         syncPublicUrl('/track-order');
+      } else if (activePage === 'offers') {
+        syncPublicUrl('/offers');
       } else if (activeCategory !== 'all') {
         syncPublicUrl(`/category/${encodeURIComponent(activeCategory)}`);
       } else if (searchQuery.trim()) {
@@ -1240,9 +1329,22 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  const openOffersPage = () => {
+    playTapSound();
+    setSelectedProduct(null);
+    setActiveCategory('all');
+    setActivePage('offers');
+    syncPublicUrl('/offers');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
   const scrollToSection = (sectionId?: string) => {
     if (sectionId === 'order-tracking') {
       openTrackingPage();
+      return;
+    }
+    if (sectionId === 'offers') {
+      openOffersPage();
       return;
     }
     const sectionRouteMap: Record<string, string> = {
@@ -1250,9 +1352,12 @@ export default function App() {
       'just-arrived': '/just-arrived',
       'lab-guides': '/guides',
     };
-    const wasTrackPage = activePage !== 'shop';
-    if (wasTrackPage) {
+    const wasOtherView = activePage !== 'shop' || activeCategory !== 'all';
+    if (activePage !== 'shop') {
       setActivePage('shop');
+    }
+    if (activeCategory !== 'all') {
+      setActiveCategory('all');
     }
     if (!sectionId) {
       setActiveCategory('all');
@@ -1272,8 +1377,8 @@ export default function App() {
         el.scrollIntoView({ behavior: 'smooth', block: 'start' });
       }
     };
-    if (wasTrackPage) {
-      window.setTimeout(runScroll, 50);
+    if (wasOtherView) {
+      window.setTimeout(runScroll, 60);
     } else {
       runScroll();
     }
@@ -1281,25 +1386,31 @@ export default function App() {
 
   const handleSelectCategory = (categoryId: CategoryId, shouldScroll = true) => {
     playTapSound();
+    const wasTrackPage = activePage !== 'shop';
+    const wasInCategoryPage = activeCategory !== 'all';
+    if (wasTrackPage) {
+      setActivePage('shop');
+    }
     setActiveCategory(categoryId);
     if (categoryId === 'all') {
-      syncPublicUrl('/shop');
-    } else {
-      syncPublicUrl(`/category/${encodeURIComponent(categoryId)}`);
+      syncPublicUrl('/');
+      if (shouldScroll || wasInCategoryPage) {
+        window.setTimeout(() => {
+          if (wasInCategoryPage) {
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          } else {
+            document.getElementById('best-selling')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          }
+        }, 50);
+      }
+      return;
     }
+
+    syncPublicUrl(`/category/${encodeURIComponent(categoryId)}`);
     if (shouldScroll) {
-      const wasTrackPage = activePage !== 'shop';
-      if (wasTrackPage) {
-        setActivePage('shop');
-      }
-      const runScroll = () => {
-        document.getElementById('best-selling')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      };
-      if (wasTrackPage) {
-        window.setTimeout(runScroll, 50);
-      } else {
-        runScroll();
-      }
+      window.setTimeout(() => {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }, 40);
     }
   };
 
@@ -1904,6 +2015,11 @@ export default function App() {
       return;
     }
 
+    if (activePage === 'offers') {
+      applyDocumentSeo(buildSectionSeo('/offers'));
+      return;
+    }
+
     if (activeCategory !== 'all') {
       const catName = categoryLabels[activeCategory] || activeCategory;
       const count = products.filter((p) => p.category === activeCategory).length;
@@ -2010,6 +2126,71 @@ export default function App() {
               />
             </Suspense>
           </div>
+        ) : activePage === 'offers' ? (
+          <div data-scroll-section className="scroll-reveal-section is-revealed min-[1500px]:pointer-events-none">
+            <Suspense
+              fallback={
+                <div className="min-h-[60vh] flex items-center justify-center text-xs font-mono uppercase tracking-[0.16em] text-[#64748B]">
+                  Loading Offers &amp; Spin Wheel...
+                </div>
+              }
+            >
+              <OffersSpinPage
+                user={authUser}
+                isAdmin={isStoreAdmin}
+                promoCodes={promoCodes}
+                spinState={spinState}
+                spinVouchers={spinVouchers}
+                appliedCoupon={appliedCoupon}
+                onBack={() => scrollToSection()}
+                onOpenAuth={() => setAuthModalOpen(true)}
+                onApplyCouponAndOpenCart={(code) => {
+                  if (!authUser) {
+                    setAuthModalOpen(true);
+                    return;
+                  }
+                  setAppliedCoupon(code);
+                  setStartInCheckout(false);
+                  setCartOpen(true);
+                }}
+              />
+            </Suspense>
+          </div>
+        ) : activeCategory !== 'all' ? (
+          <div data-scroll-section className="scroll-reveal-section is-revealed min-[1500px]:pointer-events-none">
+            <Suspense
+              fallback={
+                <div className="min-h-[60vh] flex items-center justify-center text-xs font-mono uppercase tracking-[0.16em] text-[#64748B]">
+                  Loading Category...
+                </div>
+              }
+            >
+              <CategoryPageView
+                category={
+                  categories.find((c) => c.id === activeCategory) ?? {
+                    id: activeCategory,
+                    name: categoryLabels[activeCategory] || activeCategory,
+                    countLabel: `${filteredCatalog.length} Items`,
+                    artwork: 'none',
+                  }
+                }
+                products={filteredCatalog}
+                language={language}
+                searchQuery={searchQuery}
+                wishlistIds={wishlistIds}
+                compareIds={compareIds}
+                cartQtyByProductId={defaultVariantCartQtyByProductId}
+                restockWatchedIds={restockWatchedIds}
+                onBack={() => handleSelectCategory('all')}
+                onClearSearch={() => setSearchQuery('')}
+                onToggleWishlist={handleToggleWishlist}
+                onToggleCompare={handleToggleCompare}
+                onAddToCart={handleAddToCart}
+                onOpenDetail={openProductDetail}
+                onRequestRestockAlert={openProductDetail}
+              />
+            </Suspense>
+          </div>
         ) : (
           <>
             {!gpsBarDismissed &&
@@ -2078,7 +2259,15 @@ export default function App() {
                 products={products}
                 onSelectCategory={handleSelectCategory}
                 onSelectProduct={openProductDetail}
-                onOpenOffer={() => scrollToSection('first-order')}
+                onOpenOffer={openOffersPage}
+              />
+            </div>
+
+            <div data-scroll-section className="scroll-reveal-section is-revealed hidden md:block min-[1500px]:pointer-events-none">
+              <CategoryCarousel
+                categories={categories}
+                activeCategory={activeCategory}
+                onSelectCategory={handleSelectCategory}
               />
             </div>
 
@@ -2113,7 +2302,7 @@ export default function App() {
                 restockWatchedIds={restockWatchedIds}
                 photoSearchState={photoSearchState}
                 onClearPhotoSearch={handleClearPhotoSearch}
-                onSelectCategory={(catId) => handleSelectCategory(catId, false)}
+                onSelectCategory={(catId) => handleSelectCategory(catId, catId !== 'all')}
                 onToggleCompatibleMcu={handleToggleCompatibleMcu}
                 onClearCompatibleMcus={() => setCompatibleMcus([])}
                 onSearchChange={setSearchQuery}
@@ -2324,6 +2513,9 @@ export default function App() {
                 categoryLabels[activeSelectedProduct.category] ||
                 activeSelectedProduct.categoryLabel
               }
+              categoryLabels={categoryLabels}
+              wishlistIds={wishlistIds}
+              restockWatchedIds={restockWatchedIds}
               isWishlisted={wishlistIds.includes(activeSelectedProduct.id)}
               defaultEmail={authUser?.email}
               watchedAlert={
@@ -2356,6 +2548,7 @@ export default function App() {
             cartPulseKey={cartPulseTick}
             recommendedProducts={products}
             promoCodes={promoCodes}
+            spinVouchers={spinVouchers}
             userOrders={userOrders}
             availableGiftCards={giftCards}
             rewardBalance={rewardBalance}

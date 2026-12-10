@@ -23,15 +23,20 @@ service cloud.firestore {
     }
 
     function isVerifiedUser() {
-      return isSignedIn() && request.auth.token.email_verified == true;
+      return isSignedIn()
+        && ('email_verified' in request.auth.token)
+        && request.auth.token.email_verified == true;
     }
 
     function isPrimaryAdmin() {
-      return isVerifiedUser() && request.auth.token.email == 'alfahmidrafi03@gmail.com';
+      return isVerifiedUser()
+        && ('email' in request.auth.token)
+        && request.auth.token.email == 'alfahmidrafi03@gmail.com';
     }
 
     function isDelegatedAdmin() {
       return isVerifiedUser()
+        && ('email' in request.auth.token)
         && request.auth.token.email != null
         && exists(/databases/$(database)/documents/admins/$(request.auth.uid))
         && get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.active == true
@@ -60,7 +65,7 @@ service cloud.firestore {
           'id', 'name', 'countLabel', 'artwork', 'order', 'active', 'updatedAt'
         ])
         && data.keys().hasOnly([
-          'id', 'name', 'countLabel', 'artwork', 'imageUrl', 'order', 'active', 'updatedAt'
+          'id', 'name', 'countLabel', 'artwork', 'imageUrl', 'bannerImageUrl', 'order', 'active', 'updatedAt'
         ])
         && isValidId(data.id)
         && data.id != 'all'
@@ -68,6 +73,7 @@ service cloud.firestore {
         && data.countLabel is string && data.countLabel.size() >= 1 && data.countLabel.size() <= 40
         && data.artwork is string && data.artwork.size() >= 1 && data.artwork.size() <= 40
         && (!('imageUrl' in data) || isValidImageUrl(data.imageUrl))
+        && (!('bannerImageUrl' in data) || isValidImageUrl(data.bannerImageUrl))
         && data.order is number && data.order >= 0 && data.order <= 1000
         && data.active is bool
         && data.updatedAt == request.time;
@@ -424,7 +430,7 @@ service cloud.firestore {
         && isValidCategory(incoming())
         && incoming().id == existing().id
         && incoming().diff(existing()).affectedKeys().hasOnly([
-          'name', 'countLabel', 'artwork', 'imageUrl', 'order', 'active', 'updatedAt'
+          'name', 'countLabel', 'artwork', 'imageUrl', 'bannerImageUrl', 'order', 'active', 'updatedAt'
         ]);
       allow delete: if isAdmin() && isValidId(categoryId);
     }
@@ -501,11 +507,22 @@ service cloud.firestore {
           || (
             isSignedIn()
             && isValidPromoCodeId(incoming().couponCode)
-            && hasActivePromoCodeOrDefault(incoming().couponCode)
-            && existsAfter(/databases/$(database)/documents/promo_redemptions/$(incoming().couponCode + '__u__' + request.auth.uid))
             && (
-              request.auth.token.email == null
-              || existsAfter(/databases/$(database)/documents/promo_redemptions/$(emailRedemptionDocId(incoming().couponCode, request.auth.token.email)))
+              (
+                hasActivePromoCodeOrDefault(incoming().couponCode)
+                && existsAfter(/databases/$(database)/documents/promo_redemptions/$(incoming().couponCode + '__u__' + request.auth.uid))
+                && (
+                  !('email' in request.auth.token)
+                  || request.auth.token.email == null
+                  || existsAfter(/databases/$(database)/documents/promo_redemptions/$(emailRedemptionDocId(incoming().couponCode, request.auth.token.email)))
+                )
+              ) || (
+                exists(/databases/$(database)/documents/spin_vouchers/$(incoming().couponCode))
+                && get(/databases/$(database)/documents/spin_vouchers/$(incoming().couponCode)).data.userId == request.auth.uid
+                && get(/databases/$(database)/documents/spin_vouchers/$(incoming().couponCode)).data.redeemed == false
+                && getAfter(/databases/$(database)/documents/spin_vouchers/$(incoming().couponCode)).data.redeemed == true
+                && getAfter(/databases/$(database)/documents/spin_vouchers/$(incoming().couponCode)).data.redeemedOrderId == orderId
+              )
             )
           )
         )
@@ -1209,6 +1226,157 @@ service cloud.firestore {
           'status', 'estimatedBdt', 'notes', 'updatedAt'
         ]);
       allow delete: if isAdmin() && isValidId(quoteId);
+    }
+
+    function isValidSpinState(data) {
+      return data.keys().hasAll([
+          'userId', 'year', 'month', 'spinsThisMonth', 'lastSpinAt', 'totalSpins', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId', 'year', 'month', 'spinsThisMonth', 'lastSpinAt',
+          'lastOutcome', 'lastWonVoucherCode', 'totalSpins', 'updatedAt'
+        ])
+        && isValidId(data.userId)
+        && data.year is int && data.year >= 2024 && data.year <= 2100
+        && data.month is int && data.month >= 1 && data.month <= 12
+        && data.spinsThisMonth is int && data.spinsThisMonth >= 1 && data.spinsThisMonth <= 100000
+        && data.totalSpins is int && data.totalSpins >= 1 && data.totalSpins <= 100000
+        && data.lastSpinAt is timestamp
+        && (!('lastOutcome' in data) || data.lastOutcome in ['won', 'nothing'])
+        && (!('lastWonVoucherCode' in data) || isValidPromoCodeId(data.lastWonVoucherCode))
+        && data.updatedAt is timestamp;
+    }
+
+    // Per-account spin wheel quota & strict 15-day cooldown state (max 2 spins per month)
+    match /spin_states/{userId} {
+      allow get: if isValidId(userId) && ((isSignedIn() && request.auth.uid == userId) || isAdmin());
+      allow list: if (isSignedIn() && existing().userId == request.auth.uid) || isAdmin();
+      allow create: if isValidId(userId)
+        && isSignedIn()
+        && request.auth.uid == userId
+        && isValidSpinState(incoming())
+        && incoming().userId == userId
+        && incoming().spinsThisMonth == 1
+        && incoming().totalSpins == 1
+        && incoming().year == (request.time + duration.value(6, 'h')).year()
+        && incoming().month == (request.time + duration.value(6, 'h')).month()
+        && incoming().lastSpinAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isValidSpinState(incoming())
+        && incoming().userId == existing().userId
+        && (
+          isAdmin() || (
+            isSignedIn()
+            && request.auth.uid == userId
+            && incoming().year == (request.time + duration.value(6, 'h')).year()
+            && incoming().month == (request.time + duration.value(6, 'h')).month()
+            && incoming().lastSpinAt == request.time
+            && incoming().updatedAt == request.time
+            && incoming().totalSpins == existing().totalSpins + 1
+            && request.time >= existing().lastSpinAt + duration.value(15, 'd')
+            && (
+              (
+                incoming().year == existing().year
+                && incoming().month == existing().month
+                && existing().spinsThisMonth < 2
+                && incoming().spinsThisMonth == existing().spinsThisMonth + 1
+              ) || (
+                (incoming().year != existing().year || incoming().month != existing().month)
+                && incoming().spinsThisMonth == 1
+              )
+            )
+          )
+        );
+      allow delete: if isAdmin() && isValidId(userId);
+    }
+
+    function isValidSpinVoucher(data) {
+      return data.keys().hasAll([
+          'code', 'userId', 'sourcePromoCode', 'discountType', 'discountValue',
+          'description', 'redeemed', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'code', 'userId', 'sourcePromoCode', 'discountType', 'discountValue',
+          'minOrderAmount', 'maxDiscountAmount', 'description',
+          'redeemed', 'redeemedOrderId', 'redeemedAt', 'createdAt'
+        ])
+        && isValidPromoCodeId(data.code)
+        && isValidId(data.userId)
+        && isValidPromoCodeId(data.sourcePromoCode)
+        && data.discountType in ['percent', 'flat']
+        && data.discountValue is number
+        && (
+          (data.discountType == 'percent' && data.discountValue >= 1 && data.discountValue <= 90) ||
+          (data.discountType == 'flat' && data.discountValue >= 1 && data.discountValue <= 500000)
+        )
+        && (!('minOrderAmount' in data) || (data.minOrderAmount is number && data.minOrderAmount >= 0 && data.minOrderAmount <= 5000000))
+        && (!('maxDiscountAmount' in data) || (data.maxDiscountAmount is number && data.maxDiscountAmount >= 1 && data.maxDiscountAmount <= 5000000))
+        && data.description is string && data.description.size() >= 1 && data.description.size() <= 160
+        && data.redeemed is bool
+        && (!('redeemedOrderId' in data) || (isValidId(data.redeemedOrderId) && data.redeemedOrderId.size() <= 40))
+        && (!('redeemedAt' in data) || (data.redeemedAt is string && data.redeemedAt.size() <= 80))
+        && data.createdAt is timestamp;
+    }
+
+    function matchesSourcePromoTerms(voucher) {
+      return (
+        !exists(/databases/$(database)/documents/promo_codes/$(voucher.sourcePromoCode))
+        && voucher.sourcePromoCode == 'ROBOTERA15'
+        && voucher.discountType == 'percent'
+        && voucher.discountValue == 15
+      ) || (
+        exists(/databases/$(database)/documents/promo_codes/$(voucher.sourcePromoCode))
+        && get(/databases/$(database)/documents/promo_codes/$(voucher.sourcePromoCode)).data.active == true
+        && get(/databases/$(database)/documents/promo_codes/$(voucher.sourcePromoCode)).data.discountType == voucher.discountType
+        && get(/databases/$(database)/documents/promo_codes/$(voucher.sourcePromoCode)).data.discountValue == voucher.discountValue
+      );
+    }
+
+    // Single-use promo vouchers won from spinning, strictly locked to winning account
+    match /spin_vouchers/{code} {
+      allow get: if isValidPromoCodeId(code) && (
+        (isSignedIn() && existing().userId == request.auth.uid) || isAdmin()
+      );
+      allow list: if (isSignedIn() && existing().userId == request.auth.uid) || isAdmin();
+      allow create: if isValidPromoCodeId(code)
+        && isSignedIn()
+        && isValidSpinVoucher(incoming())
+        && incoming().code == code
+        && incoming().userId == request.auth.uid
+        && incoming().redeemed == false
+        && !('redeemedOrderId' in incoming())
+        && !('redeemedAt' in incoming())
+        && incoming().createdAt == request.time
+        && matchesSourcePromoTerms(incoming())
+        && existsAfter(/databases/$(database)/documents/spin_states/$(request.auth.uid))
+        && getAfter(/databases/$(database)/documents/spin_states/$(request.auth.uid)).data.lastSpinAt == request.time
+        && getAfter(/databases/$(database)/documents/spin_states/$(request.auth.uid)).data.lastOutcome == 'won'
+        && getAfter(/databases/$(database)/documents/spin_states/$(request.auth.uid)).data.lastWonVoucherCode == code;
+      allow update: if isValidPromoCodeId(code)
+        && isValidSpinVoucher(incoming())
+        && incoming().code == existing().code
+        && incoming().userId == existing().userId
+        && incoming().sourcePromoCode == existing().sourcePromoCode
+        && incoming().discountType == existing().discountType
+        && incoming().discountValue == existing().discountValue
+        && incoming().createdAt == existing().createdAt
+        && (
+          isAdmin() || (
+            isSignedIn()
+            && existing().userId == request.auth.uid
+            && existing().redeemed == false
+            && incoming().redeemed == true
+            && ('redeemedOrderId' in incoming())
+            && existsAfter(/databases/$(database)/documents/orders/$(incoming().redeemedOrderId))
+            && getAfter(/databases/$(database)/documents/orders/$(incoming().redeemedOrderId)).data.userId == request.auth.uid
+            && getAfter(/databases/$(database)/documents/orders/$(incoming().redeemedOrderId)).data.couponCode == code
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'redeemed', 'redeemedOrderId', 'redeemedAt'
+            ])
+          )
+        );
+      allow delete: if isAdmin() && isValidPromoCodeId(code);
     }
   }
 }

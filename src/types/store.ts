@@ -37,6 +37,7 @@ export interface CategoryItem {
   countLabel: string;
   artwork: ArtworkKind;
   imageUrl?: string;
+  bannerImageUrl?: string;
   order?: number;
   active?: boolean;
 }
@@ -226,6 +227,35 @@ export interface PromoRedemption {
   emailLower?: string;
   canonicalEmail?: string;
   orderId: string;
+  createdAt: unknown;
+}
+
+export type SpinOutcome = 'won' | 'nothing';
+
+export interface SpinState {
+  userId: string;
+  year: number;
+  month: number;
+  spinsThisMonth: number;
+  lastSpinAt: unknown;
+  lastOutcome?: SpinOutcome;
+  lastWonVoucherCode?: string;
+  totalSpins: number;
+  updatedAt?: unknown;
+}
+
+export interface SpinVoucher {
+  code: string;
+  userId: string;
+  sourcePromoCode: string;
+  discountType: PromoDiscountType;
+  discountValue: number;
+  minOrderAmount?: number;
+  maxDiscountAmount?: number;
+  description: string;
+  redeemed: boolean;
+  redeemedOrderId?: string;
+  redeemedAt?: string;
   createdAt: unknown;
 }
 

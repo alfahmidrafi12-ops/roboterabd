@@ -118,9 +118,9 @@ export const MakerDealsStrip: React.FC<MakerDealsStripProps> = React.memo(({
                   }
                 }}
                 aria-label={`View deal for ${product.name}`}
-                className="relative bg-white border border-slate-200/80 rounded-2xl p-2.5 flex items-center gap-2 shadow-[0_2px_10px_-6px_rgba(7,26,61,0.08)] active:scale-[0.985] transition-transform cursor-pointer"
+                className="relative bg-white border border-slate-200/90 hover:border-[#087BFF]/55 rounded-2xl p-2.5 flex items-center gap-2.5 shadow-[0_3px_12px_-6px_rgba(7,26,61,0.09)] active:scale-[0.985] transition-all cursor-pointer"
               >
-                <div className="w-14 h-14 rounded-xl bg-[#F6F8FC] border border-slate-100 p-1 shrink-0 flex items-center justify-center overflow-hidden">
+                <div className="w-14 h-14 rounded-xl bg-[#F5F8FC] border border-slate-200/70 p-1.5 shrink-0 flex items-center justify-center overflow-hidden">
                   {hasImage ? (
                     <img
                       src={product.imageUrl}
@@ -135,12 +135,19 @@ export const MakerDealsStrip: React.FC<MakerDealsStripProps> = React.memo(({
                   )}
                 </div>
 
-                <div className="min-w-0 flex-1 pr-1">
+                <div className="min-w-0 flex-1 pr-0.5">
                   <div className="flex items-center justify-between gap-1">
-                    <span className="inline-flex items-center gap-0.5 text-[9.5px] font-bold uppercase tracking-wider text-[#64748B]">
-                      <Tag className="w-2.5 h-2.5 text-[#087BFF]" />
-                      <span>DEAL</span>
-                    </span>
+                    <div className="inline-flex items-center gap-1">
+                      <span className="inline-flex items-center gap-0.5 text-[9.5px] font-bold uppercase tracking-wider text-[#64748B]">
+                        <Tag className="w-2.5 h-2.5 text-[#FF7A00]" />
+                        <span>DEAL</span>
+                      </span>
+                      {discountPct > 0 && (
+                        <span className="inline-block font-mono text-[9.5px] font-extrabold px-1.5 py-0.5 bg-[#FDE047] text-[#071A3D] rounded tabular-nums leading-none">
+                          -{discountPct}%
+                        </span>
+                      )}
+                    </div>
                     {onToggleWishlist && (
                       <button
                         type="button"
@@ -155,7 +162,7 @@ export const MakerDealsStrip: React.FC<MakerDealsStripProps> = React.memo(({
                             ? `Remove ${product.name} from wishlist`
                             : `Save ${product.name} to wishlist`
                         }
-                        className={`w-5 h-5 rounded-full flex items-center justify-center border transition-colors ${
+                        className={`w-5 h-5 rounded-full flex items-center justify-center border transition-colors shrink-0 ${
                           isWishlisted
                             ? 'bg-[#071A3D] border-[#071A3D] text-white'
                             : 'bg-[#F8FAFC] border-slate-200 text-[#64748B]'
@@ -169,25 +176,20 @@ export const MakerDealsStrip: React.FC<MakerDealsStripProps> = React.memo(({
                     )}
                   </div>
 
-                  <div className="mt-0.5">
-                    {discountPct > 0 ? (
-                      <span className="inline-block font-mono text-[10px] font-extrabold px-1.5 py-0.5 bg-[#FDE047] text-[#071A3D] rounded tabular-nums leading-none">
-                        -{discountPct}%
-                      </span>
-                    ) : (
-                      <span className="inline-block font-mono text-[9.5px] font-extrabold px-1.5 py-0.5 bg-[#FDE047] text-[#071A3D] rounded uppercase leading-none">
-                        PICK
-                      </span>
-                    )}
-                  </div>
-
-                  <h3 className="mt-1 font-hero text-[11.5px] font-semibold text-[#1E293B] leading-[1.22] line-clamp-2">
+                  <h3 className="mt-1 font-hero text-[11.5px] font-semibold text-[#071A3D] leading-[1.24] line-clamp-2">
                     {product.name}
                   </h3>
 
-                  <p className="mt-0.5 font-mono text-[13.5px] font-extrabold text-[#071A3D] tabular-nums leading-tight">
-                    ৳{product.price.toLocaleString('en-IN')}
-                  </p>
+                  <div className="mt-1 flex items-baseline gap-1.5">
+                    <p className="font-mono text-[13.5px] font-extrabold text-[#071A3D] tabular-nums leading-tight">
+                      ৳{product.price.toLocaleString('en-IN')}
+                    </p>
+                    {product.originalPrice && product.originalPrice > product.price && (
+                      <span className="font-mono text-[10px] text-slate-400 line-through tabular-nums truncate">
+                        ৳{product.originalPrice.toLocaleString('en-IN')}
+                      </span>
+                    )}
+                  </div>
                 </div>
               </div>
             );

@@ -47,7 +47,7 @@ export interface HeaderPhotoSearchState {
 }
 
 interface HeaderProps {
-  activePage?: 'shop' | 'track';
+  activePage?: 'shop' | 'track' | 'offers';
   language?: StoreLanguage;
   categories?: CategoryItem[];
   activeCategory?: CategoryId;
@@ -677,10 +677,10 @@ export const Header: React.FC<HeaderProps> = ({
               )}
             </div>
 
-            {/* Zone 3: Mobile Compact Search+Photo + Right-Side Wishlist, Account, Cart */}
-            <div className="flex items-center justify-end flex-1 md:flex-none gap-1.5 md:gap-2.5 min-w-0 shrink-0">
-              {/* Mobile Compact Search & Photo Trigger */}
-              <div className="md:hidden flex items-center gap-1 flex-1 justify-end min-w-0">
+            {/* Zone 3: Mobile Compact Search Icon + Right-Side Wishlist, Account, Cart */}
+            <div className="flex items-center justify-end gap-1.5 md:gap-2.5 shrink-0">
+              {/* Mobile Search Icon Button Only (no camera icon) */}
+              <div className="md:hidden flex items-center shrink-0">
                 <button
                   type="button"
                   onClick={() => {
@@ -689,7 +689,7 @@ export const Header: React.FC<HeaderProps> = ({
                   }}
                   aria-label="Toggle product search"
                   aria-expanded={mobileSearchOpen}
-                  className={`motion-press h-9 flex-1 max-w-[150px] px-2.5 rounded-xl inline-flex items-center justify-start gap-1.5 border transition-colors ${
+                  className={`motion-press w-9 h-9 rounded-xl inline-flex items-center justify-center border transition-colors shrink-0 ${
                     mobileSearchOpen || hasActiveSearchFilters
                       ? 'text-[#087BFF] bg-[#EFF6FF] border-[#087BFF]/45'
                       : 'bg-[#F3F7FC] border-slate-200/90 text-[#071A3D]'
@@ -699,24 +699,6 @@ export const Header: React.FC<HeaderProps> = ({
                     <X className="w-4 h-4 shrink-0" />
                   ) : (
                     <Search className="w-4 h-4 text-[#087BFF] shrink-0" />
-                  )}
-                  <span className="text-[12px] font-medium text-[#64748B] truncate">
-                    Search...
-                  </span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={triggerPhotoPicker}
-                  disabled={photoSearchState?.loading}
-                  aria-label="Search by photo"
-                  title="Search by photo"
-                  className="motion-press w-9 h-9 rounded-xl bg-[#F3F7FC] border border-slate-200/90 text-[#071A3D] hover:text-[#087BFF] inline-flex items-center justify-center shrink-0"
-                >
-                  {photoSearchState?.loading ? (
-                    <Loader2 className="w-4 h-4 animate-spin text-[#087BFF]" />
-                  ) : (
-                    <Camera className="w-4 h-4" />
                   )}
                 </button>
               </div>
@@ -844,9 +826,13 @@ export const Header: React.FC<HeaderProps> = ({
                   type="button"
                   onClick={() => {
                     playTapSound();
-                    onNavigateSection('first-order');
+                    onNavigateSection('offers');
                   }}
-                  className="motion-press h-8 px-3.5 rounded-full bg-[#071A3D] hover:bg-[#0B2350] text-white text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer shadow-2xs"
+                  className={`motion-press h-8 px-3.5 rounded-full text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer shadow-2xs transition-colors ${
+                    activePage === 'offers'
+                      ? 'bg-[#087BFF] text-white'
+                      : 'bg-[#071A3D] hover:bg-[#0B2350] text-white'
+                  }`}
                 >
                   <Tag className="w-3.5 h-3.5 text-[#FDE047]" />
                   <span>Offers</span>
@@ -1072,42 +1058,26 @@ export const Header: React.FC<HeaderProps> = ({
           >
             <div className="max-w-[1440px] mx-auto px-3.5 py-3.5 space-y-3">
               <form onSubmit={handleSearchSubmit} className="flex flex-col gap-2.5">
-                <div className="flex items-center gap-2">
-                  <div className="relative flex-1 flex items-center bg-[#F5F8FC] border border-slate-200/90 rounded-xl px-3 h-10 focus-within:bg-white focus-within:ring-2 focus-within:ring-[#087BFF] focus-within:border-[#087BFF] transition-colors">
-                    <Search className="w-4 h-4 text-[#64748B] shrink-0 mr-2" />
-                    <input
-                      type="text"
-                      value={searchQuery}
-                      onChange={(e) => onSearchChange(e.target.value)}
-                      placeholder={t(language, 'nav.searchPlaceholder')}
-                      autoFocus
-                      className="w-full bg-transparent text-base text-[#071A3D] placeholder:text-slate-400 focus:outline-none"
-                    />
-                    {searchQuery && (
-                      <button
-                        type="button"
-                        onClick={() => onSearchChange('')}
-                        aria-label="Clear search query"
-                        className="text-slate-400 hover:text-[#071A3D] p-1"
-                      >
-                        <X className="w-3.5 h-3.5" />
-                      </button>
-                    )}
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={triggerPhotoPicker}
-                    disabled={photoSearchState?.loading}
-                    className="h-10 px-3 rounded-xl border border-slate-200 bg-[#F5F8FC] hover:bg-[#EFF6FF] text-[#071A3D] text-xs font-semibold inline-flex items-center gap-1.5 shrink-0"
-                  >
-                    {photoSearchState?.loading ? (
-                      <Loader2 className="w-4 h-4 animate-spin text-[#087BFF]" />
-                    ) : (
-                      <Camera className="w-4 h-4" />
-                    )}
-                    <span>Photo</span>
-                  </button>
+                <div className="relative flex items-center bg-[#F5F8FC] border border-slate-200/90 rounded-xl px-3 h-10 focus-within:bg-white focus-within:ring-2 focus-within:ring-[#087BFF] focus-within:border-[#087BFF] transition-colors">
+                  <Search className="w-4 h-4 text-[#64748B] shrink-0 mr-2" />
+                  <input
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => onSearchChange(e.target.value)}
+                    placeholder={t(language, 'nav.searchPlaceholder')}
+                    autoFocus
+                    className="w-full bg-transparent text-base text-[#071A3D] placeholder:text-slate-400 focus:outline-none"
+                  />
+                  {searchQuery && (
+                    <button
+                      type="button"
+                      onClick={() => onSearchChange('')}
+                      aria-label="Clear search query"
+                      className="text-slate-400 hover:text-[#071A3D] p-1"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
                 </div>
 
                 {/* Price Range & Availability Controls */}

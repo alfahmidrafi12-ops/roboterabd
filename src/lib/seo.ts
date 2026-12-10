@@ -555,6 +555,27 @@ export function buildSectionSeo(pathname: string, searchQuery?: string): Documen
     };
   }
 
+  if (cleanPath === '/offers') {
+    const title = 'Offer Spin Wheel & Promo Codes | Robotera BD';
+    const description =
+      'Spin the Robotera BD Offer Wheel for single-use account promo codes and explore active electronics discounts across Bangladesh.';
+    return {
+      title,
+      description,
+      canonicalPath: '/offers',
+      ogType: 'website',
+      imageUrl: DEFAULT_OG_IMAGE,
+      imageAlt: 'Robotera BD Offer Spin Wheel and Promo Codes',
+      jsonLd: buildSectionJsonLd(
+        'WebPage',
+        `${CANONICAL_ORIGIN}/offers`,
+        title,
+        description,
+        'Offer Spin & Promo Vault'
+      ),
+    };
+  }
+
   return {
     ...HOME_SEO,
     jsonLd: null,

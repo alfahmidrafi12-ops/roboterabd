@@ -32,7 +32,7 @@ export const DEFAULT_SITE_SETTINGS: SiteImagesConfig = {
   newsTickerItems: [
     'NEW ARRIVAL: ESP32-S3 WROOM-1 N16R8 & Raspberry Pi 5 (8GB) stocked in Dhaka',
     'NATIONWIDE DISPATCH: Inside Dhaka ৳80 (2–3 Days) · Outside Dhaka ৳150 (2–4 Days)',
-    'FIRST ORDER OFFER: Apply promo code ROBOTERA15 at checkout for 15% hardware savings',
+    'SPIN & WIN: Spin the mystery offer wheel to unlock a secret account discount',
     'LAB SUPPORT: Free pinout & wiring guidance via WhatsApp for university robotics teams',
   ],
   promoLeftImageUrl: '',

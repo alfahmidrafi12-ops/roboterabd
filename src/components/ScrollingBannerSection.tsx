@@ -139,8 +139,8 @@ export const ScrollingBannerSection: React.FC<ScrollingBannerSectionProps> = ({
       ? `-${currentPromo.discountValue}%`
       : `-৳${currentPromo.discountValue.toLocaleString('en-IN')}`;
   const promoHeadline = currentPromo.firstOrderOnly
-    ? 'First-order offer'
-    : `Use ${currentPromo.code}`;
+    ? 'First-Order Mystery Offer'
+    : 'Spin & Win Offer';
 
   const handleBannerActivate = () => {
     if (!activeBanner) return;
@@ -199,8 +199,8 @@ export const ScrollingBannerSection: React.FC<ScrollingBannerSectionProps> = ({
               <p className="font-hero text-[12.5px] font-extrabold text-[#071A3D] truncate leading-tight">
                 {promoHeadline}
               </p>
-              <p className="font-mono text-[9.5px] font-semibold text-[#475569] truncate leading-tight">
-                Code: <span className="text-[#071A3D] font-bold">{currentPromo.code}</span>
+              <p className="text-[10.5px] font-medium text-[#475569] truncate leading-tight">
+                Spin to unlock secret discount
               </p>
             </div>
           </div>
@@ -241,7 +241,7 @@ export const ScrollingBannerSection: React.FC<ScrollingBannerSectionProps> = ({
                   alt={activeBanner.title || 'Featured Robotics Campaign'}
                   referrerPolicy="no-referrer"
                   decoding="async"
-                  className="animate-fade-in w-full h-auto max-h-[260px] object-contain mx-auto block"
+                  className="animate-fade-in w-full h-auto block"
                 />
               </button>
             ) : (
@@ -331,11 +331,7 @@ export const ScrollingBannerSection: React.FC<ScrollingBannerSectionProps> = ({
               <strong className="font-hero font-extrabold">{promoHeadline}</strong>
               <span className="mx-2 text-amber-400">·</span>
               <span className="text-xs font-medium text-[#334155]">
-                Apply code{' '}
-                <strong className="font-mono text-[#071A3D] bg-white px-1.5 py-0.5 rounded border border-[#071A3D]/20">
-                  {currentPromo.code}
-                </strong>{' '}
-                at checkout · Cash on delivery · 7-day replacement warranty
+                Spin the wheel to reveal a single-use account discount
               </span>
             </p>
           </div>
@@ -356,21 +352,21 @@ export const ScrollingBannerSection: React.FC<ScrollingBannerSectionProps> = ({
         </div>
 
         {/* 2. Main Row: Wide Banner Carousel Left (8/9 cols) + 2 Stacked Horizontal Deals Right (4/3 cols) */}
-        <div className="grid grid-cols-12 gap-4 lg:gap-5 items-stretch">
+        <div className="grid grid-cols-12 gap-4 lg:gap-5 items-stretch md:h-[296px] lg:h-[328px]">
           {/* Left Wide Rounded Banner Carousel */}
           <div
             onMouseEnter={() => setIsPaused(true)}
             onMouseLeave={() => setIsPaused(false)}
             className={`${
               sideDealProducts.length > 0 ? 'col-span-8 xl:col-span-9' : 'col-span-12'
-            } group relative rounded-2xl overflow-hidden border border-[#1E3A6E]/55 bg-gradient-to-br from-[#061329] via-[#0B2249] to-[#123269] shadow-[0_14px_34px_-16px_rgba(7,26,61,0.42)] min-h-[290px] lg:min-h-[324px] flex`}
+            } group relative h-full rounded-2xl overflow-hidden border border-[#1E3A6E]/55 bg-gradient-to-br from-[#061329] via-[#0B2249] to-[#123269] shadow-[0_14px_34px_-16px_rgba(7,26,61,0.42)] flex`}
           >
             {activeBanner && hasCustomImg ? (
               <button
                 type="button"
                 onClick={handleBannerActivate}
                 aria-label={`${activeBanner.title} — ${activeBanner.ctaLabel}`}
-                className="relative z-10 w-full h-full min-h-[290px] lg:min-h-[324px] bg-[#061329] flex items-center justify-center focus:outline-none cursor-pointer"
+                className="relative z-10 block w-full h-full overflow-hidden focus:outline-none cursor-pointer"
               >
                 <img
                   key={`desk-ban-full-${cycleKey}-${activeBanner.id}`}
@@ -378,7 +374,7 @@ export const ScrollingBannerSection: React.FC<ScrollingBannerSectionProps> = ({
                   alt={activeBanner.title || 'Featured Robotics Campaign'}
                   referrerPolicy="no-referrer"
                   decoding="async"
-                  className="animate-fade-in w-full h-full max-h-[340px] object-contain mx-auto block"
+                  className="animate-fade-in w-full h-full object-cover object-center block"
                 />
               </button>
             ) : (
@@ -488,7 +484,7 @@ export const ScrollingBannerSection: React.FC<ScrollingBannerSectionProps> = ({
 
           {/* Right Column: 2 Stacked Horizontal Deal Cards */}
           {sideDealProducts.length > 0 && (
-            <div className="col-span-4 xl:col-span-3 flex flex-col gap-3.5">
+            <div className="col-span-4 xl:col-span-3 h-full flex flex-col gap-3.5">
               {sideDealProducts.map((product) => {
                 const hasImage = product.imageUrl && !isWatermarkedUrl(product.imageUrl);
                 const discountPct =
@@ -510,9 +506,9 @@ export const ScrollingBannerSection: React.FC<ScrollingBannerSectionProps> = ({
                         onSelectCategory(product.category);
                       }
                     }}
-                    className="group flex-1 bg-white rounded-2xl border border-slate-200/90 hover:border-[#087BFF]/60 p-3.5 lg:p-4 flex items-center gap-3.5 shadow-[0_4px_14px_-8px_rgba(7,26,61,0.1)] hover:shadow-[0_12px_24px_-12px_rgba(8,123,255,0.2)] transition-all text-left cursor-pointer min-h-[136px]"
+                    className="group flex-1 min-h-0 bg-white rounded-2xl border border-slate-200/95 hover:border-[#087BFF]/70 px-3.5 py-3 lg:px-4 lg:py-3.5 flex items-center gap-3.5 shadow-[0_4px_14px_-8px_rgba(7,26,61,0.09)] hover:shadow-[0_14px_26px_-12px_rgba(8,123,255,0.22)] transition-all duration-200 text-left cursor-pointer"
                   >
-                    <div className="w-20 h-20 lg:w-24 lg:h-24 rounded-xl bg-[#F8FAFC] border border-slate-100 p-1.5 shrink-0 flex items-center justify-center overflow-hidden">
+                    <div className="w-20 h-20 lg:w-[88px] lg:h-[88px] rounded-xl bg-[#F5F8FC] border border-slate-200/70 p-2 shrink-0 flex items-center justify-center overflow-hidden">
                       <HardwareArtwork
                         kind={product.artwork}
                         imageUrl={hasImage ? product.imageUrl : undefined}
@@ -522,32 +518,37 @@ export const ScrollingBannerSection: React.FC<ScrollingBannerSectionProps> = ({
                       />
                     </div>
 
-                    <div className="min-w-0 flex-1 flex flex-col justify-center">
-                      <div className="flex items-center gap-1.5">
-                        <span className="inline-flex items-center gap-1 font-mono text-[10px] font-bold tracking-wider text-[#64748B] uppercase">
-                          <Tag className="w-3 h-3 text-[#FF7A00]" />
-                          DEAL
-                        </span>
-                        {discountPct > 0 && (
-                          <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-[#FDE047] text-[#071A3D] font-mono text-[10.5px] font-extrabold leading-none tabular-nums">
-                            -{discountPct}%
+                    <div className="min-w-0 flex-1 flex flex-col justify-between h-full py-0.5">
+                      <div>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="inline-flex items-center gap-1 font-mono text-[10px] font-bold tracking-wider text-[#64748B] uppercase">
+                            <Tag className="w-3 h-3 text-[#FF7A00]" />
+                            DEAL
                           </span>
-                        )}
+                          {discountPct > 0 && (
+                            <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-[#FDE047] text-[#071A3D] font-mono text-[10.5px] font-extrabold leading-none tabular-nums shadow-2xs">
+                              -{discountPct}%
+                            </span>
+                          )}
+                        </div>
+
+                        <h3 className="mt-1.5 text-[13px] lg:text-[13.5px] font-bold text-[#071A3D] group-hover:text-[#087BFF] leading-[1.28] line-clamp-2 transition-colors">
+                          {product.name}
+                        </h3>
                       </div>
 
-                      <h3 className="mt-1.5 text-[13px] lg:text-[13.5px] font-bold text-[#071A3D] group-hover:text-[#087BFF] leading-snug line-clamp-2 transition-colors">
-                        {product.name}
-                      </h3>
-
-                      <div className="mt-2 flex items-baseline gap-2 flex-wrap">
-                        <span className="font-mono text-[15px] lg:text-base font-extrabold text-[#071A3D] tabular-nums">
-                          ৳{product.price.toLocaleString('en-IN')}
-                        </span>
-                        {product.originalPrice && product.originalPrice > product.price && (
-                          <span className="font-mono text-xs text-slate-400 line-through tabular-nums">
-                            ৳{product.originalPrice.toLocaleString('en-IN')}
+                      <div className="mt-2 flex items-center justify-between gap-2">
+                        <div className="flex items-baseline gap-1.5 flex-wrap">
+                          <span className="font-mono text-[15px] lg:text-[16px] font-extrabold text-[#071A3D] tabular-nums">
+                            ৳{product.price.toLocaleString('en-IN')}
                           </span>
-                        )}
+                          {product.originalPrice && product.originalPrice > product.price && (
+                            <span className="font-mono text-[11.5px] text-slate-400 line-through tabular-nums">
+                              ৳{product.originalPrice.toLocaleString('en-IN')}
+                            </span>
+                          )}
+                        </div>
+                        <ChevronRight className="w-4 h-4 text-slate-300 group-hover:text-[#087BFF] group-hover:translate-x-0.5 transition-all shrink-0" />
                       </div>
                     </div>
                   </button>

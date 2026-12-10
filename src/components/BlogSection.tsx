@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   ArrowLeft,
   ArrowRight,
@@ -113,17 +114,31 @@ export const BlogSection: React.FC<BlogSectionProps> = ({
       : filteredPosts;
 
   useEffect(() => {
+    const handlePopState = () => {
+      if (typeof window !== 'undefined' && !window.location.pathname.startsWith('/guides/')) {
+        setActivePost(null);
+        setReadProgress(0);
+      }
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
+
+  useEffect(() => {
     if (!activePost) return;
     const handleKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         closeGuideModal();
       }
     };
-    const prevOverflow = document.body.style.overflow;
+    const prevBodyOverflow = document.body.style.overflow;
+    const prevHtmlOverflow = document.documentElement.style.overflow;
     document.body.style.overflow = 'hidden';
+    document.documentElement.style.overflow = 'hidden';
     window.addEventListener('keydown', handleKey);
     return () => {
-      document.body.style.overflow = prevOverflow;
+      document.body.style.overflow = prevBodyOverflow;
+      document.documentElement.style.overflow = prevHtmlOverflow;
       window.removeEventListener('keydown', handleKey);
     };
   }, [activePost]);
@@ -265,20 +280,22 @@ export const BlogSection: React.FC<BlogSectionProps> = ({
         </div>
       </section>
 
-      {/* Clean Editorial Article Reader View */}
-      {activePost && (
-        <div
-          ref={readerScrollRef}
-          onScroll={(e) => {
-            const el = e.currentTarget;
-            const max = Math.max(1, el.scrollHeight - el.clientHeight);
-            setReadProgress(Math.min(1, Math.max(0, el.scrollTop / max)));
-          }}
-          role="dialog"
-          aria-modal="true"
-          aria-label={activePost.title}
-          className="animate-fade-in fixed inset-0 z-50 bg-[#F8FAFC] overflow-y-auto"
-        >
+      {/* Clean Editorial Article Reader View (Portaled to document.body so parent wrappers never block clicks/scroll) */}
+      {activePost &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            ref={readerScrollRef}
+            onScroll={(e) => {
+              const el = e.currentTarget;
+              const max = Math.max(1, el.scrollHeight - el.clientHeight);
+              setReadProgress(Math.min(1, Math.max(0, el.scrollTop / max)));
+            }}
+            role="dialog"
+            aria-modal="true"
+            aria-label={activePost.title}
+            className="animate-fade-in fixed inset-0 z-[70] pointer-events-auto bg-[#F8FAFC] overflow-y-auto overscroll-contain"
+          >
           {/* Sticky Slim Editorial Top Navigation */}
           <div className="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200/90">
             <div className="h-[2.5px] w-full bg-slate-100 overflow-hidden">
@@ -523,8 +540,9 @@ export const BlogSection: React.FC<BlogSectionProps> = ({
               </footer>
             )}
           </article>
-        </div>
-      )}
+        </div>,
+          document.body
+        )}
     </>
   );
 };
