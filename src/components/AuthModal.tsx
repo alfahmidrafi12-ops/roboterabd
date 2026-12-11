@@ -54,6 +54,7 @@ import {
   triggerPdfDownload,
 } from '../lib/receiptPdf';
 import { playErrorSound, playTapSound, playVoucherCopySound } from '../lib/sound';
+import { acquireBodyScrollLock } from '../utils/scrollLock';
 import {
   AdminUser,
   CustomerRewardBalance,
@@ -215,21 +216,23 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     setLocalGiftCards(giftCards ?? []);
   }, [isOpen, giftCards, user?.uid]);
 
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
   useEffect(() => {
     if (!isOpen) return;
+    const releaseLock = acquireBodyScrollLock();
     const handleKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        onClose();
+        onCloseRef.current();
       }
     };
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
     window.addEventListener('keydown', handleKey);
     return () => {
-      document.body.style.overflow = prevOverflow;
+      releaseLock();
       window.removeEventListener('keydown', handleKey);
     };
-  }, [isOpen, onClose]);
+  }, [isOpen]);
 
   useEffect(() => {
     if (!isOpen || !user?.uid) {

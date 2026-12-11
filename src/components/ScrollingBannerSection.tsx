@@ -10,6 +10,7 @@ import {
 import { BannerItem, CategoryId, Product, PromoCode } from '../types/store';
 import { playStepTickSound, playTapSound } from '../lib/sound';
 import { HardwareArtwork } from './HardwareArtwork';
+import { SmartBannerImage } from './SmartBannerImage';
 
 function resolveBannerLink(raw?: string): { kind: 'external' | 'internal'; href: string } | null {
   if (!raw) return null;
@@ -183,7 +184,7 @@ export const ScrollingBannerSection: React.FC<ScrollingBannerSectionProps> = ({
     <section
       id="campaigns"
       aria-label="Featured campaigns and deals"
-      className="cv-section scroll-mt-[120px] bg-[#F4F6FA] min-[1500px]:bg-transparent min-[1500px]:pointer-events-none"
+      className="cv-section scroll-mt-[120px] bg-[#F4F6FA] min-[1500px]:bg-transparent"
     >
       {/* MOBILE-ONLY SLIM WIDE OFFER STRIP + COMPACT DARK BANNER (< 768px) */}
       <div className="md:hidden relative z-20 pointer-events-auto w-full bg-[#F4F6FA] px-3 pt-3 pb-2.5 space-y-2.5">
@@ -235,13 +236,11 @@ export const ScrollingBannerSection: React.FC<ScrollingBannerSectionProps> = ({
                 aria-label={`${activeBanner.title} — ${activeBanner.ctaLabel}`}
                 className="relative z-10 block w-full focus:outline-none"
               >
-                <img
-                  key={`mob-ban-full-${cycleKey}-${activeBanner.id}`}
-                  src={activeCustomImg}
+                <SmartBannerImage
+                  imgKey={`mob-ban-full-${cycleKey}-${activeBanner.id}`}
+                  src={activeCustomImg!}
                   alt={activeBanner.title || 'Featured Robotics Campaign'}
-                  referrerPolicy="no-referrer"
-                  decoding="async"
-                  className="animate-fade-in w-full h-auto block"
+                  mode="responsive"
                 />
               </button>
             ) : (
@@ -368,13 +367,11 @@ export const ScrollingBannerSection: React.FC<ScrollingBannerSectionProps> = ({
                 aria-label={`${activeBanner.title} — ${activeBanner.ctaLabel}`}
                 className="relative z-10 block w-full h-full overflow-hidden focus:outline-none cursor-pointer"
               >
-                <img
-                  key={`desk-ban-full-${cycleKey}-${activeBanner.id}`}
-                  src={activeCustomImg}
+                <SmartBannerImage
+                  imgKey={`desk-ban-full-${cycleKey}-${activeBanner.id}`}
+                  src={activeCustomImg!}
                   alt={activeBanner.title || 'Featured Robotics Campaign'}
-                  referrerPolicy="no-referrer"
-                  decoding="async"
-                  className="animate-fade-in w-full h-full object-cover object-center block"
+                  mode="fixed"
                 />
               </button>
             ) : (

@@ -15,6 +15,7 @@ import { playTapSound } from '../lib/sound';
 import { BlogPost } from '../types/store';
 import { HardwareArtwork } from './HardwareArtwork';
 import { Reveal } from './Reveal';
+import { acquireBodyScrollLock } from '../utils/scrollLock';
 
 interface BlogSectionProps {
   blogImages?: Record<string, string>;
@@ -124,24 +125,21 @@ export const BlogSection: React.FC<BlogSectionProps> = ({
     return () => window.removeEventListener('popstate', handlePopState);
   }, []);
 
+  const isPostOpen = Boolean(activePost);
   useEffect(() => {
-    if (!activePost) return;
+    if (!isPostOpen) return;
+    const releaseLock = acquireBodyScrollLock();
     const handleKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         closeGuideModal();
       }
     };
-    const prevBodyOverflow = document.body.style.overflow;
-    const prevHtmlOverflow = document.documentElement.style.overflow;
-    document.body.style.overflow = 'hidden';
-    document.documentElement.style.overflow = 'hidden';
     window.addEventListener('keydown', handleKey);
     return () => {
-      document.body.style.overflow = prevBodyOverflow;
-      document.documentElement.style.overflow = prevHtmlOverflow;
+      releaseLock();
       window.removeEventListener('keydown', handleKey);
     };
-  }, [activePost]);
+  }, [isPostOpen]);
 
   const activeCustomImg = activePost ? blogImages?.[activePost.id]?.trim() : undefined;
   const activeOrigIdx = activePost
@@ -154,7 +152,7 @@ export const BlogSection: React.FC<BlogSectionProps> = ({
     <>
       <section
         id="lab-guides"
-        className="hidden md:block cv-section scroll-mt-[108px] bg-[#F4F6FA] min-[1500px]:bg-transparent min-[1500px]:pointer-events-none"
+        className="hidden md:block cv-section scroll-mt-[108px] bg-[#F4F6FA] min-[1500px]:bg-transparent"
       >
         <div className="relative z-20 pointer-events-auto w-full max-w-[1440px] mx-auto bg-[#F4F6FA] min-[1500px]:border-x min-[1500px]:border-slate-200/90 px-6 lg:px-10 py-11 sm:py-13">
           <Reveal>

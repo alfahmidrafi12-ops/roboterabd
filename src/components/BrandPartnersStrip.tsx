@@ -229,7 +229,7 @@ export const BrandPartnersStrip: React.FC<BrandPartnersStripProps> = ({ onSelect
     <section
       id="brands"
       aria-label="Component Brands We Supply"
-      className="cv-section bg-white min-[1500px]:bg-transparent min-[1500px]:pointer-events-none"
+      className="cv-section bg-white min-[1500px]:bg-transparent"
     >
       <div className="relative z-20 pointer-events-auto w-full max-w-[1440px] mx-auto bg-white min-[1500px]:border-x min-[1500px]:border-slate-200/90 border-t border-slate-200/80 px-3 md:px-6 lg:px-10 py-5 md:py-10">
         <Reveal>

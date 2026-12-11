@@ -889,6 +889,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       artwork: 'none',
       imageUrl: undefined,
       bannerImageUrl: undefined,
+      bannerSize: 'medium',
+      bannerFit: 'auto',
       order: categories.length + 1,
       active: true,
     });
@@ -922,6 +924,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
         bannerImageUrl: editingCategory.bannerImageUrl?.trim()
           ? editingCategory.bannerImageUrl.trim()
           : undefined,
+        bannerSize: editingCategory.bannerSize ?? 'medium',
+        bannerFit: editingCategory.bannerFit ?? 'auto',
         order: Number(editingCategory.order) || 1,
         active: editingCategory.active ?? true,
       });
@@ -3166,12 +3170,12 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                       </p>
                       <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-mono">
                         <span className="px-2 py-0.5 rounded bg-[#EFF6FF] border border-blue-200 text-[#0057E7] font-semibold">
-                          PC Size: 1000 × 340 px (≈ 3:1 Wide)
+                          PC Frame: 1027 × 328 px (3.13:1 · lg:h-[328px])
                         </span>
                         <span className="px-2 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-800 font-semibold">
-                          Mobile Size: 720 × 260 px (≈ 2.8:1)
+                          Mobile Frame: 720 × 230 px (3.13:1 Natural Fit)
                         </span>
-                        <span className="text-slate-500">· Single 1200 × 420 px fits both cleanly</span>
+                        <span className="text-slate-500">· Full-width (no side deals): 1376 × 328 px</span>
                       </div>
                     </div>
                     <button
@@ -3878,9 +3882,9 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     </h4>
                     <ImageSourceField
                       label="Main Hero Showcase Image (Backup / Hidden on Storefront)"
-                      pcSizeSpec="PC: 1280 × 800 px (16:10)"
-                      mobileSizeSpec="Mobile: 720 × 450 px (16:10)"
-                      helperText="Campaign Banners currently replace the Hero section on both PC & Mobile. Upload here only as backup."
+                      pcSizeSpec="PC Frame: 764 × 478 px (16:10 · Upload 1280 × 800 px HD)"
+                      mobileSizeSpec="Mobile Frame: 720 × 450 px (16:10)"
+                      helperText="Exact desktop stage box is 764 × 478 px (16:10 aspect). Campaign Banners currently replace Hero on the live storefront."
                       value={draftSiteSettings.heroImageUrl}
                       defaultValue=""
                       maxDimension={1280}
@@ -3984,11 +3988,11 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                       <ImageSourceField
                         label="Discount Full Banner Image"
-                        pcSizeSpec="PC: 1280 × 220 px (Wide Strip · max 220px)"
-                        mobileSizeSpec="Mobile: 720 × 150 px (Slim Strip · max 150px)"
-                        helperText="Shown at top of Offer Claim card on PC (max 220 px tall) & Mobile (max 150 px tall) with zero cropping."
+                        pcSizeSpec="PC Frame: 1358 × 220 px (6.17:1 · max-h-[220px])"
+                        mobileSizeSpec="Mobile Frame: 720 × 150 px (max-h-[150px])"
+                        helperText="Exact container width is 1358 px on PC (max 220 px tall) and full-width on Mobile (max 150 px tall) with contain fit."
                         value={draftSiteSettings.discountBannerImageUrl}
-                        maxDimension={1280}
+                        maxDimension={1360}
                         maxChars={150000}
                         onChange={(url) =>
                           updateDraftSiteSettings({ discountBannerImageUrl: url })
@@ -6152,11 +6156,11 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               <div className="sm:col-span-2">
                 <ImageSourceField
                   label="Custom Banner Image"
-                  pcSizeSpec="PC: 1000 × 340 px (≈ 3:1 Wide Banner · max 340px)"
-                  mobileSizeSpec="Mobile: 720 × 260 px (≈ 2.8:1 Slim · max 260px)"
-                  helperText="Renders uncropped (contain fit) on both PC and Mobile. Use a 1200 × 420 px wide image for sharpest look across both screens."
+                  pcSizeSpec="PC Frame: 1027 × 328 px (3.13:1 · lg:h-[328px])"
+                  mobileSizeSpec="Mobile Frame: 720 × 230 px (3.13:1 Natural Fit)"
+                  helperText="Exact PC frame is 1027 × 328 px (1376 × 328 px if no side deals). Upload 1027 × 328 px (or 1376 × 439 px) for 1:1 fit without zoom."
                   value={editingBanner.imageUrl}
-                  maxDimension={1280}
+                  maxDimension={1376}
                   maxChars={180000}
                   onChange={(url) => setEditingBanner({ ...editingBanner, imageUrl: url })}
                 />
@@ -6314,19 +6318,78 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 />
               </div>
 
-              <div className="sm:col-span-2">
+              <div className="sm:col-span-2 space-y-3">
                 <ImageSourceField
-                  label="Category Page Banner (Wide Medium Banner)"
-                  pcSizeSpec="PC: 1280 × 310 px (Wide Medium Banner)"
-                  mobileSizeSpec="Mobile: 720 × 200 px (Zero-Zoom Natural Fit)"
-                  helperText="Full-width medium banner shown at the top when this category page is opened."
+                  label="Category Page Banner"
+                  pcSizeSpec={
+                    editingCategory.bannerSize === 'compact'
+                      ? 'PC Frame: 1376 × 224 px (6.14:1 · lg:h-[224px])'
+                      : editingCategory.bannerSize === 'tall'
+                      ? 'PC Frame: 1376 × 380 px (3.62:1 · lg:h-[380px])'
+                      : editingCategory.bannerSize === 'natural'
+                      ? 'PC Frame: 1376 × Auto px (Max 440 px · Natural)'
+                      : 'PC Frame: 1376 × 304 px (4.53:1 · lg:h-[304px])'
+                  }
+                  mobileSizeSpec={
+                    editingCategory.bannerSize === 'compact'
+                      ? 'Mobile Frame: 720 × 117 px (6.14:1 Natural Fit)'
+                      : editingCategory.bannerSize === 'tall'
+                      ? 'Mobile Frame: 720 × 199 px (3.62:1 Natural Fit)'
+                      : editingCategory.bannerSize === 'natural'
+                      ? 'Mobile Frame: 720 × Auto px (Natural Fit)'
+                      : 'Mobile Frame: 720 × 159 px (4.53:1 Natural Fit)'
+                  }
+                  helperText="Full 1376 px wide container on PC. Sizes match your selected Category Banner Height below."
                   value={editingCategory.bannerImageUrl}
-                  maxDimension={1280}
-                  maxChars={150000}
+                  maxDimension={1376}
+                  maxChars={160000}
                   onChange={(url) =>
                     setEditingCategory({ ...editingCategory, bannerImageUrl: url })
                   }
                 />
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-xl bg-slate-50 border border-slate-200/80 p-3">
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                      Category Banner Size (Desktop Height)
+                    </label>
+                    <select
+                      value={editingCategory.bannerSize ?? 'medium'}
+                      onChange={(e) =>
+                        setEditingCategory({
+                          ...editingCategory,
+                          bannerSize: e.target.value as CategoryItem['bannerSize'],
+                        })
+                      }
+                      className="w-full h-9 px-2.5 rounded-lg border border-slate-200 bg-white text-xs font-medium text-slate-800"
+                    >
+                      <option value="medium">Medium (1376 × 304 px · Default)</option>
+                      <option value="compact">Compact (1376 × 224 px · Slim)</option>
+                      <option value="tall">Tall (1376 × 380 px · Showcase)</option>
+                      <option value="natural">Natural Ratio (1376 × Auto · Max 440px)</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                      Banner Optimization / Fit Mode
+                    </label>
+                    <select
+                      value={editingCategory.bannerFit ?? 'auto'}
+                      onChange={(e) =>
+                        setEditingCategory({
+                          ...editingCategory,
+                          bannerFit: e.target.value as CategoryItem['bannerFit'],
+                        })
+                      }
+                      className="w-full h-9 px-2.5 rounded-lg border border-slate-200 bg-white text-xs font-medium text-slate-800"
+                    >
+                      <option value="auto">Smart Auto (Exact if ratio matches, Full Fit otherwise)</option>
+                      <option value="contain">Fit Full Image (Zero Zoom · Soft Blur Edges)</option>
+                      <option value="cover">Edge-to-Edge Fill (Cover)</option>
+                    </select>
+                  </div>
+                </div>
               </div>
 
               <div className="sm:col-span-2">

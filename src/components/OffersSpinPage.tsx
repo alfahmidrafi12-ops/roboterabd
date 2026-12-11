@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { User } from 'firebase/auth';
 import {
-  Activity,
   ArrowLeft,
   Check,
   Clock,
@@ -17,6 +16,7 @@ import {
   getSpinQuotaStatus,
   SPIN_COOLDOWN_DAYS,
   SPIN_MAX_PER_MONTH,
+  SPIN_WIN_PROBABILITY,
 } from '../lib/firebase';
 import {
   playErrorSound,
@@ -44,29 +44,25 @@ interface OffersSpinPageProps {
 interface WheelSegment {
   id: string;
   label: string;
-  subLabel: string;
   type: 'promo' | 'nothing';
   promoCode?: string;
   bgColor: string;
   textColor: string;
-  accentColor: string;
 }
 
-const PROMO_PALETTE: Array<{ bg: string; text: string; accent: string }> = [
-  { bg: '#0866F5', text: '#FFFFFF', accent: '#DBEAFE' },
-  { bg: '#FF7A00', text: '#FFFFFF', accent: '#FEF3C7' },
-  { bg: '#0F766E', text: '#FFFFFF', accent: '#CCFBF1' },
-  { bg: '#1D4ED8', text: '#FFFFFF', accent: '#DBEAFE' },
-  { bg: '#D97706', text: '#FFFFFF', accent: '#FEF3C7' },
-  { bg: '#0369A1', text: '#FFFFFF', accent: '#E0F2FE' },
+const PROMO_PALETTE: Array<{ bg: string; text: string }> = [
+  { bg: '#0866F5', text: '#FFFFFF' },
+  { bg: '#FF7A00', text: '#FFFFFF' },
+  { bg: '#0F766E', text: '#FFFFFF' },
+  { bg: '#1D4ED8', text: '#FFFFFF' },
+  { bg: '#D97706', text: '#FFFFFF' },
+  { bg: '#0369A1', text: '#FFFFFF' },
 ];
 
-const NOTHING_PALETTE: Array<{ bg: string; text: string; accent: string }> = [
-  { bg: '#0B162C', text: '#CBD5E1', accent: '#475569' },
-  { bg: '#12213D', text: '#94A3B8', accent: '#475569' },
+const NOTHING_PALETTE: Array<{ bg: string; text: string }> = [
+  { bg: '#0B162C', text: '#CBD5E1' },
+  { bg: '#12213D', text: '#94A3B8' },
 ];
-
-const RIM_BULB_COUNT = 24;
 
 function formatPromoPercentOrFlat(
   promo: Pick<PromoCode, 'discountType' | 'discountValue'>
@@ -108,30 +104,26 @@ function buildAnonymousWheelSegments(activePromos: PromoCode[]): WheelSegment[] 
 
   if (promos.length === 1) {
     const p = promos[0];
-    const nothingLabels = ['Nothing', 'None', 'Try Again', 'Nothing', 'None', 'Try Again'];
+    const nothingLabels = ['Nothing', 'None', 'None', 'Nothing', 'None', 'None'];
     for (let i = 0; i < 6; i++) {
       if (i % 3 === 0) {
         const pal = PROMO_PALETTE[i === 0 ? 1 : 0];
         segments.push({
           id: `promo-${i}`,
           label: formatPromoPercentOrFlat(p),
-          subLabel: 'OFFER',
           type: 'promo',
           promoCode: p.code,
           bgColor: pal.bg,
           textColor: pal.text,
-          accentColor: pal.accent,
         });
       } else {
         const np = NOTHING_PALETTE[i % NOTHING_PALETTE.length];
         segments.push({
           id: `nothing-${i}`,
           label: nothingLabels[i] || 'Nothing',
-          subLabel: 'No offer',
           type: 'nothing',
           bgColor: np.bg,
           textColor: np.text,
-          accentColor: np.accent,
         });
       }
     }
@@ -144,23 +136,19 @@ function buildAnonymousWheelSegments(activePromos: PromoCode[]): WheelSegment[] 
     segments.push({
       id: `promo-${idx}`,
       label: formatPromoPercentOrFlat(promo),
-      subLabel: 'OFFER',
       type: 'promo',
       promoCode: promo.code,
       bgColor: pal.bg,
       textColor: pal.text,
-      accentColor: pal.accent,
     });
 
     const np = NOTHING_PALETTE[idx % NOTHING_PALETTE.length];
     segments.push({
       id: `nothing-${idx}`,
       label: idx % 2 === 0 ? 'Nothing' : 'None',
-      subLabel: 'No offer',
       type: 'nothing',
       bgColor: np.bg,
       textColor: np.text,
-      accentColor: np.accent,
     });
   });
 
@@ -206,9 +194,6 @@ export const OffersSpinPage: React.FC<OffersSpinPageProps> = ({
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const [wheelAngle, setWheelAngle] = useState<number>(0);
   const [isSpinning, setIsSpinning] = useState<boolean>(false);
-  const [spinProgress, setSpinProgress] = useState<number>(0);
-  const [bulbStep, setBulbStep] = useState<number>(0);
-  const [heartbeatBeat, setHeartbeatBeat] = useState<boolean>(false);
   const [tickerKick, setTickerKick] = useState<boolean>(false);
   const [spinError, setSpinError] = useState<string>('');
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
@@ -222,37 +207,32 @@ export const OffersSpinPage: React.FC<OffersSpinPageProps> = ({
   const spinSoundRafRef = useRef<number>(0);
   const spinFinishTimerRef = useRef<number>(0);
   const heartbeatTimeoutRef = useRef<number>(0);
-
-  useEffect(() => {
-    const interval = window.setInterval(() => {
-      setNowMs(Date.now());
-    }, 1000);
-    return () => window.clearInterval(interval);
-  }, []);
+  const tickerKickTimerRef = useRef<number>(0);
 
   useEffect(() => {
     return () => {
       if (spinSoundRafRef.current) window.cancelAnimationFrame(spinSoundRafRef.current);
       if (spinFinishTimerRef.current) window.clearTimeout(spinFinishTimerRef.current);
       if (heartbeatTimeoutRef.current) window.clearTimeout(heartbeatTimeoutRef.current);
+      if (tickerKickTimerRef.current) window.clearTimeout(tickerKickTimerRef.current);
     };
   }, []);
-
-  // Subtle rim light shimmer while spinning
-  useEffect(() => {
-    const timer = window.setInterval(
-      () => {
-        setBulbStep((prev) => (prev + 1) % 24);
-      },
-      isSpinning ? 85 : 520
-    );
-    return () => window.clearInterval(timer);
-  }, [isSpinning]);
 
   const quotaStatus = useMemo(
     () => getSpinQuotaStatus(spinState, nowMs),
     [spinState, nowMs]
   );
+
+  const isCooldownActive = !isAdmin && quotaStatus.blockReason === 'cooldown';
+
+  useEffect(() => {
+    if (!isCooldownActive) return;
+    setNowMs(Date.now());
+    const interval = window.setInterval(() => {
+      setNowMs(Date.now());
+    }, 1000);
+    return () => window.clearInterval(interval);
+  }, [isCooldownActive]);
 
   const canSpin = isAdmin || quotaStatus.canSpinNow;
 
@@ -292,7 +272,6 @@ export const OffersSpinPage: React.FC<OffersSpinPageProps> = ({
     }
 
     setIsSpinning(true);
-    setSpinProgress(0);
     setLatestResult(null);
     playTapSound();
 
@@ -336,22 +315,19 @@ export const OffersSpinPage: React.FC<OffersSpinPageProps> = ({
 
       setWheelAngle(nextAngle);
 
-      const durationMs = 6200;
+      const durationMs = 6400;
       const startedAt = performance.now();
       let lastPegStep = Math.floor(startAngle / sliceAngle);
 
-      // Accelerating lub-dub heartbeat loop during suspense deceleration
+      // Accelerating lub-dub heartbeat audio during suspense deceleration
       const scheduleHeartbeat = () => {
         const elapsed = performance.now() - startedAt;
         if (elapsed >= durationMs - 140) {
-          setHeartbeatBeat(false);
           return;
         }
         const progress = elapsed / durationMs;
         const intensity = 0.7 + progress * 0.75;
         playHeartbeatSound(intensity);
-        setHeartbeatBeat(true);
-        window.setTimeout(() => setHeartbeatBeat(false), 180);
 
         const nextDelayMs =
           progress < 0.4 ? 680 : progress < 0.75 ? 510 : 390;
@@ -362,16 +338,16 @@ export const OffersSpinPage: React.FC<OffersSpinPageProps> = ({
       const animateTicks = (now: number) => {
         const elapsed = now - startedAt;
         const t = Math.min(1, elapsed / durationMs);
-        setSpinProgress(t);
-        // Matches cubic-bezier(0.06, 0.92, 0.09, 1) ease-out suspense tail
-        const eased = 1 - Math.pow(1 - t, 3.85);
+        // Matches cubic-bezier(0.05, 0.91, 0.08, 1) heavy physical wheel inertia tail
+        const eased = 1 - Math.pow(1 - t, 4.05);
         const approxAngle = startAngle + (nextAngle - startAngle) * eased;
         const pegStep = Math.floor(approxAngle / sliceAngle);
         if (pegStep > lastPegStep) {
           lastPegStep = pegStep;
           playWheelPegTickSound(t > 0.62);
           setTickerKick(true);
-          window.setTimeout(() => setTickerKick(false), 68);
+          if (tickerKickTimerRef.current) window.clearTimeout(tickerKickTimerRef.current);
+          tickerKickTimerRef.current = window.setTimeout(() => setTickerKick(false), 74);
         }
         if (t < 1) {
           spinSoundRafRef.current = window.requestAnimationFrame(animateTicks);
@@ -382,9 +358,7 @@ export const OffersSpinPage: React.FC<OffersSpinPageProps> = ({
 
       spinFinishTimerRef.current = window.setTimeout(() => {
         if (heartbeatTimeoutRef.current) window.clearTimeout(heartbeatTimeoutRef.current);
-        setHeartbeatBeat(false);
         setIsSpinning(false);
-        setSpinProgress(1);
         setLatestResult({
           won: outcome.won,
           wonPromo: outcome.wonPromo,
@@ -398,10 +372,11 @@ export const OffersSpinPage: React.FC<OffersSpinPageProps> = ({
         }
       }, durationMs + 70);
     } catch (err: unknown) {
+      if (spinSoundRafRef.current) window.cancelAnimationFrame(spinSoundRafRef.current);
       if (heartbeatTimeoutRef.current) window.clearTimeout(heartbeatTimeoutRef.current);
-      setHeartbeatBeat(false);
+      if (tickerKickTimerRef.current) window.clearTimeout(tickerKickTimerRef.current);
+      setTickerKick(false);
       setIsSpinning(false);
-      setSpinProgress(0);
       playErrorSound();
       const message =
         err instanceof Error && err.message
@@ -420,13 +395,6 @@ export const OffersSpinPage: React.FC<OffersSpinPageProps> = ({
     });
   }, [quotaStatus.cooldownEndsAtMs]);
 
-  const suspenseStageLabel =
-    spinProgress < 0.35
-      ? 'Spinning...'
-      : spinProgress < 0.72
-      ? 'Slowing Down...'
-      : 'Hold Your Breath!';
-
   return (
     <section className="w-full min-h-[72vh] bg-[#F4F6FA] py-3.5 sm:py-6 md:py-8">
       <div className="w-full max-w-[1440px] mx-auto px-3 sm:px-6 lg:px-8 space-y-4 sm:space-y-6">
@@ -439,9 +407,9 @@ export const OffersSpinPage: React.FC<OffersSpinPageProps> = ({
                 playTapSound();
                 onBack();
               }}
-              className="motion-press inline-flex items-center gap-1.5 h-8 sm:h-9 px-2.5 sm:px-3.5 rounded-xl bg-white border border-slate-200 hover:border-[#071A3D] text-[#071A3D] text-xs font-semibold shadow-2xs transition-colors cursor-pointer"
+              className="motion-press inline-flex items-center gap-1.5 h-9 sm:h-10 px-3.5 sm:px-4 rounded-xl bg-white hover:bg-[#071A3D] text-[#071A3D] hover:text-white border border-slate-200 text-xs sm:text-[13px] font-bold shadow-xs transition-colors cursor-pointer"
             >
-              <ArrowLeft className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+              <ArrowLeft className="w-4 h-4" />
               <span>Store</span>
             </button>
             <h1 className="font-hero text-lg sm:text-2xl font-extrabold text-[#071A3D] tracking-tight">
@@ -454,8 +422,8 @@ export const OffersSpinPage: React.FC<OffersSpinPageProps> = ({
               {!user
                 ? `0/${SPIN_MAX_PER_MONTH}`
                 : isAdmin
-                ? 'Admin · Unlimited'
-                : `${quotaStatus.remainingThisMonth}/${SPIN_MAX_PER_MONTH} left`}
+                ? 'Admin'
+                : `${quotaStatus.remainingThisMonth}/${SPIN_MAX_PER_MONTH}`}
             </span>
             <span className="h-3.5 w-px bg-slate-200" />
             <span className="font-bold text-[#0866F5] tabular-nums">
@@ -470,228 +438,242 @@ export const OffersSpinPage: React.FC<OffersSpinPageProps> = ({
           </div>
         </div>
 
-        {/* High-Tension Spin Console */}
-        <div
-          className={`relative rounded-2xl sm:rounded-3xl overflow-hidden bg-gradient-to-br from-[#040D21] via-[#071A3D] to-[#0B2554] border shadow-[0_24px_60px_-20px_rgba(7,26,61,0.65)] p-4 sm:p-7 lg:p-9 transition-colors duration-200 ${
-            isSpinning && heartbeatBeat
-              ? 'border-[#FF7A00]/80'
-              : 'border-[#1E3A6E]'
-          }`}
-        >
-          {/* Ambient Backlights reacting to heartbeat */}
+        {/* Clean Spin Console (No blinking/flashing lights) */}
+        <div className="relative rounded-2xl sm:rounded-3xl overflow-hidden bg-gradient-to-br from-[#040D21] via-[#071A3D] to-[#0B2554] border border-[#1E3A6E] shadow-[0_24px_60px_-20px_rgba(7,26,61,0.65)] p-4 sm:p-7 lg:p-9">
           <div
             aria-hidden="true"
-            className={`pointer-events-none absolute -top-24 left-1/4 w-[340px] sm:w-[440px] h-[340px] sm:h-[440px] rounded-full blur-[110px] transition-opacity duration-150 ${
-              isSpinning && heartbeatBeat
-                ? 'bg-[#FF3B30]/35 opacity-100'
-                : 'bg-[#0866F5]/22 opacity-80'
-            }`}
-          />
-          <div
-            aria-hidden="true"
-            className={`pointer-events-none absolute -bottom-24 right-1/5 w-[320px] sm:w-[400px] h-[320px] sm:h-[400px] rounded-full blur-[110px] transition-opacity duration-150 ${
-              isSpinning && heartbeatBeat
-                ? 'bg-[#FF7A00]/35 opacity-100'
-                : 'bg-[#FF7A00]/16 opacity-80'
-            }`}
+            className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_30%_25%,rgba(8,102,245,0.18),transparent_55%)]"
           />
 
           <div className="relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-7 lg:gap-10 items-center">
-            {/* Wheel Column: Scaled cleanly for mobile + desktop */}
-            <div className="lg:col-span-6 flex flex-col items-center justify-center pt-1 sm:pt-0">
-              <div
-                className={`relative w-full max-w-[264px] sm:max-w-[350px] lg:max-w-[390px] aspect-square flex items-center justify-center select-none transition-transform duration-150 ${
-                  isSpinning && heartbeatBeat ? 'scale-[1.018]' : 'scale-100'
-                }`}
-              >
-                {isSpinning && (
-                  <div
-                    aria-hidden="true"
-                    className={`pointer-events-none absolute -inset-1.5 sm:-inset-2 rounded-full border-2 transition-all duration-150 ${
-                      heartbeatBeat
-                        ? 'border-[#FF7A00]/75 shadow-[0_0_48px_rgba(255,122,0,0.65)] scale-[1.03]'
-                        : 'border-[#00CFFF]/25 shadow-none scale-100'
-                    }`}
-                  />
-                )}
-
-                {/* Top Mechanical Pointer */}
+            {/* Realistic Studio Wheel Column */}
+            <div className="lg:col-span-6 flex flex-col items-center justify-center pt-2 sm:pt-1">
+              <div className="relative w-full max-w-[274px] sm:max-w-[366px] lg:max-w-[404px] aspect-square flex items-center justify-center select-none">
+                {/* Soft Pedestal Desk Shadow */}
                 <div
-                  className={`absolute -top-2.5 sm:-top-3.5 left-1/2 -translate-x-1/2 z-30 origin-top transition-transform duration-75 ${
-                    tickerKick ? '-rotate-[18deg] scale-110' : 'rotate-0 scale-100'
+                  aria-hidden="true"
+                  className="pointer-events-none absolute -bottom-3.5 sm:-bottom-4 left-1/2 -translate-x-1/2 w-[78%] h-7 sm:h-9 rounded-full bg-black/55 blur-xl"
+                />
+
+                {/* Weighted 3D Brass & Crimson Mechanical Flapper Pointer */}
+                <div
+                  className={`absolute -top-3 sm:-top-4 left-1/2 -translate-x-1/2 z-30 origin-[50%_14px] transition-transform duration-75 ${
+                    tickerKick ? '-rotate-[24deg] scale-[1.03]' : 'rotate-0 scale-100'
                   }`}
                 >
                   <svg
-                    viewBox="0 0 42 50"
-                    className="w-8 h-10 sm:w-11 sm:h-[52px] drop-shadow-[0_6px_12px_rgba(0,0,0,0.65)]"
+                    viewBox="0 0 48 60"
+                    className="w-9 h-12 sm:w-12 sm:h-[60px] drop-shadow-[0_8px_14px_rgba(0,0,0,0.72)]"
                   >
+                    <defs>
+                      <linearGradient id="pointerBracket" x1="0%" y1="0%" x2="100%" y2="100%">
+                        <stop offset="0%" stopColor="#FEF08A" />
+                        <stop offset="45%" stopColor="#D97706" />
+                        <stop offset="100%" stopColor="#78350F" />
+                      </linearGradient>
+                      <linearGradient id="pointerBody" x1="0%" y1="0%" x2="100%" y2="0%">
+                        <stop offset="0%" stopColor="#EA580C" />
+                        <stop offset="48%" stopColor="#FF7A00" />
+                        <stop offset="100%" stopColor="#C2410C" />
+                      </linearGradient>
+                    </defs>
+                    {/* Top Mounting Bracket */}
+                    <rect x="13" y="2" width="22" height="10" rx="5" fill="#071A3D" stroke="url(#pointerBracket)" strokeWidth="2" />
+                    {/* Flapper Shield */}
                     <path
-                      d="M21 48L5 14C3.5 10.5 6 4 12 4H30C36 4 38.5 10.5 37 14L21 48Z"
-                      fill={isSpinning && spinProgress > 0.65 ? '#EF4444' : '#FF7A00'}
-                      stroke="#FFFBEB"
-                      strokeWidth="3"
+                      d="M24 56 L7 18 C5.5 13.5 8.5 7 15 7 H33 C39.5 7 42.5 13.5 41 18 Z"
+                      fill="url(#pointerBody)"
+                      stroke="url(#pointerBracket)"
+                      strokeWidth="2.8"
                     />
-                    <circle cx="21" cy="14" r="5" fill="#071A3D" stroke="#FDE047" strokeWidth="2" />
+                    {/* Central Machined Ridge */}
+                    <path d="M24 18 L24 47" stroke="rgba(255,255,255,0.42)" strokeWidth="1.6" strokeLinecap="round" />
+                    {/* Brass Pivot Rivet */}
+                    <circle cx="24" cy="16" r="5.5" fill="#071A3D" stroke="url(#pointerBracket)" strokeWidth="2.2" />
+                    <circle cx="24" cy="16" r="2.2" fill="#FEF08A" />
                   </svg>
                 </div>
 
-                {/* Outer Machined Rim Ring + 24 Chasing Bulbs */}
-                <div className="relative w-full h-full rounded-full p-2.5 sm:p-4 bg-gradient-to-b from-[#FDE047] via-[#D97706] to-[#78350F] shadow-[0_0_44px_-10px_rgba(255,122,0,0.5),inset_0_2px_8px_rgba(255,255,255,0.65)]">
-                  {Array.from({ length: RIM_BULB_COUNT }).map((_, bIdx) => {
-                    const angleDeg = (360 / RIM_BULB_COUNT) * bIdx;
-                    const isLit = isSpinning
-                      ? (bIdx + bulbStep) % 2 === 0
-                      : (bIdx + bulbStep) % 3 === 0;
-                    const isLateSuspense = isSpinning && spinProgress > 0.65;
-                    return (
-                      <span
-                        key={bIdx}
-                        aria-hidden="true"
+                {/* Outer Machined Gunmetal + Brushed Brass Wheel Housing */}
+                <div className="relative w-full h-full rounded-full p-[6px] sm:p-[8px] bg-gradient-to-b from-[#334155] via-[#0F172A] to-[#020617] shadow-[0_24px_50px_-10px_rgba(0,0,0,0.78),0_0_0_1px_rgba(255,255,255,0.12)]">
+                  <div className="relative w-full h-full rounded-full p-2 sm:p-3 bg-[conic-gradient(from_210deg,#92400E,#FDE047,#B45309,#FEF08A,#78350F,#D97706,#92400E)] shadow-[inset_0_2px_4px_rgba(255,255,255,0.65),inset_0_-3px_6px_rgba(0,0,0,0.55)]">
+                    {/* Recessed Dark Track Groove */}
+                    <div className="relative w-full h-full rounded-full bg-[#040B1A] p-1 sm:p-1.5 overflow-hidden shadow-[inset_0_5px_14px_rgba(0,0,0,0.92)] ring-1 ring-amber-200/20">
+                      {/* Rotating Painted Disc + Pins */}
+                      <div
+                        className="w-full h-full will-change-transform"
                         style={{
-                          transform: `rotate(${angleDeg}deg) translateY(-50%)`,
-                          transformOrigin: '50% 50%',
+                          transform: `rotate(${wheelAngle}deg)`,
+                          transition: isSpinning
+                            ? 'transform 6.4s cubic-bezier(0.05, 0.91, 0.08, 1)'
+                            : 'none',
                         }}
-                        className="pointer-events-none absolute inset-0 flex justify-center pt-[3px] sm:pt-[5px]"
                       >
-                        <span
-                          className={`w-1.5 h-1.5 sm:w-2.5 sm:h-2.5 rounded-full transition-colors duration-75 ${
-                            isLit
-                              ? isLateSuspense
-                                ? 'bg-[#EF4444] shadow-[0_0_8px_#EF4444]'
-                                : 'bg-[#FFFBEB] shadow-[0_0_8px_#FDE047]'
-                              : 'bg-[#78350F]/80'
+                        <svg viewBox="0 0 400 400" className="w-full h-full overflow-visible">
+                          <defs>
+                            <radialGradient id="wheelHubGradSteady" cx="42%" cy="32%" r="68%">
+                              <stop offset="0%" stopColor="#FEF9C3" />
+                              <stop offset="45%" stopColor="#F59E0B" />
+                              <stop offset="88%" stopColor="#B45309" />
+                              <stop offset="100%" stopColor="#78350F" />
+                            </radialGradient>
+                            <radialGradient id="wedgeDepthOverlay" cx="50%" cy="50%" r="50%">
+                              <stop offset="22%" stopColor="rgba(255,255,255,0.12)" />
+                              <stop offset="68%" stopColor="rgba(255,255,255,0)" />
+                              <stop offset="100%" stopColor="rgba(2,6,23,0.34)" />
+                            </radialGradient>
+                            <radialGradient id="pegMetalGrad" cx="34%" cy="30%" r="66%">
+                              <stop offset="0%" stopColor="#FFFFFF" />
+                              <stop offset="35%" stopColor="#FEF08A" />
+                              <stop offset="75%" stopColor="#D97706" />
+                              <stop offset="100%" stopColor="#451A03" />
+                            </radialGradient>
+                          </defs>
+
+                          {/* Outer Pin Track Ring */}
+                          <circle cx="200" cy="200" r="196" fill="#071226" />
+
+                          {wheelSegments.map((seg, idx) => {
+                            const startAngle = idx * sliceAngle;
+                            const endAngle = (idx + 1) * sliceAngle;
+                            const midAngle = startAngle + sliceAngle / 2;
+                            const pathD = createWedgePath(200, 200, 189, startAngle, endAngle);
+                            const fontSizeMain = wheelSegments.length > 10 ? 16 : wheelSegments.length > 6 ? 18 : 21;
+
+                            return (
+                              <g key={seg.id}>
+                                <path
+                                  d={pathD}
+                                  fill={seg.bgColor}
+                                  stroke="rgba(255,255,255,0.26)"
+                                  strokeWidth="1.4"
+                                />
+                                <g transform={`translate(200, 200) rotate(${midAngle})`}>
+                                  <text
+                                    x="0"
+                                    y="-124"
+                                    textAnchor="middle"
+                                    fill={seg.textColor}
+                                    fontSize={fontSizeMain}
+                                    fontWeight="900"
+                                    fontFamily="JetBrains Mono, ui-monospace, monospace"
+                                    style={{ filter: 'drop-shadow(0 1px 1.5px rgba(0,0,0,0.45))' }}
+                                  >
+                                    {seg.label}
+                                  </text>
+                                </g>
+                              </g>
+                            );
+                          })}
+
+                          {/* Radial Physical Depth & Pinstripe Rings */}
+                          <circle cx="200" cy="200" r="189" fill="url(#wedgeDepthOverlay)" pointerEvents="none" />
+                          <circle
+                            cx="200"
+                            cy="200"
+                            r="176"
+                            fill="none"
+                            stroke="rgba(253,224,71,0.34)"
+                            strokeWidth="1.2"
+                            strokeDasharray="3 4"
+                            pointerEvents="none"
+                          />
+                          <circle
+                            cx="200"
+                            cy="200"
+                            r="189"
+                            fill="none"
+                            stroke="rgba(254,240,138,0.55)"
+                            strokeWidth="2"
+                            pointerEvents="none"
+                          />
+
+                          {/* 3D Metallic Divider Pins on Boundary Spokes */}
+                          {wheelSegments.map((seg, idx) => {
+                            const startAngle = idx * sliceAngle;
+                            const pegPos = polarToCartesian(200, 200, 186, startAngle);
+                            return (
+                              <g key={`peg-${seg.id}`}>
+                                <circle
+                                  cx={pegPos.x + 1}
+                                  cy={pegPos.y + 1.5}
+                                  r="4.4"
+                                  fill="rgba(0,0,0,0.55)"
+                                />
+                                <circle
+                                  cx={pegPos.x}
+                                  cy={pegPos.y}
+                                  r="4.2"
+                                  fill="url(#pegMetalGrad)"
+                                  stroke="#040B1A"
+                                  strokeWidth="0.9"
+                                />
+                              </g>
+                            );
+                          })}
+
+                          {/* Machined Center Brass Collar */}
+                          <circle
+                            cx="200"
+                            cy="200"
+                            r="47"
+                            fill="#061228"
+                            stroke="rgba(254,240,138,0.75)"
+                            strokeWidth="2.5"
+                          />
+                          <circle cx="200" cy="200" r="39" fill="url(#wheelHubGradSteady)" />
+                        </svg>
+                      </div>
+
+                      {/* Stationary Studio Overhead Glass & Rim Light Overlay (Does NOT Rotate) */}
+                      <svg
+                        viewBox="0 0 400 400"
+                        aria-hidden="true"
+                        className="pointer-events-none absolute inset-0 w-full h-full z-10"
+                      >
+                        <defs>
+                          <linearGradient id="wheelStudioSheen" x1="15%" y1="5%" x2="72%" y2="75%">
+                            <stop offset="0%" stopColor="rgba(255,255,255,0.22)" />
+                            <stop offset="32%" stopColor="rgba(255,255,255,0.06)" />
+                            <stop offset="56%" stopColor="rgba(255,255,255,0)" />
+                            <stop offset="100%" stopColor="rgba(0,0,0,0.22)" />
+                          </linearGradient>
+                        </defs>
+                        <circle cx="200" cy="200" r="196" fill="url(#wheelStudioSheen)" />
+                      </svg>
+
+                      {/* Tactile Machined Center Spin Cap */}
+                      <button
+                        type="button"
+                        onClick={handleSpinClick}
+                        disabled={isSpinning || (Boolean(user) && !canSpin)}
+                        aria-label="Spin wheel"
+                        className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[54px] h-[54px] sm:w-[70px] sm:h-[70px] rounded-full bg-gradient-to-b from-[#0E2857] to-[#040E21] border-2 border-[#FDE047] text-white flex flex-col items-center justify-center shadow-[0_8px_22px_rgba(0,0,0,0.72),inset_0_1px_2px_rgba(255,255,255,0.3)] hover:scale-105 hover:brightness-110 active:scale-95 disabled:opacity-75 disabled:hover:scale-100 transition-all cursor-pointer z-20"
+                      >
+                        <RotateCw
+                          className={`w-4 h-4 sm:w-5 sm:h-5 text-[#FDE047] ${
+                            isSpinning ? 'animate-spin' : ''
                           }`}
                         />
-                      </span>
-                    );
-                  })}
-
-                  <div className="relative w-full h-full rounded-full bg-[#061228] p-1 sm:p-2 overflow-hidden shadow-inner">
-                    <div
-                      className="w-full h-full will-change-transform"
-                      style={{
-                        transform: `rotate(${wheelAngle}deg)`,
-                        transition: isSpinning
-                          ? 'transform 6.2s cubic-bezier(0.06, 0.92, 0.09, 1)'
-                          : 'none',
-                      }}
-                    >
-                      <svg viewBox="0 0 400 400" className="w-full h-full overflow-visible">
-                        <defs>
-                          <radialGradient id="wheelHubGradThrill" cx="50%" cy="35%" r="65%">
-                            <stop offset="0%" stopColor="#FEF08A" />
-                            <stop offset="55%" stopColor="#F59E0B" />
-                            <stop offset="100%" stopColor="#92400E" />
-                          </radialGradient>
-                        </defs>
-
-                        {wheelSegments.map((seg, idx) => {
-                          const startAngle = idx * sliceAngle;
-                          const endAngle = (idx + 1) * sliceAngle;
-                          const midAngle = startAngle + sliceAngle / 2;
-                          const pathD = createWedgePath(200, 200, 194, startAngle, endAngle);
-                          const pegPos = polarToCartesian(200, 200, 187, startAngle);
-                          const fontSizeMain = wheelSegments.length > 10 ? 15 : wheelSegments.length > 6 ? 17 : 20;
-                          const fontSizeSub = wheelSegments.length > 10 ? 9.5 : 10.5;
-
-                          return (
-                            <g key={seg.id}>
-                              <path
-                                d={pathD}
-                                fill={seg.bgColor}
-                                stroke="rgba(255,255,255,0.24)"
-                                strokeWidth="1.5"
-                              />
-                              <circle
-                                cx={pegPos.x}
-                                cy={pegPos.y}
-                                r="3.4"
-                                fill="#FEF08A"
-                                stroke="#071A3D"
-                                strokeWidth="1"
-                              />
-                              <g transform={`translate(200, 200) rotate(${midAngle})`}>
-                                <text
-                                  x="0"
-                                  y="-136"
-                                  textAnchor="middle"
-                                  fill={seg.textColor}
-                                  fontSize={fontSizeMain}
-                                  fontWeight="900"
-                                  fontFamily="JetBrains Mono, ui-monospace, monospace"
-                                >
-                                  {seg.label}
-                                </text>
-                                <text
-                                  x="0"
-                                  y="-115"
-                                  textAnchor="middle"
-                                  fill={seg.accentColor}
-                                  fontSize={fontSizeSub}
-                                  fontWeight="700"
-                                  fontFamily="Plus Jakarta Sans, system-ui, sans-serif"
-                                >
-                                  {seg.subLabel}
-                                </text>
-                              </g>
-                            </g>
-                          );
-                        })}
-
-                        <circle
-                          cx="200"
-                          cy="200"
-                          r="45"
-                          fill="#071A3D"
-                          stroke="#FDE047"
-                          strokeWidth="3"
-                        />
-                        <circle cx="200" cy="200" r="33" fill="url(#wheelHubGradThrill)" />
-                      </svg>
+                        <span className="font-mono text-[8px] sm:text-[9px] font-extrabold tracking-widest uppercase text-amber-200 mt-0.5">
+                          SPIN
+                        </span>
+                      </button>
                     </div>
-
-                    {/* Center Spin Hub Trigger */}
-                    <button
-                      type="button"
-                      onClick={handleSpinClick}
-                      disabled={isSpinning || (Boolean(user) && !canSpin)}
-                      aria-label="Spin mystery wheel"
-                      className={`absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-12 h-12 sm:w-16 sm:h-16 rounded-full bg-[#071A3D] border-2 border-[#FDE047] text-white flex flex-col items-center justify-center shadow-[0_6px_22px_rgba(0,0,0,0.65)] hover:scale-105 active:scale-95 disabled:opacity-75 disabled:hover:scale-100 transition-transform cursor-pointer z-20 ${
-                        isSpinning && heartbeatBeat ? 'scale-110 border-[#FF7A00]' : ''
-                      }`}
-                    >
-                      <RotateCw
-                        className={`w-3.5 h-3.5 sm:w-5 sm:h-5 text-[#FDE047] ${
-                          isSpinning ? 'animate-spin' : ''
-                        }`}
-                      />
-                      <span className="font-mono text-[7px] sm:text-[8px] font-extrabold tracking-widest uppercase text-amber-200 mt-0.5">
-                        {isSpinning ? 'LIVE' : 'SPIN'}
-                      </span>
-                    </button>
                   </div>
                 </div>
               </div>
             </div>
 
-            {/* Action & Result Column (Compact copy, immediate mobile CTA) */}
+            {/* Minimal Action & Result Column */}
             <div className="lg:col-span-6 space-y-3.5 sm:space-y-4 text-white">
-              <div className="text-center lg:text-left space-y-1">
-                <h2 className="font-hero text-lg sm:text-2xl font-extrabold leading-tight">
-                  Mystery Offer Spin
-                </h2>
-                <p className="text-xs sm:text-sm text-slate-300">
-                  Win to reveal a secret single-use promo code.
-                </p>
-              </div>
-
-              {/* Compact 3-Stat Bar */}
-              <div className="grid grid-cols-3 gap-2 sm:gap-3 text-center lg:text-left">
-                <div className="rounded-xl sm:rounded-2xl bg-white/8 border border-white/12 px-2.5 py-2 sm:p-3">
+              {/* Minimal 3-Stat Bar */}
+              <div className="grid grid-cols-3 gap-2 sm:gap-3 text-center">
+                <div className="rounded-xl bg-white/8 border border-white/12 px-2 py-2 sm:p-3">
                   <span className="block text-[9.5px] sm:text-[10px] font-mono uppercase tracking-wider text-slate-400">
-                    {isAdmin ? 'Mode' : 'Monthly'}
+                    Spins
                   </span>
-                  <span className="mt-0.5 block font-mono text-sm sm:text-lg font-extrabold text-white tabular-nums">
+                  <span className="mt-0.5 block font-mono text-sm sm:text-base font-extrabold text-white tabular-nums">
                     {!user
                       ? `${SPIN_MAX_PER_MONTH}/mo`
                       : isAdmin
@@ -700,49 +682,24 @@ export const OffersSpinPage: React.FC<OffersSpinPageProps> = ({
                   </span>
                 </div>
 
-                <div className="rounded-xl sm:rounded-2xl bg-white/8 border border-white/12 px-2.5 py-2 sm:p-3">
+                <div className="rounded-xl bg-white/8 border border-white/12 px-2 py-2 sm:p-3">
                   <span className="block text-[9.5px] sm:text-[10px] font-mono uppercase tracking-wider text-slate-400">
-                    Cooldown
+                    Gap
                   </span>
-                  <span className="mt-0.5 block font-mono text-sm sm:text-lg font-extrabold text-[#FDE047] tabular-nums">
-                    {isAdmin ? 'None' : `${SPIN_COOLDOWN_DAYS} Days`}
+                  <span className="mt-0.5 block font-mono text-sm sm:text-base font-extrabold text-[#FDE047] tabular-nums">
+                    {isAdmin ? '0d' : `${SPIN_COOLDOWN_DAYS}d`}
                   </span>
                 </div>
 
-                <div className="rounded-xl sm:rounded-2xl bg-white/8 border border-white/12 px-2.5 py-2 sm:p-3">
+                <div className="rounded-xl bg-white/8 border border-white/12 px-2 py-2 sm:p-3">
                   <span className="block text-[9.5px] sm:text-[10px] font-mono uppercase tracking-wider text-slate-400">
-                    Odds
+                    Win
                   </span>
-                  <span className="mt-0.5 block font-mono text-sm sm:text-lg font-extrabold text-[#00CFFF] tabular-nums">
-                    1% / 99%
+                  <span className="mt-0.5 block font-mono text-sm sm:text-base font-extrabold text-[#00CFFF] tabular-nums">
+                    {Math.round(SPIN_WIN_PROBABILITY * 100)}%
                   </span>
                 </div>
               </div>
-
-              {/* Live Heartbeat Tension Monitor while Spinning */}
-              {isSpinning && (
-                <div className="rounded-xl sm:rounded-2xl bg-[#040B1A] border border-[#FF7A00]/45 p-2.5 sm:p-3.5 space-y-1.5">
-                  <div className="flex items-center justify-between text-[11px] sm:text-xs font-mono">
-                    <span className="inline-flex items-center gap-1.5 font-bold text-[#FDE047]">
-                      <Activity
-                        className={`w-3.5 h-3.5 sm:w-4 sm:h-4 ${
-                          heartbeatBeat ? 'text-red-400 scale-125' : 'text-[#FF7A00] scale-100'
-                        } transition-transform duration-100`}
-                      />
-                      <span>{suspenseStageLabel}</span>
-                    </span>
-                    <span className="text-slate-300 tabular-nums">
-                      {Math.round(spinProgress * 100)}%
-                    </span>
-                  </div>
-                  <div className="w-full h-1.5 sm:h-2 rounded-full bg-white/10 overflow-hidden">
-                    <div
-                      className="h-full bg-gradient-to-r from-[#0866F5] via-[#FF7A00] to-[#EF4444] transition-all duration-100"
-                      style={{ width: `${Math.min(100, Math.round(spinProgress * 100))}%` }}
-                    />
-                  </div>
-                </div>
-              )}
 
               {/* Primary Spin Action or Cooldown Lock */}
               {!user ? (
@@ -752,9 +709,9 @@ export const OffersSpinPage: React.FC<OffersSpinPageProps> = ({
                     playTapSound();
                     onOpenAuth();
                   }}
-                  className="motion-press cta-sheen w-full h-11 sm:h-12 rounded-xl sm:rounded-2xl bg-gradient-to-r from-[#FF7A00] to-[#F59E0B] hover:from-[#EA580C] hover:to-[#D97706] text-white font-hero text-sm sm:text-base font-extrabold inline-flex items-center justify-center gap-2 shadow-[0_12px_28px_-8px_rgba(255,122,0,0.65)] cursor-pointer transition-all"
+                  className="motion-press cta-sheen w-full h-12 sm:h-[52px] rounded-xl sm:rounded-2xl bg-gradient-to-r from-[#FF7A00] to-[#F59E0B] hover:from-[#EA580C] hover:to-[#D97706] text-white font-hero text-sm sm:text-base font-extrabold inline-flex items-center justify-center gap-2 shadow-[0_14px_30px_-8px_rgba(255,122,0,0.65)] cursor-pointer transition-all"
                 >
-                  <LogIn className="w-4 h-4" />
+                  <LogIn className="w-4 h-4 sm:w-5 sm:h-5" />
                   <span>Sign In to Spin</span>
                 </button>
               ) : canSpin ? (
@@ -762,38 +719,23 @@ export const OffersSpinPage: React.FC<OffersSpinPageProps> = ({
                   type="button"
                   onClick={handleSpinClick}
                   disabled={isSpinning}
-                  className="motion-press cta-sheen w-full h-11 sm:h-12 rounded-xl sm:rounded-2xl bg-gradient-to-r from-[#FF7A00] via-[#F97316] to-[#EF4444] hover:from-[#EA580C] hover:to-[#DC2626] disabled:opacity-65 text-white font-hero text-sm sm:text-base font-extrabold inline-flex items-center justify-center gap-2 shadow-[0_12px_32px_-8px_rgba(255,122,0,0.72)] cursor-pointer transition-all"
+                  className="motion-press cta-sheen w-full h-12 sm:h-[52px] rounded-xl sm:rounded-2xl bg-gradient-to-r from-[#FF7A00] to-[#F59E0B] hover:from-[#EA580C] hover:to-[#D97706] disabled:opacity-65 text-white font-hero text-sm sm:text-base font-extrabold inline-flex items-center justify-center gap-2 shadow-[0_14px_30px_-8px_rgba(255,122,0,0.65)] cursor-pointer transition-all"
                 >
                   <RotateCw className={`w-4 h-4 sm:w-5 sm:h-5 ${isSpinning ? 'animate-spin' : ''}`} />
-                  <span>
-                    {isSpinning
-                      ? 'Spinning...'
-                      : isAdmin
-                      ? 'Spin Now'
-                      : `Spin Now (${quotaStatus.remainingThisMonth} Left)`}
-                  </span>
+                  <span>{isSpinning ? 'Spinning...' : 'Spin Now'}</span>
                 </button>
               ) : (
                 <div className="rounded-xl sm:rounded-2xl bg-white/8 border border-amber-400/30 p-3 sm:p-4 flex items-center justify-between gap-2.5">
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-lg bg-amber-400/15 border border-amber-400/30 flex items-center justify-center text-[#FDE047] shrink-0">
-                      <Clock className="w-4 h-4" />
-                    </div>
-                    <div className="min-w-0">
-                      <p className="text-xs sm:text-sm font-bold text-white truncate">
-                        {quotaStatus.blockReason === 'monthly_limit'
-                          ? 'Monthly Limit Used (2/2)'
-                          : '15-Day Cooldown'}
-                      </p>
-                      <p className="text-[11px] text-slate-300 truncate">
-                        {quotaStatus.blockReason === 'monthly_limit'
-                          ? 'Available next month'
-                          : `Unlocks ${unlockDateText}`}
-                      </p>
-                    </div>
+                    <Clock className="w-4 h-4 text-[#FDE047] shrink-0" />
+                    <p className="text-xs sm:text-sm font-bold text-white truncate">
+                      {quotaStatus.blockReason === 'monthly_limit'
+                        ? 'Monthly limit reached'
+                        : `Unlocks ${unlockDateText}`}
+                    </p>
                   </div>
                   {quotaStatus.cooldownRemainingMs > 0 && (
-                    <div className="font-mono text-xs font-extrabold text-[#FDE047] tabular-nums shrink-0 text-right">
+                    <div className="font-mono text-xs font-extrabold text-[#FDE047] tabular-nums shrink-0">
                       {countdown.days}d {String(countdown.hours).padStart(2, '0')}h
                     </div>
                   )}
@@ -811,7 +753,7 @@ export const OffersSpinPage: React.FC<OffersSpinPageProps> = ({
                 <div
                   className={`animate-pop-in rounded-xl sm:rounded-2xl border p-3.5 sm:p-4 ${
                     latestResult.won && latestResult.voucher
-                      ? 'bg-gradient-to-br from-emerald-500/25 via-[#0866F5]/20 to-amber-500/25 border-emerald-400/55 shadow-[0_12px_32px_-10px_rgba(16,185,129,0.5)]'
+                      ? 'bg-emerald-500/20 border-emerald-400/55'
                       : 'bg-slate-900/80 border-white/15'
                   }`}
                 >
@@ -834,11 +776,11 @@ export const OffersSpinPage: React.FC<OffersSpinPageProps> = ({
                         <span className="font-mono text-xs sm:text-sm font-black tracking-wider text-[#FDE047]">
                           {latestResult.voucher.code}
                         </span>
-                        <div className="flex items-center gap-1.5">
+                        <div className="flex items-center gap-2">
                           <button
                             type="button"
                             onClick={() => handleCopyCode(latestResult.voucher!.code)}
-                            className="h-7 sm:h-8 px-2.5 sm:px-3 rounded-lg bg-white/10 hover:bg-white/20 text-white text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
+                            className="motion-press h-9 px-3.5 rounded-xl bg-white/12 hover:bg-white/22 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
                           >
                             {copiedCode === latestResult.voucher.code ? (
                               <>
@@ -858,7 +800,7 @@ export const OffersSpinPage: React.FC<OffersSpinPageProps> = ({
                               playSuccessSound();
                               onApplyCouponAndOpenCart(latestResult.voucher!.code);
                             }}
-                            className="h-7 sm:h-8 px-3 rounded-lg bg-[#0866F5] hover:bg-[#1D4ED8] text-white text-xs font-bold cursor-pointer"
+                            className="motion-press h-9 px-4 rounded-xl bg-[#0866F5] hover:bg-[#1D4ED8] text-white text-xs font-bold cursor-pointer"
                           >
                             Apply
                           </button>
@@ -866,11 +808,16 @@ export const OffersSpinPage: React.FC<OffersSpinPageProps> = ({
                       </div>
                     </div>
                   ) : (
-                    <p className="font-hero text-sm font-bold text-slate-200 text-center lg:text-left">
-                      {isAdmin
-                        ? 'Nothing — spin again anytime.'
-                        : `Nothing this spin — unlocks in ${SPIN_COOLDOWN_DAYS} days.`}
-                    </p>
+                    <div className="text-center space-y-1">
+                      <p className="font-hero text-sm sm:text-base font-bold text-slate-100 leading-snug">
+                        আপনার চুদলিংপং ভাগ্য, তাই আপনি কিছু পাননি 😅
+                      </p>
+                      {!isAdmin && (
+                        <p className="font-mono text-[11px] text-slate-400">
+                          {SPIN_COOLDOWN_DAYS}d cooldown
+                        </p>
+                      )}
+                    </div>
                   )}
                 </div>
               )}

@@ -54,9 +54,9 @@ export const AnimatedTelemetryCanvas: React.FC<AnimatedTelemetryCanvasProps> = (
 
     const isMobile = window.innerWidth < 768;
     const particleCount =
-      density === 'hero' ? (isMobile ? 54 : 115) : isMobile ? 28 : 56;
-    const pulseCount = density === 'hero' ? (isMobile ? 12 : 24) : 10;
-    const linkDistance = density === 'hero' ? (isMobile ? 96 : 128) : 95;
+      density === 'hero' ? (isMobile ? 40 : 68) : isMobile ? 22 : 36;
+    const pulseCount = density === 'hero' ? (isMobile ? 10 : 16) : 8;
+    const linkDistance = density === 'hero' ? (isMobile ? 92 : 120) : 90;
 
     const particles: TelemetryParticle[] = [];
     const pulses: SignalPulse[] = [];
@@ -98,7 +98,7 @@ export const AnimatedTelemetryCanvas: React.FC<AnimatedTelemetryCanvasProps> = (
       const rect = canvas.getBoundingClientRect();
       width = Math.max(1, Math.floor(rect.width));
       height = Math.max(1, Math.floor(rect.height));
-      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      dpr = Math.min(window.devicePixelRatio || 1, 1.5);
       canvas.width = Math.floor(width * dpr);
       canvas.height = Math.floor(height * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -115,6 +115,12 @@ export const AnimatedTelemetryCanvas: React.FC<AnimatedTelemetryCanvasProps> = (
 
     resize();
 
+    const ensureLoopRunning = () => {
+      if (!animId && isVisible && !document.hidden) {
+        animId = window.requestAnimationFrame(tick);
+      }
+    };
+
     const ro =
       typeof ResizeObserver !== 'undefined' ? new ResizeObserver(resize) : null;
     ro?.observe(canvas);
@@ -124,11 +130,29 @@ export const AnimatedTelemetryCanvas: React.FC<AnimatedTelemetryCanvasProps> = (
         ? new IntersectionObserver(
             (entries) => {
               isVisible = Boolean(entries[0]?.isIntersecting);
+              if (isVisible) {
+                ensureLoopRunning();
+              } else if (animId) {
+                window.cancelAnimationFrame(animId);
+                animId = 0;
+              }
             },
             { threshold: 0.01 }
           )
         : null;
     io?.observe(canvas);
+
+    const handleVisibilityChange = () => {
+      if (document.hidden) {
+        if (animId) {
+          window.cancelAnimationFrame(animId);
+          animId = 0;
+        }
+      } else {
+        ensureLoopRunning();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
 
     const handlePointerMove = (e: PointerEvent) => {
       if (!interactive) return;
@@ -159,8 +183,9 @@ export const AnimatedTelemetryCanvas: React.FC<AnimatedTelemetryCanvasProps> = (
     let time = 0;
 
     const tick = () => {
-      animId = window.requestAnimationFrame(tick);
+      animId = 0;
       if (!isVisible || document.hidden || width <= 0 || height <= 0) return;
+      animId = window.requestAnimationFrame(tick);
 
       time += 0.016;
       ctx.clearRect(0, 0, width, height);
@@ -291,10 +316,11 @@ export const AnimatedTelemetryCanvas: React.FC<AnimatedTelemetryCanvasProps> = (
       }
     };
 
-    animId = window.requestAnimationFrame(tick);
+    ensureLoopRunning();
 
     return () => {
-      window.cancelAnimationFrame(animId);
+      if (animId) window.cancelAnimationFrame(animId);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
       ro?.disconnect();
       io?.disconnect();
       if (interactive) {

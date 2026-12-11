@@ -59,7 +59,7 @@ export const CategoryCarousel: React.FC<CategoryCarouselProps> = ({
     <section
       id="categories"
       aria-label="Shop by category"
-      className="hidden md:block scroll-mt-[120px] bg-[#F4F6FA] min-[1500px]:bg-transparent min-[1500px]:pointer-events-none"
+      className="hidden md:block scroll-mt-[120px] bg-[#F4F6FA] min-[1500px]:bg-transparent"
     >
       <div className="relative z-20 pointer-events-auto w-full max-w-[1440px] mx-auto bg-[#F4F6FA] min-[1500px]:border-x min-[1500px]:border-slate-200/90 md:px-6 lg:px-8 pt-1 pb-6">
         <div className="flex items-center justify-between gap-3 mb-3.5">

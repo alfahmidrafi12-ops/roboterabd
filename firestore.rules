@@ -65,7 +65,8 @@ service cloud.firestore {
           'id', 'name', 'countLabel', 'artwork', 'order', 'active', 'updatedAt'
         ])
         && data.keys().hasOnly([
-          'id', 'name', 'countLabel', 'artwork', 'imageUrl', 'bannerImageUrl', 'order', 'active', 'updatedAt'
+          'id', 'name', 'countLabel', 'artwork', 'imageUrl', 'bannerImageUrl',
+          'bannerSize', 'bannerFit', 'order', 'active', 'updatedAt'
         ])
         && isValidId(data.id)
         && data.id != 'all'
@@ -74,6 +75,8 @@ service cloud.firestore {
         && data.artwork is string && data.artwork.size() >= 1 && data.artwork.size() <= 40
         && (!('imageUrl' in data) || isValidImageUrl(data.imageUrl))
         && (!('bannerImageUrl' in data) || isValidImageUrl(data.bannerImageUrl))
+        && (!('bannerSize' in data) || data.bannerSize in ['compact', 'medium', 'tall', 'natural'])
+        && (!('bannerFit' in data) || data.bannerFit in ['auto', 'contain', 'cover'])
         && data.order is number && data.order >= 0 && data.order <= 1000
         && data.active is bool
         && data.updatedAt == request.time;
@@ -430,7 +433,8 @@ service cloud.firestore {
         && isValidCategory(incoming())
         && incoming().id == existing().id
         && incoming().diff(existing()).affectedKeys().hasOnly([
-          'name', 'countLabel', 'artwork', 'imageUrl', 'bannerImageUrl', 'order', 'active', 'updatedAt'
+          'name', 'countLabel', 'artwork', 'imageUrl', 'bannerImageUrl',
+          'bannerSize', 'bannerFit', 'order', 'active', 'updatedAt'
         ]);
       allow delete: if isAdmin() && isValidId(categoryId);
     }

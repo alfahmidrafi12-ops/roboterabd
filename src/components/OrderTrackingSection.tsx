@@ -449,7 +449,7 @@ export const OrderTrackingSection: React.FC<OrderTrackingSectionProps> = ({
   return (
     <section
       id="order-tracking"
-      className="bg-[#F5F8FC] min-[1500px]:bg-transparent min-[1500px]:pointer-events-none min-h-[calc(100dvh-14rem)]"
+      className="bg-[#F5F8FC] min-[1500px]:bg-transparent min-h-[calc(100dvh-14rem)]"
     >
       <div className="relative z-20 pointer-events-auto w-full max-w-[1440px] mx-auto bg-[#F5F8FC] min-[1500px]:border-x min-[1500px]:border-slate-200/90 px-4 sm:px-6 lg:px-10 py-6 sm:py-10 lg:py-12 space-y-6">
         {onBackToStore && (

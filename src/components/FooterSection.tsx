@@ -53,7 +53,7 @@ export const FooterSection: React.FC<FooterSectionProps> = ({
   };
 
   return (
-    <footer className="cv-section bg-white min-[1500px]:bg-transparent min-[1500px]:pointer-events-none border-t border-slate-200/90 min-[1500px]:border-t-0">
+    <footer className="cv-section bg-white min-[1500px]:bg-transparent border-t border-slate-200/90 min-[1500px]:border-t-0">
       {/* Popular Engineering Queries & Store Guarantees */}
       <div className="relative z-20 pointer-events-auto w-full max-w-[1440px] mx-auto bg-white min-[1500px]:border-x min-[1500px]:border-t min-[1500px]:border-slate-200/90 px-3.5 md:px-6 lg:px-10 py-3.5 md:py-11 border-b border-slate-200/80">
         <Reveal>

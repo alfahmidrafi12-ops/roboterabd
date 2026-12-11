@@ -29,6 +29,10 @@ export type ArtworkKind =
 
 export type BannerTheme = 'navy' | 'cobalt' | 'slate' | 'emerald';
 
+export type BannerFitMode = 'auto' | 'contain' | 'cover';
+
+export type CategoryBannerSize = 'compact' | 'medium' | 'tall' | 'natural';
+
 export type OrderStatus = 'Pending' | 'Confirmed' | 'Shipped' | 'Delivered' | 'Cancelled';
 
 export interface CategoryItem {
@@ -38,6 +42,8 @@ export interface CategoryItem {
   artwork: ArtworkKind;
   imageUrl?: string;
   bannerImageUrl?: string;
+  bannerSize?: CategoryBannerSize;
+  bannerFit?: BannerFitMode;
   order?: number;
   active?: boolean;
 }

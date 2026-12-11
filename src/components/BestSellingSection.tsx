@@ -682,7 +682,7 @@ export const BestSellingSection: React.FC<BestSellingSectionProps> = ({
   return (
     <section
       id="best-selling"
-      className="scroll-mt-[108px] bg-[#F4F6FA] md:bg-[#F3F7FC] min-[1500px]:bg-transparent min-[1500px]:pointer-events-none"
+      className="scroll-mt-[108px] bg-[#F4F6FA] md:bg-[#F3F7FC] min-[1500px]:bg-transparent"
     >
       <div className="relative z-20 pointer-events-auto w-full max-w-[1440px] mx-auto bg-[#F4F6FA] md:bg-gradient-to-b md:from-white md:via-[#F3F7FC] md:to-white min-[1500px]:border-x min-[1500px]:border-slate-200/90 px-3 sm:px-6 lg:px-10 pt-3 pb-9 sm:py-14 lg:py-16">
         {(photoSearchState?.active || photoSearchState?.loading || photoSearchState?.error) && (
@@ -1185,13 +1185,13 @@ export const BestSellingSection: React.FC<BestSellingSectionProps> = ({
             ) : (
               <div
                 key={`grid-${activeCategory}-${discoveryTab}-${sortBy}-${availabilityFilter}`}
-                className="animate-view-swap grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-2.5 sm:gap-5"
+                className="animate-view-swap grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-2 sm:gap-5"
               >
                 {paginatedProducts.map((product, idx) => (
                   <div
                     key={product.id}
                     style={{ '--stagger-delay': `${Math.min(idx * 24, 240)}ms` } as React.CSSProperties}
-                    className="animate-card-waterfall h-full"
+                    className="animate-card-waterfall h-full min-w-0"
                   >
                     <ProductCard
                       product={product}

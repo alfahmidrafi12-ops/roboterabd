@@ -13,6 +13,7 @@ import { DEFAULT_SITE_SETTINGS } from '../data/catalog';
 import { playTapSound } from '../lib/sound';
 import { Product, SiteImagesConfig } from '../types/store';
 import { AnimatedTelemetryCanvas } from './AnimatedTelemetryCanvas';
+import { SmartBannerImage } from './SmartBannerImage';
 
 interface HeroSectionProps {
   siteSettings?: SiteImagesConfig;
@@ -251,7 +252,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
     <>
       <section
         id="top"
-        className="bg-[#050B18] min-[1500px]:bg-transparent min-[1500px]:pointer-events-none"
+        className="bg-[#050B18] min-[1500px]:bg-transparent"
       >
         <div className="relative z-20 pointer-events-auto w-full max-w-[1440px] mx-auto overflow-hidden bg-[#050B18] text-[#F5F8FF] min-[1500px]:border-x min-[1500px]:border-[#1E3A6E]/60">
           {/* Ultra-Subtle Architectural Grid (Desktop only) */}
@@ -362,19 +363,17 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
 
             {/* Premium Studio Robotics Visual Showcase Card */}
             <div className="animate-hero-image-reveal relative mt-5 aspect-[16/10] w-full rounded-2xl overflow-hidden bg-[#0A1E46] border border-white/15 shadow-[0_16px_34px_-12px_rgba(3,10,28,0.65)]">
-              <img
+              <SmartBannerImage
                 src={heroSrc}
                 alt="Robotera BD robotics arm, LiDAR scanner, Raspberry Pi, and ESP32 hardware showcase"
-                loading="eager"
-                decoding="async"
-                fetchPriority="high"
-                referrerPolicy="no-referrer"
+                mode="fixed"
+                fitMode="auto"
+                eager
                 onError={() => {
                   if (heroSrc !== BRAND_STUDIO_MEDIA.roboticsArm) {
                     setHeroSrc(BRAND_STUDIO_MEDIA.roboticsArm);
                   }
                 }}
-                className="w-full h-full object-cover object-center block"
               />
 
               <div
@@ -559,24 +558,26 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
                   onMouseLeave={handleStagePointerLeave}
                   className="animate-hero-image-reveal card-scan group group/stage relative aspect-[16/10] w-full rounded-2xl overflow-hidden bg-[#050B18] border border-[rgba(100,150,255,0.16)] shadow-[0_36px_80px_-28px_rgba(0,0,0,0.95)]"
                 >
-                  <img
-                    src={heroSrc}
-                    alt="Robotera BD dark robotics bench showcasing 6-DOF CNC robotic arm, 360 degree LiDAR scanner, Raspberry Pi, and ESP32 controller"
-                    loading="eager"
-                    decoding="async"
-                    fetchPriority="high"
-                    referrerPolicy="no-referrer"
+                  <div
+                    className="w-full h-full"
                     style={{
-                      transform: `translate3d(${parallax.x}px, ${parallax.y}px, 0) scale(1.03)`,
+                      transform: `translate3d(${parallax.x}px, ${parallax.y}px, 0)`,
                       transition: 'transform 280ms cubic-bezier(0.16, 1, 0.3, 1)',
                     }}
-                    onError={() => {
-                      if (heroSrc !== BRAND_STUDIO_MEDIA.roboticsArm) {
-                        setHeroSrc(BRAND_STUDIO_MEDIA.roboticsArm);
-                      }
-                    }}
-                    className="w-full h-full object-cover object-center block"
-                  />
+                  >
+                    <SmartBannerImage
+                      src={heroSrc}
+                      alt="Robotera BD dark robotics bench showcasing 6-DOF CNC robotic arm, 360 degree LiDAR scanner, Raspberry Pi, and ESP32 controller"
+                      mode="fixed"
+                      fitMode="auto"
+                      eager
+                      onError={() => {
+                        if (heroSrc !== BRAND_STUDIO_MEDIA.roboticsArm) {
+                          setHeroSrc(BRAND_STUDIO_MEDIA.roboticsArm);
+                        }
+                      }}
+                    />
+                  </div>
 
                   {/* Subtle Vertical Telemetry Laser Sweep */}
                   <div
@@ -665,7 +666,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
       {/* Clean Minimal Dark Navy Trust Strip Framed to Match Lower Section Rails (Desktop only) */}
       <section
         aria-label="Trust and store policies"
-        className="hidden md:block bg-[#0A1428] min-[1500px]:bg-transparent min-[1500px]:pointer-events-none border-y border-[rgba(100,150,255,0.14)] min-[1500px]:border-y-0"
+        className="hidden md:block bg-[#0A1428] min-[1500px]:bg-transparent border-y border-[rgba(100,150,255,0.14)] min-[1500px]:border-y-0"
       >
         <div className="relative z-20 pointer-events-auto w-full max-w-[1440px] mx-auto bg-[#0A1428] text-[#F5F8FF] min-[1500px]:border-x min-[1500px]:border-x-[#1E3A6E]/60 min-[1500px]:border-y min-[1500px]:border-y-[rgba(100,150,255,0.18)] px-4 sm:px-8 lg:px-12 py-3.5 sm:py-4">
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-0 sm:divide-x divide-[rgba(100,150,255,0.14)]">

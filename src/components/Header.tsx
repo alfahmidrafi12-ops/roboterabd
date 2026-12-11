@@ -213,22 +213,30 @@ export const Header: React.FC<HeaderProps> = ({
   useLayoutEffect(() => {
     const el = barRef.current;
     if (!el) return;
+    let rafId = 0;
     const measure = () => {
+      rafId = 0;
       const nextHeight = Math.round(el.getBoundingClientRect().height);
       if (nextHeight > 0) {
         setBarHeight((prev) => (prev === nextHeight ? prev : nextHeight));
       }
     };
+    const scheduleMeasure = () => {
+      if (!rafId) {
+        rafId = window.requestAnimationFrame(measure);
+      }
+    };
     measure();
     let ro: ResizeObserver | null = null;
     if (typeof ResizeObserver !== 'undefined') {
-      ro = new ResizeObserver(measure);
+      ro = new ResizeObserver(scheduleMeasure);
       ro.observe(el);
     }
-    window.addEventListener('resize', measure, { passive: true });
+    window.addEventListener('resize', scheduleMeasure, { passive: true });
     return () => {
+      if (rafId) window.cancelAnimationFrame(rafId);
       ro?.disconnect();
-      window.removeEventListener('resize', measure);
+      window.removeEventListener('resize', scheduleMeasure);
     };
   }, [showNewsTicker]);
 
@@ -347,8 +355,8 @@ export const Header: React.FC<HeaderProps> = ({
       <header
         className={`fixed top-0 left-0 right-0 z-40 transition-[background-color,box-shadow] duration-200 ${
           scrolled
-            ? 'bg-white/98 backdrop-blur-xl shadow-[0_8px_28px_-16px_rgba(7,26,61,0.16)]'
-            : 'bg-white/95 backdrop-blur-xl'
+            ? 'bg-white/[0.98] md:bg-white/95 md:backdrop-blur-md shadow-[0_8px_28px_-16px_rgba(7,26,61,0.16)]'
+            : 'bg-white/[0.98] md:bg-white/95 md:backdrop-blur-md'
         }`}
       >
         <div
@@ -1049,125 +1057,91 @@ export const Header: React.FC<HeaderProps> = ({
           )}
         </div>
 
-        {/* Expandable Live Technical Catalog Search Panel (Mobile) */}
+        {/* Clean Lightweight Search Panel (Mobile) */}
         {mobileSearchOpen && (
           <div
-            className={`md:hidden animate-slide-down border-b border-slate-200/90 bg-white/98 backdrop-blur-xl shadow-[0_24px_48px_-16px_rgba(7,26,61,0.16)] overflow-y-auto overscroll-contain ${
+            className={`md:hidden animate-slide-down border-b border-slate-200/90 bg-white shadow-[0_18px_36px_-14px_rgba(7,26,61,0.16)] overflow-y-auto overscroll-contain ${
               showNewsTicker ? 'max-h-[calc(100dvh-5.75rem)]' : 'max-h-[calc(100dvh-4rem)]'
             }`}
           >
-            <div className="max-w-[1440px] mx-auto px-3.5 py-3.5 space-y-3">
-              <form onSubmit={handleSearchSubmit} className="flex flex-col gap-2.5">
-                <div className="relative flex items-center bg-[#F5F8FC] border border-slate-200/90 rounded-xl px-3 h-10 focus-within:bg-white focus-within:ring-2 focus-within:ring-[#087BFF] focus-within:border-[#087BFF] transition-colors">
+            <div className="max-w-[1440px] mx-auto px-3.5 py-3 space-y-2.5">
+              <form onSubmit={handleSearchSubmit} className="flex flex-col gap-2">
+                <div className="relative flex items-center bg-[#F5F8FC] border border-slate-200/90 rounded-xl pl-3 pr-1.5 h-10 focus-within:bg-white focus-within:ring-2 focus-within:ring-[#087BFF] focus-within:border-[#087BFF] transition-colors">
                   <Search className="w-4 h-4 text-[#64748B] shrink-0 mr-2" />
                   <input
                     type="text"
                     value={searchQuery}
                     onChange={(e) => onSearchChange(e.target.value)}
-                    placeholder={t(language, 'nav.searchPlaceholder')}
+                    placeholder={t(language, 'nav.searchPlaceholderShort')}
                     autoFocus
-                    className="w-full bg-transparent text-base text-[#071A3D] placeholder:text-slate-400 focus:outline-none"
+                    className="flex-1 min-w-0 bg-transparent text-base text-[#071A3D] placeholder:text-slate-400 focus:outline-none"
                   />
                   {searchQuery && (
                     <button
                       type="button"
                       onClick={() => onSearchChange('')}
                       aria-label="Clear search query"
-                      className="text-slate-400 hover:text-[#071A3D] p-1"
+                      className="text-slate-400 hover:text-[#071A3D] p-1.5 shrink-0"
                     >
                       <X className="w-3.5 h-3.5" />
                     </button>
                   )}
-                </div>
-
-                {/* Price Range & Availability Controls */}
-                <div className="grid grid-cols-2 items-center gap-2">
-                  <div className="col-span-2 flex items-center gap-1 bg-[#F5F8FC] border border-slate-200/90 rounded-xl px-2.5 h-9">
-                    <span className="text-[11px] font-semibold text-[#64748B]">৳</span>
-                    <input
-                      type="number"
-                      min={0}
-                      value={minPrice}
-                      onChange={(e) => onMinPriceChange(e.target.value)}
-                      placeholder="Min"
-                      aria-label="Minimum price BDT"
-                      className="flex-1 min-w-0 text-sm font-mono text-[#071A3D] bg-transparent focus:outline-none"
-                    />
-                    <span className="text-slate-300">–</span>
-                    <input
-                      type="number"
-                      min={0}
-                      value={maxPrice}
-                      onChange={(e) => onMaxPriceChange(e.target.value)}
-                      placeholder="Max"
-                      aria-label="Maximum price BDT"
-                      className="flex-1 min-w-0 text-sm font-mono text-[#071A3D] bg-transparent focus:outline-none"
-                    />
-                  </div>
-
-                  <select
-                    value={availabilityFilter}
-                    onChange={(e) => onAvailabilityChange(e.target.value as AvailabilityFilter)}
-                    aria-label="Filter by availability"
-                    className="h-9 px-3 rounded-xl bg-[#F5F8FC] border border-slate-200/90 text-xs font-semibold text-[#071A3D] focus:outline-none focus:ring-2 focus:ring-[#087BFF]"
-                  >
-                    <option value="all">All Stock</option>
-                    <option value="in-stock">In Stock Only</option>
-                    <option value="low-stock">Low Stock (1–5)</option>
-                    <option value="out-of-stock">Out of Stock</option>
-                  </select>
-
-                  <button
-                    type="submit"
-                    className="inline-flex items-center justify-center gap-1.5 h-9 px-4 rounded-xl bg-[#071A3D] hover:bg-[#087BFF] text-white text-xs font-semibold transition-colors whitespace-nowrap shrink-0"
-                  >
-                    <span>View {liveResults.length}</span>
-                    <ArrowRight className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              </form>
-
-              {/* Technical Keyword Chips */}
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5">
-                  {TECH_KEYWORD_CHIPS.map((kw) => {
-                    const active = searchQuery
-                      .toLowerCase()
-                      .split(/\s+/)
-                      .includes(kw.toLowerCase());
-                    return (
-                      <button
-                        key={kw}
-                        type="button"
-                        onClick={() => handleKeywordChip(kw)}
-                        className={`px-2.5 py-1 rounded-lg text-[11px] font-mono font-semibold border transition-colors whitespace-nowrap shrink-0 ${
-                          active
-                            ? 'bg-[#087BFF] border-[#087BFF] text-white'
-                            : 'bg-[#F5F8FC] border-slate-200 text-[#071A3D]'
-                        }`}
-                      >
-                        {kw}
-                      </button>
-                    );
-                  })}
-                </div>
-                {hasActiveSearchFilters && (
+                  <div className="h-5 w-px bg-slate-200/90 mx-1 shrink-0" aria-hidden="true" />
                   <button
                     type="button"
-                    onClick={onClearFilters}
-                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#087BFF] shrink-0"
+                    onClick={triggerPhotoPicker}
+                    disabled={photoSearchState?.loading}
+                    aria-label="Search by photo"
+                    title="Search by photo"
+                    className="w-7 h-7 rounded-lg inline-flex items-center justify-center bg-white border border-slate-200/80 text-[#071A3D] active:bg-[#EFF6FF] active:text-[#087BFF] disabled:opacity-65 transition-colors shrink-0"
                   >
-                    <RotateCcw className="w-3 h-3" />
-                    <span>Reset</span>
+                    {photoSearchState?.loading ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin text-[#087BFF]" />
+                    ) : (
+                      <Camera className="w-3.5 h-3.5" />
+                    )}
                   </button>
+                </div>
+
+                {photoSearchState?.active && (
+                  <div className="flex items-center justify-between gap-2 p-2 rounded-xl bg-[#EFF6FF] border border-[#087BFF]/25">
+                    <div className="flex items-center gap-2 min-w-0">
+                      {photoSearchState.previewUrl && (
+                        <img
+                          src={photoSearchState.previewUrl}
+                          alt={photoSearchState.identifiedComponent}
+                          className="w-8 h-8 rounded-lg object-cover border border-white shadow-xs shrink-0"
+                        />
+                      )}
+                      <p className="text-xs font-semibold text-[#071A3D] truncate">
+                        {photoSearchState.identifiedComponent} ({photoSearchState.matchedCount})
+                      </p>
+                    </div>
+                    {onClearPhotoSearch && (
+                      <button
+                        type="button"
+                        onClick={onClearPhotoSearch}
+                        aria-label="Clear photo search"
+                        className="p-1 rounded-lg bg-white border border-slate-200 text-[#071A3D] shrink-0"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
                 )}
-              </div>
+
+                {photoSearchState?.error && (
+                  <div className="p-2 rounded-xl bg-red-50 border border-red-200 text-[11px] text-red-700">
+                    {photoSearchState.error}
+                  </div>
+                )}
+              </form>
 
               {hasActiveSearchFilters && (
-                <div className="bg-white rounded-xl border border-slate-200 overflow-hidden divide-y divide-slate-100 max-h-60 overflow-y-auto">
+                <div className="bg-white rounded-xl border border-slate-200 overflow-hidden divide-y divide-slate-100 max-h-64 overflow-y-auto">
                   {liveResults.length === 0 ? (
-                    <div className="p-4 text-center text-xs text-[#64748B]">
-                      No hardware matched your search.
+                    <div className="p-3.5 text-center text-xs text-[#64748B]">
+                      No parts found.
                     </div>
                   ) : (
                     liveResults.slice(0, 6).map((product) => (
@@ -1178,7 +1152,7 @@ export const Header: React.FC<HeaderProps> = ({
                           setMobileSearchOpen(false);
                           onSelectProduct(product);
                         }}
-                        className="w-full px-3 py-2 flex items-center gap-2.5 text-left hover:bg-[#F5F8FC]"
+                        className="w-full px-3 py-2 flex items-center gap-2.5 text-left active:bg-[#F5F8FC]"
                       >
                         <div className="w-10 h-10 rounded-lg bg-[#F3F7FC] p-1 shrink-0 overflow-hidden">
                           <HardwareArtwork
@@ -1192,7 +1166,7 @@ export const Header: React.FC<HeaderProps> = ({
                           <p className="text-xs font-semibold text-[#071A3D] truncate">
                             {product.name}
                           </p>
-                          <p className="text-[11px] text-[#64748B] truncate">
+                          <p className="text-[11px] font-mono font-semibold text-[#087BFF] truncate tabular-nums">
                             ৳{product.price.toLocaleString('en-IN')}
                           </p>
                         </div>

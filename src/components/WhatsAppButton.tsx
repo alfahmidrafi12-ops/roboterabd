@@ -63,12 +63,39 @@ const WhatsAppGlyph: React.FC<{ className?: string }> = ({ className = 'w-4 h-4'
   </svg>
 );
 
-export const WhatsAppButton: React.FC = () => {
-  const [open, setOpen] = useState(false);
+interface WhatsAppButtonProps {
+  isOpen?: boolean;
+  onToggle?: () => void;
+  onClose?: () => void;
+}
+
+export const WhatsAppButton: React.FC<WhatsAppButtonProps> = ({
+  isOpen: controlledOpen,
+  onToggle,
+  onClose,
+}) => {
+  const [internalOpen, setInternalOpen] = useState(false);
+  const open = controlledOpen !== undefined ? controlledOpen : internalOpen;
   const [customMessage, setCustomMessage] = useState('');
   const [copiedNumber, setCopiedNumber] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const copyTimerRef = useRef<number | null>(null);
+
+  const closePanel = () => {
+    if (onClose) {
+      onClose();
+    } else {
+      setInternalOpen(false);
+    }
+  };
+
+  const togglePanel = () => {
+    if (onToggle) {
+      onToggle();
+    } else {
+      setInternalOpen((prev) => !prev);
+    }
+  };
 
   useEffect(() => {
     return () => {
@@ -80,13 +107,23 @@ export const WhatsAppButton: React.FC = () => {
     if (!open) return;
 
     const handlePointerDown = (e: MouseEvent) => {
-      if (rootRef.current && !rootRef.current.contains(e.target as Node)) {
-        setOpen(false);
+      const target = e.target as HTMLElement | null;
+      if (target?.closest('[data-whatsapp-trigger="true"]')) return;
+      if (rootRef.current && !rootRef.current.contains(target)) {
+        if (onClose) {
+          onClose();
+        } else {
+          setInternalOpen(false);
+        }
       }
     };
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        setOpen(false);
+        if (onClose) {
+          onClose();
+        } else {
+          setInternalOpen(false);
+        }
       }
     };
 
@@ -96,7 +133,7 @@ export const WhatsAppButton: React.FC = () => {
       document.removeEventListener('mousedown', handlePointerDown);
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [open]);
+  }, [open, onClose]);
 
   const handleCopyPhone = () => {
     playTapSound();
@@ -121,19 +158,19 @@ export const WhatsAppButton: React.FC = () => {
     link.click();
     document.body.removeChild(link);
     setCustomMessage('');
-    setOpen(false);
+    closePanel();
   };
 
   return (
     <div
       ref={rootRef}
-      className="fixed bottom-[calc(4.4rem+env(safe-area-inset-bottom))] md:bottom-5 right-3.5 md:right-5 z-40 flex flex-col items-end gap-2 font-sans"
+      className="fixed bottom-[calc(4.4rem+env(safe-area-inset-bottom))] md:bottom-5 right-3.5 md:right-5 z-40 flex flex-col items-end gap-2 font-sans pointer-events-none"
     >
       {open && (
         <div
           role="dialog"
           aria-label="Robotera BD WhatsApp Support"
-          className="animate-whatsapp-panel-in w-[min(calc(100vw-1.75rem),22.5rem)] rounded-2xl bg-white text-[#0F172A] border border-[#25D366]/35 shadow-[0_24px_56px_-12px_rgba(18,140,126,0.34)] overflow-hidden"
+          className="pointer-events-auto animate-whatsapp-panel-in w-[min(calc(100vw-1.75rem),22.5rem)] rounded-2xl bg-white text-[#0F172A] border border-[#25D366]/35 shadow-[0_24px_56px_-12px_rgba(18,140,126,0.34)] overflow-hidden"
         >
           {/* Authentic WhatsApp Green Header */}
           <div className="relative overflow-hidden px-4 py-3.5 bg-gradient-to-r from-[#00A884] via-[#128C7E] to-[#075E54] text-white flex items-center justify-between gap-3">
@@ -178,7 +215,7 @@ export const WhatsAppButton: React.FC = () => {
             </div>
             <button
               type="button"
-              onClick={() => setOpen(false)}
+              onClick={closePanel}
               aria-label="Close WhatsApp support menu"
               className="relative z-10 p-1.5 rounded-xl text-white/85 hover:text-white bg-white/10 hover:bg-white/20 active:scale-90 transition-all shrink-0"
             >
@@ -220,7 +257,7 @@ export const WhatsAppButton: React.FC = () => {
                     rel="noopener noreferrer"
                     onClick={() => {
                       playTapSound();
-                      setOpen(false);
+                      closePanel();
                     }}
                     style={{ '--stagger-delay': `${idx * 40}ms` } as React.CSSProperties}
                     className="animate-form-stagger group flex items-center gap-3 p-2.5 rounded-xl bg-[#F8FAFC] hover:bg-[#ECFDF3] border border-slate-200/80 hover:border-[#25D366]/70 transition-all duration-200 hover:translate-x-0.5"
@@ -269,7 +306,7 @@ export const WhatsAppButton: React.FC = () => {
               rel="noopener noreferrer"
               onClick={() => {
                 playTapSound();
-                setOpen(false);
+                closePanel();
               }}
               className="cta-sheen w-full h-10 rounded-xl bg-gradient-to-r from-[#25D366] via-[#20BD5A] to-[#128C7E] hover:brightness-105 text-white text-xs font-bold inline-flex items-center justify-center gap-2 transition-all shadow-[0_8px_18px_-6px_rgba(37,211,102,0.55)]"
             >
@@ -281,38 +318,32 @@ export const WhatsAppButton: React.FC = () => {
         </div>
       )}
 
-      {/* Authentic Bright WhatsApp Green (#25D366) Floating Button with Multi-Layer Animations */}
-      <div className="relative flex items-center justify-center">
+      {/* Refined WhatsApp Support Floating Button (Desktop Only; Mobile uses Bottom Nav WhatsApp Tab) */}
+      <div className="hidden md:flex relative items-center justify-center pointer-events-auto">
         {!open && (
-          <>
-            <span
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-0 rounded-full md:rounded-2xl border-2 border-[#25D366]/75 animate-whatsapp-halo"
-            />
-            <span
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-0 rounded-full md:rounded-2xl bg-[#25D366]/25 animate-whatsapp-halo-delayed"
-            />
-          </>
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 rounded-full md:rounded-2xl border border-[#25D366]/35 animate-whatsapp-halo"
+          />
         )}
 
         <button
           type="button"
           onClick={() => {
             playTapSound();
-            setOpen((prev) => !prev);
+            togglePanel();
           }}
           aria-expanded={open}
           aria-label="Open Robotera BD WhatsApp Support (+880 1624-987366)"
-          className={`group relative overflow-hidden inline-flex items-center justify-center md:justify-start md:gap-2.5 w-11 h-11 md:w-auto md:h-12 md:pl-3 md:pr-4 rounded-full md:rounded-2xl bg-gradient-to-br from-[#2EE673] via-[#25D366] to-[#16A34A] hover:brightness-105 md:hover:-translate-y-0.5 active:scale-90 border border-white/45 md:border-[#4ADE80]/70 ring-2 ring-white/90 md:ring-0 text-white transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#25D366] focus-visible:ring-offset-2 ${
-            !open ? 'animate-whatsapp-bob animate-whatsapp-glow' : 'shadow-[0_12px_28px_-6px_rgba(37,211,102,0.65)]'
+          className={`group relative overflow-hidden inline-flex items-center justify-center md:justify-start md:gap-2.5 w-11 h-11 md:w-auto md:h-12 md:pl-3 md:pr-4 rounded-full md:rounded-2xl bg-gradient-to-br from-[#25D366] via-[#20BD5A] to-[#128C7E] hover:brightness-105 md:hover:-translate-y-0.5 active:scale-95 border border-white/30 md:border-[#4ADE80]/45 ring-1 ring-white/80 md:ring-0 text-white transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#25D366] focus-visible:ring-offset-2 ${
+            !open ? 'animate-whatsapp-bob animate-whatsapp-glow' : 'shadow-[0_10px_22px_-6px_rgba(18,140,126,0.45)]'
           }`}
         >
-          {/* Auto Sweeping Diagonal Gloss Reflection */}
+          {/* Subtle Gloss Reflection */}
           {!open && (
             <span
               aria-hidden="true"
-              className="animate-whatsapp-sheen pointer-events-none absolute inset-y-0 -left-1/2 w-1/2 bg-gradient-to-r from-transparent via-white/45 to-transparent"
+              className="animate-whatsapp-sheen pointer-events-none absolute inset-y-0 -left-1/2 w-1/2 bg-gradient-to-r from-transparent via-white/25 to-transparent"
             />
           )}
 

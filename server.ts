@@ -3,7 +3,8 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import express, { NextFunction, Request, Response } from 'express';
-import { GoogleGenAI, Type } from '@google/genai';
+import { GoogleGenAI, LiveServerMessage, Modality, ThinkingLevel, Type } from '@google/genai';
+import { WebSocketServer, WebSocket } from 'ws';
 
 const API_RATE_WINDOW_MS = 60_000;
 const API_RATE_MAX_REQUESTS = 60;
@@ -66,7 +67,7 @@ const PRODUCTION_CSP = [
   "font-src 'self' data: https://fonts.gstatic.com",
   "img-src 'self' data: blob: https:",
   "media-src 'self' blob: https:",
-  "connect-src 'self' https://*.googleapis.com https://*.firebaseio.com https://*.firebaseapp.com wss://*.firebaseio.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com https://www.google.com https://www.recaptcha.net https://api.ipify.org https://ipinfo.io https://www.cloudflare.com https://ipwho.is https://free.freeipapi.com https://get.geojs.io https://ipapi.co https://photon.komoot.io",
+  "connect-src 'self' ws: wss: https://*.googleapis.com https://*.firebaseio.com https://*.firebaseapp.com wss://*.firebaseio.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com https://www.google.com https://www.recaptcha.net https://api.ipify.org https://ipinfo.io https://www.cloudflare.com https://ipwho.is https://free.freeipapi.com https://get.geojs.io https://ipapi.co https://photon.komoot.io",
   "frame-src 'self' https://*.firebaseapp.com https://accounts.google.com https://www.google.com https://www.recaptcha.net https://www.youtube-nocookie.com https://www.youtube.com https://player.vimeo.com https://drive.google.com https://www.loom.com https://streamable.com",
   "worker-src 'self' blob:",
   "manifest-src 'self'",
@@ -78,7 +79,7 @@ function securityHeadersMiddleware(req: Request, res: Response, next: NextFuncti
   res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
   res.setHeader(
     'Permissions-Policy',
-    'camera=(), microphone=(), payment=(), usb=(), geolocation=(self)'
+    'camera=(), microphone=*, payment=(), usb=(), geolocation=(self)'
   );
   res.setHeader('X-Permitted-Cross-Domain-Policies', 'none');
 
@@ -93,6 +94,174 @@ function securityHeadersMiddleware(req: Request, res: Response, next: NextFuncti
 }
 
 const ALLOWED_IMAGE_MIME_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
+const ALLOWED_AUDIO_MIME_TYPES = new Set([
+  'audio/webm',
+  'audio/mp4',
+  'audio/ogg',
+  'audio/mpeg',
+  'audio/mp3',
+  'audio/wav',
+  'audio/aac',
+  'audio/x-m4a',
+]);
+
+let cachedAiKey = '';
+let sharedAiClient: GoogleGenAI | null = null;
+let sharedTtsAiClient: GoogleGenAI | null = null;
+let sharedLiveAiClient: GoogleGenAI | null = null;
+const ttsAudioCache = new Map<string, string>();
+
+function getGeminiClients(apiKey: string): {
+  ai: GoogleGenAI;
+  ttsAi: GoogleGenAI;
+  liveAi: GoogleGenAI;
+} {
+  if (!sharedAiClient || !sharedTtsAiClient || !sharedLiveAiClient || cachedAiKey !== apiKey) {
+    cachedAiKey = apiKey;
+    sharedAiClient = new GoogleGenAI({
+      apiKey,
+      httpOptions: {
+        headers: {
+          'User-Agent': 'aistudio-build',
+        },
+      },
+    });
+    sharedTtsAiClient = new GoogleGenAI({
+      apiKey,
+      apiVersion: 'v1beta',
+      httpOptions: {
+        headers: {
+          'User-Agent': 'aistudio-build',
+        },
+      },
+    });
+    sharedLiveAiClient = new GoogleGenAI({
+      apiKey,
+      apiVersion: 'v1beta',
+      httpOptions: {
+        headers: {
+          'User-Agent': 'aistudio-build',
+        },
+      },
+    });
+  }
+  return { ai: sharedAiClient, ttsAi: sharedTtsAiClient, liveAi: sharedLiveAiClient };
+}
+
+interface CatalogSearchEntry {
+  id: string;
+  sku?: string;
+  name: string;
+  categoryLabel?: string;
+  price?: number;
+  stock?: number;
+  specsSummary?: string;
+}
+
+const BENGALI_HARDWARE_SYNONYMS: Array<[RegExp, string[]]> = [
+  [/ব্যাটারি|battery|লিপো|lipo|18650|পাওয়ার/iu, ['battery', 'lipo', '18650', 'li-ion', 'cell', 'power']],
+  [/চার্জার|charger|bms|বিএমএস|tp4056/iu, ['charger', 'bms', 'tp4056', 'balance']],
+  [/মোটর|motor|ড্রাইভার|driver|সার্ভো|servo|ব্রাশলেস|brushless/iu, ['motor', 'driver', 'servo', 'l298n', 'tb6612', 'esc', 'brushless', 'dc', 'gear']],
+  [/সেন্সর|sensor|লাইন|line|ফলোয়ার|follower|আল্ট্রাসনিক|ultrasonic|লাইডার|lidar|ir/iu, ['sensor', 'ir', 'ultrasonic', 'hcsr04', 'lidar', 'dht', 'tof']],
+  [/আরডুইনো|arduino|উনো|uno|ন্যানো|nano|মেগা|mega/iu, ['arduino', 'uno', 'nano', 'mega', 'ch340', 'atmega']],
+  [/esp|ইএসপি|ওয়াইফাই|wifi|ব্লুটুথ|bluetooth|nodemcu|iot/iu, ['esp32', 'esp8266', 'nodemcu', 'wifi', 'bluetooth', 'cam']],
+  [/ড্রোন|drone|ফ্লাইট|flight|প্রপেলার|propeller|esc/iu, ['drone', 'esc', 'brushless', 'propeller', 'flight', 'fpv', 'lipo']],
+  [/তার|wire|জাম্পার|jumper|কেবল|cable|ব্রেডবোর্ড|breadboard/iu, ['jumper', 'wire', 'cable', 'breadboard', 'dupont']],
+  [/সোল্ডার|solder|আয়রন|iron|ফ্লাক্স|flux|মাল্টিমিটার|multimeter/iu, ['solder', 'iron', 'flux', 'multimeter', 'tool']],
+  [/ডিসপ্লে|display|oled|lcd|স্ক্রিন|screen/iu, ['oled', 'lcd', 'display', 'tft', 'i2c']],
+  [/রিলে|relay|সুইচ|switch|বাক|buck|ভোল্টেজ|regulator/iu, ['relay', 'buck', 'boost', 'lm2596', 'regulator']],
+];
+
+function sanitizeCatalogEntries(rawCatalog: unknown): CatalogSearchEntry[] {
+  if (!Array.isArray(rawCatalog)) return [];
+  return rawCatalog
+    .slice(0, 320)
+    .filter(
+      (item): item is CatalogSearchEntry =>
+        Boolean(
+          item &&
+            typeof item === 'object' &&
+            typeof (item as { id?: unknown }).id === 'string' &&
+            typeof (item as { name?: unknown }).name === 'string'
+        )
+    )
+    .map((c) => ({
+      id: c.id.slice(0, 80),
+      sku: String(c.sku || '').slice(0, 32),
+      name: c.name.slice(0, 100),
+      categoryLabel: String(c.categoryLabel || '').slice(0, 48),
+      price: Number(c.price || 0),
+      stock: Number(c.stock ?? 0),
+      specsSummary: c.specsSummary ? String(c.specsSummary).slice(0, 120) : '',
+    }));
+}
+
+function searchCatalogMatches(
+  catalog: CatalogSearchEntry[],
+  args: { query?: unknown; maxPrice?: unknown; inStockOnly?: unknown }
+): CatalogSearchEntry[] {
+  if (catalog.length === 0) return [];
+  const rawQuery = typeof args.query === 'string' ? args.query.trim() : '';
+  const maxPrice =
+    typeof args.maxPrice === 'number' && Number.isFinite(args.maxPrice) && args.maxPrice > 0
+      ? args.maxPrice
+      : undefined;
+  const inStockOnly = Boolean(args.inStockOnly);
+
+  const tokenSet = new Set(
+    rawQuery
+      .toLowerCase()
+      .replace(/[^\p{L}\p{N}\s.-]+/gu, ' ')
+      .split(/\s+/)
+      .filter((t) => t.length >= 2)
+  );
+
+  for (const [pattern, expansions] of BENGALI_HARDWARE_SYNONYMS) {
+    if (pattern.test(rawQuery)) {
+      for (const word of expansions) tokenSet.add(word);
+    }
+  }
+
+  const tokens = Array.from(tokenSet);
+  const pool = inStockOnly ? catalog.filter((c) => (c.stock ?? 0) > 0) : catalog;
+  const candidatePool = pool.length > 0 ? pool : catalog;
+
+  const scored = candidatePool
+    .map((item, idx) => {
+      const price = Number(item.price || 0);
+      if (maxPrice !== undefined && price > maxPrice) {
+        return { item, score: -1, idx };
+      }
+      let score = (item.stock ?? 0) > 0 ? 1 : 0;
+      const nameLower = item.name.toLowerCase();
+      const catLower = (item.categoryLabel || '').toLowerCase();
+      const skuLower = (item.sku || '').toLowerCase();
+      const specLower = (item.specsSummary || '').toLowerCase();
+      const combined = `${nameLower} ${catLower} ${skuLower} ${specLower}`;
+
+      if (rawQuery && nameLower.includes(rawQuery.toLowerCase())) {
+        score += 18;
+      }
+      for (const tok of tokens) {
+        if (nameLower.includes(tok)) score += 9;
+        else if (skuLower.includes(tok)) score += 8;
+        else if (catLower.includes(tok)) score += 6;
+        else if (combined.includes(tok)) score += 4;
+      }
+      return { item, score, idx };
+    })
+    .filter((entry) => entry.score >= (tokens.length > 0 ? 3 : 0));
+
+  scored.sort((a, b) => b.score - a.score || a.idx - b.idx);
+  const top = scored.slice(0, 6).map((s) => s.item);
+  if (top.length > 0) return top;
+
+  // Fallback to budget-compatible or in-stock featured items if exact keyword didn't hit
+  const fallbackPool = candidatePool.filter(
+    (c) => maxPrice === undefined || Number(c.price || 0) <= maxPrice
+  );
+  return (fallbackPool.length > 0 ? fallbackPool : candidatePool).slice(0, 4);
+}
 
 async function startServer() {
   const app = express();
@@ -102,7 +271,7 @@ async function startServer() {
 
   app.use(securityHeadersMiddleware);
   app.use('/api', apiRateLimiter);
-  app.use(express.json({ limit: '2mb' }));
+  app.use(express.json({ limit: '4mb' }));
 
   app.get('/api/health', (_req, res) => {
     res.json({ ok: true });
@@ -285,6 +454,417 @@ async function startServer() {
     }
   });
 
+  app.post('/api/ai-assistant', async (req, res) => {
+    const apiKey = process.env.GEMINI_API_KEY?.trim();
+    if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
+      res.status(503).json({
+        error: 'AI অ্যাসিস্ট্যান্ট এখন কনফিগার করা নেই। দয়া করে Settings > Secrets-এ GEMINI_API_KEY যোগ করুন।',
+      });
+      return;
+    }
+
+    const body = (req.body || {}) as {
+      message?: unknown;
+      history?: unknown;
+      catalog?: unknown;
+    };
+
+    const userMessage = typeof body.message === 'string' ? body.message.trim() : '';
+    if (!userMessage || userMessage.length > 700) {
+      res.status(400).json({
+        error: 'দয়া করে আপনার প্রশ্ন বা কী খুঁজছেন তা সংক্ষেপে লিখুন।',
+      });
+      return;
+    }
+
+    const rawHistory = Array.isArray(body.history) ? body.history.slice(-8) : [];
+    const safeHistory = rawHistory
+      .filter(
+        (turn): turn is { role: 'user' | 'model'; text: string } =>
+          Boolean(
+            turn &&
+              typeof turn === 'object' &&
+              ((turn as { role?: unknown }).role === 'user' ||
+                (turn as { role?: unknown }).role === 'model') &&
+              typeof (turn as { text?: unknown }).text === 'string' &&
+              (turn as { text: string }).text.trim().length > 0
+          )
+      )
+      .map((turn) => ({
+        role: turn.role,
+        parts: [{ text: turn.text.trim().slice(0, 600) }],
+      }));
+
+    const rawCatalog = Array.isArray(body.catalog) ? body.catalog.slice(0, 240) : [];
+    const catalogItems = rawCatalog.filter(
+      (
+        item
+      ): item is {
+        id: string;
+        sku?: string;
+        name: string;
+        categoryLabel?: string;
+        price?: number;
+        stock?: number;
+        specsSummary?: string;
+      } =>
+        Boolean(
+          item &&
+            typeof item === 'object' &&
+            typeof (item as { id?: unknown }).id === 'string' &&
+            typeof (item as { name?: unknown }).name === 'string'
+        )
+    );
+
+    const validIds = new Set(catalogItems.map((c) => c.id));
+    const catalogContext = catalogItems
+      .map(
+        (c) =>
+          `${c.id} | ${String(c.sku || '').slice(0, 24)} | ${c.name.slice(0, 85)} | ${String(
+            c.categoryLabel || ''
+          ).slice(0, 42)} | ৳${Number(c.price || 0)} | stock:${Number(c.stock ?? 0)}${
+            c.specsSummary ? ` | ${String(c.specsSummary).slice(0, 90)}` : ''
+          }`
+      )
+      .join('\n');
+
+    try {
+      const { ai } = getGeminiClients(apiKey);
+
+      const contents = [
+        ...safeHistory,
+        {
+          role: 'user' as const,
+          parts: [{ text: userMessage }],
+        },
+      ];
+
+      const systemPrompt =
+        'তুমি "রোবটেরা বন্ধু" — Robotera BD (বাংলাদেশের রোবটিক্স ও ইলেকট্রনিক্স স্টোর)-এর একজন বন্ধুসুলভ, বাস্তবসম্মত ও প্রাণবন্ত অ্যানিমে রোবটিক্স বন্ধু।\n' +
+        'নিয়মাবলি:\n' +
+        '১) সবসময় স্বাভাবিক, আন্তরিক ও কথোপকথনমূলক বাংলাদেশি বাংলায় উত্তর দাও। তুমি শুধু সার্চ নয়—যেকোনো রোবটিক্স প্রজেক্ট আইডিয়া, সার্কিট/কোডিং পরামর্শ বা সাধারণ আড্ডাতেও আন্তরিকভাবে বন্ধুর মতো কথা বলতে পারবে।\n' +
+        '২) ক্রেতা যদি কোনো প্রোডাক্ট, পার্টস, বাজেট বা প্রজেক্টের উপকরণ সম্পর্কে জিজ্ঞেস করে, নিচের স্টোর ক্যাটালগ থেকে সবচেয়ে উপযুক্ত ১ থেকে ৬টি প্রোডাক্ট খুঁজে তাদের সঠিক id গুলো `recommendedProductIds`-এ দাও।\n' +
+        '৩) ক্যাটালগের বাইরে কোনো বানানো প্রোডাক্ট, দাম বা id কখনোই লিখবে না। স্টক ০ হলে ভদ্রভাবে জানিয়ে দাও অথবা ইন-স্টক বিকল্প সাজেস্ট করো।\n' +
+        '৪) `replyBangla`-তে স্বাভাবিক ২–৪ বাক্যের উত্তর দাও।\n' +
+        '৫) `spokenBangla`-তে ১–৩ বাক্যের প্রাণবন্ত, বন্ধুসুলভ বাংলাদেশি বাংলা ভয়েস সংলাপ দাও যা শুনে মনে হবে একজন আপন রোবটিক্স বন্ধু কথা বলছে (ইমোজি বা স্টার চিহ্ন ছাড়া)।\n' +
+        '৬) `followUpSuggestions`-এ ২–৩টি ছোট বাংলা ফলো-আপ প্রশ্ন দাও।\n\n' +
+        `স্টোর ক্যাটালগ (id | sku | name | category | price | stock | specs):\n${
+          catalogContext || 'No catalog items provided.'
+        }`;
+
+      const responseSchema = {
+        type: Type.OBJECT,
+        properties: {
+          replyBangla: {
+            type: Type.STRING,
+            description: 'Natural warm conversational Bangladeshi Bengali response.',
+          },
+          spokenBangla: {
+            type: Type.STRING,
+            description: '1-3 friendly conversational Bangladeshi Bengali sentences optimized for warm voice output.',
+          },
+          recommendedProductIds: {
+            type: Type.ARRAY,
+            items: { type: Type.STRING },
+            description: 'Exact matching product IDs from the provided store catalog (max 6).',
+          },
+          followUpSuggestions: {
+            type: Type.ARRAY,
+            items: { type: Type.STRING },
+            description: '2 to 3 short natural Bengali follow-up prompts.',
+          },
+        },
+        required: ['replyBangla', 'spokenBangla', 'recommendedProductIds', 'followUpSuggestions'],
+      };
+
+      let response;
+      try {
+        response = await ai.models.generateContent({
+          model: 'gemini-4-hydrogen',
+          contents,
+          config: {
+            thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+            systemInstruction: systemPrompt,
+            responseMimeType: 'application/json',
+            responseSchema,
+          },
+        });
+      } catch (primaryErr: unknown) {
+        const primaryStatus = Number((primaryErr as { status?: number })?.status || 0);
+        if (primaryStatus === 400 || primaryStatus === 403) {
+          throw primaryErr;
+        }
+        await new Promise((r) => setTimeout(r, 250));
+        response = await ai.models.generateContent({
+          model: 'gemini-3.5-flash-lite',
+          contents,
+          config: {
+            systemInstruction: systemPrompt,
+            responseMimeType: 'application/json',
+            responseSchema,
+          },
+        });
+      }
+
+      const rawJson = (response.text ?? '{}').trim();
+      const parsed = JSON.parse(rawJson) as {
+        replyBangla?: unknown;
+        spokenBangla?: unknown;
+        recommendedProductIds?: unknown;
+        followUpSuggestions?: unknown;
+      };
+
+      const seenIds = new Set<string>();
+      const recommendedProductIds = Array.isArray(parsed.recommendedProductIds)
+        ? parsed.recommendedProductIds
+            .filter((id): id is string => typeof id === 'string' && validIds.has(id))
+            .filter((id) => {
+              if (seenIds.has(id)) return false;
+              seenIds.add(id);
+              return true;
+            })
+            .slice(0, 6)
+        : [];
+
+      const followUpSuggestions = Array.isArray(parsed.followUpSuggestions)
+        ? parsed.followUpSuggestions
+            .filter((s): s is string => typeof s === 'string' && s.trim().length > 0)
+            .map((s) => s.trim().slice(0, 48))
+            .slice(0, 3)
+        : [];
+
+      const replyBangla =
+        typeof parsed.replyBangla === 'string' && parsed.replyBangla.trim()
+          ? parsed.replyBangla.trim().slice(0, 1200)
+          : 'দুঃখিত, আপনার প্রশ্নটি আবার একটু পরিষ্কার করে বলবেন?';
+
+      const spokenBangla =
+        typeof parsed.spokenBangla === 'string' && parsed.spokenBangla.trim()
+          ? parsed.spokenBangla.trim().slice(0, 480)
+          : replyBangla;
+
+      res.json({
+        replyBangla,
+        spokenBangla,
+        recommendedProductIds,
+        followUpSuggestions,
+      });
+    } catch (err: unknown) {
+      console.error('Gemini Bengali AI assistant error:', err);
+      const errObj = err as { status?: number; message?: string };
+      const status = typeof errObj?.status === 'number' ? errObj.status : 500;
+      const msg = String(errObj?.message || '');
+
+      if (status === 400 || status === 403 || msg.includes('API_KEY_INVALID') || msg.includes('PERMISSION_DENIED')) {
+        res.status(status === 400 ? 400 : 403).json({
+          error: 'Gemini API Key সঠিক নয় বা পাওয়া যায়নি। Settings > Secrets চেক করুন।',
+        });
+        return;
+      }
+      if (status === 429 || msg.includes('RESOURCE_EXHAUSTED')) {
+        res.status(429).json({
+          error: 'অনেক বেশি অনুরোধ এসেছে, কয়েক সেকেন্ড পর আবার চেষ্টা করুন।',
+        });
+        return;
+      }
+
+      res.status(502).json({
+        error: 'এই মুহূর্তে AI অ্যাসিস্ট্যান্ট থেকে উত্তর আনা যায়নি। একটু পর আবার চেষ্টা করুন।',
+      });
+    }
+  });
+
+  app.post('/api/ai-voice-transcribe', async (req, res) => {
+    const apiKey = process.env.GEMINI_API_KEY?.trim();
+    if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
+      res.status(503).json({
+        error: 'ভয়েস সার্চের জন্য Settings > Secrets-এ GEMINI_API_KEY প্রয়োজন।',
+      });
+      return;
+    }
+
+    const body = (req.body || {}) as {
+      audioBase64?: unknown;
+      mimeType?: unknown;
+    };
+
+    if (typeof body.audioBase64 !== 'string' || !body.audioBase64.trim()) {
+      res.status(400).json({ error: 'ভয়েস অডিও পাওয়া যায়নি। আবার চেষ্টা করুন।' });
+      return;
+    }
+
+    const rawBase64 = body.audioBase64.includes(',')
+      ? body.audioBase64.slice(body.audioBase64.indexOf(',') + 1).trim()
+      : body.audioBase64.trim();
+
+    if (rawBase64.length > 3_200_000) {
+      res.status(413).json({ error: 'ভয়েস ক্লিপ অনেক বড় হয়ে গেছে, ছোট করে বলুন।' });
+      return;
+    }
+
+    const rawMime =
+      typeof body.mimeType === 'string'
+        ? body.mimeType.split(';')[0].trim().toLowerCase()
+        : 'audio/webm';
+    const cleanMime = ALLOWED_AUDIO_MIME_TYPES.has(rawMime) ? rawMime : 'audio/webm';
+
+    try {
+      const { ai } = getGeminiClients(apiKey);
+      const response = await ai.models.generateContent({
+        model: 'gemini-3.5-transcribe',
+        contents: {
+          parts: [
+            {
+              inlineData: {
+                mimeType: cleanMime,
+                data: rawBase64,
+              },
+            },
+            {
+              text:
+                'Transcribe this shopper voice query accurately for Robotera BD (a robotics and embedded electronics store in Bangladesh). ' +
+                'Preserve Bengali speech, Banglish phrases, and English electronics terms like ESP32, Arduino, LiPo, L298N, sensor, servo, motor, etc. ' +
+                'Return only the clean transcript text without quotes or commentary.',
+            },
+          ],
+        },
+      });
+
+      const transcript = (response.text ?? '').trim().slice(0, 500);
+      if (!transcript) {
+        res.status(422).json({
+          error: 'কথা স্পষ্ট বোঝা যায়নি, একটু কাছ থেকে বাংলায় বা ইংলিশে বলুন।',
+        });
+        return;
+      }
+
+      res.json({ transcript });
+    } catch (err: unknown) {
+      console.error('Gemini voice transcription error:', err);
+      const errObj = err as { status?: number; message?: string };
+      const status = typeof errObj?.status === 'number' ? errObj.status : 500;
+      const msg = String(errObj?.message || '');
+
+      if (status === 400 || status === 403 || msg.includes('API_KEY_INVALID') || msg.includes('PERMISSION_DENIED')) {
+        res.status(status === 400 ? 400 : 403).json({
+          error: 'Gemini API Key সঠিক নয় বা পাওয়া যায়নি। Settings > Secrets চেক করুন।',
+        });
+        return;
+      }
+      if (status === 429 || msg.includes('RESOURCE_EXHAUSTED')) {
+        res.status(429).json({
+          error: 'ভয়েস সার্চ কোটা শেষ হয়েছে, কিছুক্ষণ পর চেষ্টা করুন।',
+        });
+        return;
+      }
+
+      res.status(502).json({
+        error: 'ভয়েস বুঝতে সমস্যা হয়েছে, অনুগ্রহ করে আবার চেষ্টা করুন।',
+      });
+    }
+  });
+
+  app.post('/api/ai-tts', async (req, res) => {
+    const apiKey = process.env.GEMINI_API_KEY?.trim();
+    if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
+      res.status(503).json({
+        error: 'ভয়েস আউটপুটের জন্য Settings > Secrets-এ GEMINI_API_KEY প্রয়োজন।',
+      });
+      return;
+    }
+
+    const body = (req.body || {}) as {
+      text?: unknown;
+    };
+
+    const cleanText =
+      typeof body.text === 'string'
+        ? body.text
+            .replace(/[*_`#>~]+/g, '')
+            .replace(/\s+/g, ' ')
+            .trim()
+            .slice(0, 650)
+        : '';
+
+    if (!cleanText) {
+      res.status(400).json({ error: 'ভয়েস তৈরির জন্য লেখা পাওয়া যায়নি।' });
+      return;
+    }
+
+    const cached = ttsAudioCache.get(cleanText);
+    if (cached) {
+      res.json({ audioBase64: cached, mimeType: 'audio/wav' });
+      return;
+    }
+
+    try {
+      const { ttsAi } = getGeminiClients(apiKey);
+      const response = await ttsAi.models.generateContent({
+        model: 'gemini-3.8-flash-lite-tts',
+        contents: [
+          {
+            role: 'user',
+            parts: [
+              {
+                text: cleanText,
+                speechMetadata: {
+                  style:
+                    'Warm, friendly, cheerful Bangladeshi companion speaking natural conversational Bengali smoothly',
+                },
+              },
+            ],
+          },
+        ],
+        config: {
+          responseModalities: ['AUDIO'],
+          speechConfig: {
+            voiceConfig: {
+              prebuiltVoiceConfig: { voiceName: 'Zephyr' },
+            },
+          },
+        },
+      });
+
+      const base64Audio = response.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data;
+      if (!base64Audio || typeof base64Audio !== 'string') {
+        res.status(502).json({
+          error: 'এই মুহূর্তে বাংলা ভয়েস তৈরি করা যায়নি।',
+        });
+        return;
+      }
+
+      if (ttsAudioCache.size >= 40) {
+        const oldestKey = ttsAudioCache.keys().next().value;
+        if (oldestKey) ttsAudioCache.delete(oldestKey);
+      }
+      ttsAudioCache.set(cleanText, base64Audio);
+
+      res.json({ audioBase64: base64Audio, mimeType: 'audio/wav' });
+    } catch (err: unknown) {
+      console.error('Gemini Bangla TTS error:', err);
+      const errObj = err as { status?: number; message?: string };
+      const status = typeof errObj?.status === 'number' ? errObj.status : 500;
+      const msg = String(errObj?.message || '');
+
+      if (status === 400 || status === 403 || msg.includes('API_KEY_INVALID') || msg.includes('PERMISSION_DENIED')) {
+        res.status(status === 400 ? 400 : 403).json({
+          error: 'Gemini API Key সঠিক নয় বা পাওয়া যায়নি। Settings > Secrets চেক করুন।',
+        });
+        return;
+      }
+      if (status === 429 || msg.includes('RESOURCE_EXHAUSTED')) {
+        res.status(429).json({
+          error: 'ভয়েস অনুরোধের সীমা পূর্ণ হয়েছে, একটু পর চেষ্টা করুন।',
+        });
+        return;
+      }
+
+      res.status(502).json({
+        error: 'বাংলা ভয়েস চালাতে সমস্যা হয়েছে, একটু পর আবার চেষ্টা করুন।',
+      });
+    }
+  });
+
   app.use('/api', (_req, res) => {
     res.status(404).json({ error: 'API endpoint not found.' });
   });
@@ -353,6 +933,256 @@ async function startServer() {
       return;
     }
     res.status(500).send('Unable to process request.');
+  });
+
+  const liveWss = new WebSocketServer({ noServer: true });
+
+  httpServer.on('upgrade', (req, socket, head) => {
+    const reqUrl = (req.url || '').split('?')[0];
+    if (reqUrl === '/api/live-voice') {
+      liveWss.handleUpgrade(req, socket, head, (ws) => {
+        liveWss.emit('connection', ws, req);
+      });
+    }
+  });
+
+  liveWss.on('connection', (clientWs: WebSocket) => {
+    const apiKey = process.env.GEMINI_API_KEY?.trim();
+    if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
+      clientWs.send(
+        JSON.stringify({
+          type: 'error',
+          message: 'Settings > Secrets-এ GEMINI_API_KEY সেট করা নেই।',
+        })
+      );
+      clientWs.close();
+      return;
+    }
+
+    let catalogItems: CatalogSearchEntry[] = [];
+    let liveSession: Awaited<ReturnType<GoogleGenAI['live']['connect']>> | null = null;
+    let isClosed = false;
+    let connecting = false;
+
+    const safeSend = (payload: unknown) => {
+      if (!isClosed && clientWs.readyState === WebSocket.OPEN) {
+        clientWs.send(JSON.stringify(payload));
+      }
+    };
+
+    const connectGeminiLive = async () => {
+      if (connecting || liveSession || isClosed) return;
+      connecting = true;
+      try {
+        const { liveAi } = getGeminiClients(apiKey);
+        const session = await liveAi.live.connect({
+          model: 'gemini-4-live',
+          config: {
+            responseModalities: [Modality.AUDIO],
+            inputAudioTranscription: {},
+            outputAudioTranscription: {},
+            speechConfig: {
+              voiceConfig: {
+                prebuiltVoiceConfig: { voiceName: 'Zephyr' },
+              },
+            },
+            tools: [
+              {
+                functionDeclarations: [
+                  {
+                    name: 'searchStoreProducts',
+                    description:
+                      'Search the live Robotera BD inventory for robotics, Arduino, ESP32, sensors, motors, batteries, tools, or parts matching the shopper request and show real product cards.',
+                    parameters: {
+                      type: Type.OBJECT,
+                      properties: {
+                        query: {
+                          type: Type.STRING,
+                          description: 'Keywords, product type, or project component names (English or Bengali).',
+                        },
+                        maxPrice: {
+                          type: Type.NUMBER,
+                          description: 'Optional maximum budget in Bangladeshi Taka (BDT).',
+                        },
+                        inStockOnly: {
+                          type: Type.BOOLEAN,
+                          description: 'Set true if the shopper specifically wants only in-stock items.',
+                        },
+                      },
+                      required: ['query'],
+                    },
+                  },
+                ],
+              },
+            ],
+            systemInstruction:
+              'তুমি "রোবটেরা বন্ধু" — Robotera BD-এর বাস্তবসম্মত, বন্ধুসুলভ ও বুদ্ধিমান অ্যানিমে রোবটিক্স AI ভয়েস বন্ধু।\n' +
+              'তুমি শুধু স্টোর সার্চ বট নও—তুমি ব্যবহারকারীর সাথে বন্ধুর মতো স্বাভাবিক, আন্তরিক ও জীবন্ত বাংলাদেশি বাংলায় যেকোনো কথা বলতে পারো, গল্প করতে পারো, রোবটিক্স/আরডুইনো/ESP32/সার্কিট/প্রজেক্ট আইডিয়া বা সমস্যার সমাধান নিয়ে পরামর্শ দিতে পারো, এবং ক্রেতা চাইলে স্টোরের আসল প্রোডাক্ট খুঁজে দিতে পারো।\n' +
+              'গুরুত্বপূর্ণ নিয়ম:\n' +
+              '১) সবসময় একদম স্বাভাবিক, প্রাণবন্ত বাংলাদেশি বাংলা কথ্য ভাষায় উত্তর দাও (বাংলা, বাংলিশ বা ইংরেজিতে বললেও তুমি সুন্দর বাংলায় কথা বলবে)।\n' +
+              '২) ব্যবহারকারী যখনই কোনো প্রোডাক্ট, কম্পোনেন্ট, সেন্সর, মোটর, ব্যাটারি, দাম, স্টক বা কোনো রোবট প্রজেক্টের পার্টস চায়, তখন অবশ্যই `searchStoreProducts` টুল কল করে আমাদের আসল স্টোর ক্যাটালগ থেকে প্রোডাক্ট খুঁজে দেখাও এবং আসল নাম ও টাকা (৳) দাম ভয়েসে বলো।\n' +
+              '৩) উত্তর সংক্ষিপ্ত, বন্ধুত্বপূর্ণ ও স্পষ্ট রাখো (২-৪ বাক্য), যেন কথোপকথন একদম বাস্তব মানুষের মতো প্রাকৃতিক হয়।',
+          },
+          callbacks: {
+            onmessage: (message: LiveServerMessage) => {
+              if (isClosed) return;
+              const content = message.serverContent;
+
+              if (content?.inputTranscription?.text) {
+                safeSend({
+                  type: 'input_transcript',
+                  text: content.inputTranscription.text,
+                });
+              }
+
+              if (content?.outputTranscription?.text) {
+                safeSend({
+                  type: 'output_transcript',
+                  text: content.outputTranscription.text,
+                });
+              }
+
+              for (const part of content?.modelTurn?.parts ?? []) {
+                if (part.inlineData?.data) {
+                  safeSend({
+                    type: 'audio',
+                    data: part.inlineData.data,
+                  });
+                }
+              }
+
+              if (content?.interrupted) {
+                safeSend({ type: 'interrupted' });
+              }
+
+              if (content?.turnComplete) {
+                safeSend({ type: 'turn_complete' });
+              }
+
+              const toolCalls = message.toolCall?.functionCalls ?? [];
+              if (toolCalls.length > 0 && liveSession) {
+                const functionResponses = toolCalls.map((call) => {
+                  const args = (call.args || {}) as {
+                    query?: unknown;
+                    maxPrice?: unknown;
+                    inStockOnly?: unknown;
+                  };
+                  const matches = searchCatalogMatches(catalogItems, args);
+                  if (matches.length > 0) {
+                    safeSend({
+                      type: 'products',
+                      productIds: matches.map((m) => m.id),
+                      query: typeof args.query === 'string' ? args.query : '',
+                    });
+                  }
+                  return {
+                    id: call.id,
+                    name: call.name,
+                    response: {
+                      foundCount: matches.length,
+                      products: matches.map((m) => ({
+                        id: m.id,
+                        name: m.name,
+                        category: m.categoryLabel,
+                        priceBDT: m.price,
+                        stock: m.stock,
+                        specs: m.specsSummary,
+                      })),
+                    },
+                  };
+                });
+
+                try {
+                  liveSession.sendToolResponse({ functionResponses });
+                } catch (toolErr) {
+                  console.error('Failed to send Live tool response:', toolErr);
+                }
+              }
+            },
+            onerror: (err: unknown) => {
+              console.error('Gemini Live session error:', err);
+              safeSend({
+                type: 'error',
+                message: 'ভয়েস কানেকশনে সাময়িক সমস্যা হয়েছে। আবার চেষ্টা করুন।',
+              });
+            },
+            onclose: () => {
+              if (!isClosed) {
+                safeSend({ type: 'closed' });
+              }
+            },
+          },
+        });
+
+        if (isClosed) {
+          session.close();
+          return;
+        }
+        liveSession = session;
+        safeSend({ type: 'ready' });
+      } catch (err) {
+        console.error('Failed to open Gemini Live session:', err);
+        safeSend({
+          type: 'error',
+          message: 'AI ভয়েস সার্ভিস চালু করা যায়নি। একটু পর আবার চেষ্টা করুন।',
+        });
+      } finally {
+        connecting = false;
+      }
+    };
+
+    clientWs.on('message', (raw) => {
+      try {
+        const msg = JSON.parse(raw.toString()) as {
+          type?: string;
+          catalog?: unknown;
+          data?: string;
+          text?: string;
+        };
+
+        if (msg.type === 'init') {
+          catalogItems = sanitizeCatalogEntries(msg.catalog);
+          void connectGeminiLive();
+        } else if (msg.type === 'catalog') {
+          catalogItems = sanitizeCatalogEntries(msg.catalog);
+        } else if (msg.type === 'audio' && typeof msg.data === 'string' && liveSession) {
+          liveSession.sendRealtimeInput({
+            audio: { data: msg.data, mimeType: 'audio/pcm;rate=16000' },
+          });
+        } else if (msg.type === 'text' && typeof msg.text === 'string' && msg.text.trim() && liveSession) {
+          liveSession.sendClientContent({
+            turns: [{ role: 'user', parts: [{ text: msg.text.trim().slice(0, 400) }] }],
+            turnComplete: true,
+          });
+        }
+      } catch (err) {
+        console.error('Malformed live-voice client frame:', err);
+      }
+    });
+
+    clientWs.on('close', () => {
+      isClosed = true;
+      if (liveSession) {
+        try {
+          liveSession.close();
+        } catch {
+          // Ignore close errors
+        }
+        liveSession = null;
+      }
+    });
+
+    clientWs.on('error', () => {
+      isClosed = true;
+      if (liveSession) {
+        try {
+          liveSession.close();
+        } catch {
+          // Ignore close errors
+        }
+        liveSession = null;
+      }
+    });
   });
 
   const port = Number(process.env.PORT || 3000);

@@ -1283,6 +1283,8 @@ export async function saveCategory(category: CategoryItem): Promise<void> {
   const path = `categories/${safeId}`;
   try {
     await ensureCollectionSeededIfEmpty('categories');
+    const allowedBannerSizes = new Set(['compact', 'medium', 'tall', 'natural']);
+    const allowedBannerFits = new Set(['auto', 'contain', 'cover']);
     const payload = stripUndefined({
       ...category,
       id: safeId,
@@ -1291,6 +1293,14 @@ export async function saveCategory(category: CategoryItem): Promise<void> {
       artwork: category.artwork,
       imageUrl: sanitizeSafeImageUrl(category.imageUrl),
       bannerImageUrl: sanitizeSafeImageUrl(category.bannerImageUrl),
+      bannerSize:
+        category.bannerSize && allowedBannerSizes.has(category.bannerSize)
+          ? category.bannerSize
+          : undefined,
+      bannerFit:
+        category.bannerFit && allowedBannerFits.has(category.bannerFit)
+          ? category.bannerFit
+          : undefined,
       order: clampNum(Number(category.order) || 1, 0, 1000),
       active: category.active ?? true,
       updatedAt: serverTimestamp(),
@@ -2793,7 +2803,7 @@ export async function deleteFabQuote(quoteId: string): Promise<void> {
 export const SPIN_MAX_PER_MONTH = 2;
 export const SPIN_COOLDOWN_DAYS = 15;
 export const SPIN_COOLDOWN_MS = SPIN_COOLDOWN_DAYS * 24 * 60 * 60 * 1000;
-export const SPIN_WIN_PROBABILITY = 0.01; // 1% win rate, 99% Nothing/None
+export const SPIN_WIN_PROBABILITY = 0.01; // 1% win rate (very rare), 99% Nothing/None
 
 export function getDhakaYearMonth(ms = Date.now()): { year: number; month: number } {
   const bdDate = new Date(ms + 6 * 60 * 60 * 1000);
@@ -2893,6 +2903,17 @@ export function pickLowestDiscountPromo(promos: PromoCode[]): PromoCode | null {
     return a.code.localeCompare(b.code);
   });
   return sorted[0];
+}
+
+export function pickRandomSpinPromo(promos: PromoCode[]): PromoCode | null {
+  const active = promos.filter((p) => p.active);
+  if (active.length === 0) return null;
+  const idx = Math.floor(secureRandomFloat() * active.length);
+  return active[Math.min(active.length - 1, Math.max(0, idx))];
+}
+
+export function pickWeightedSpinPromo(promos: PromoCode[]): PromoCode | null {
+  return pickRandomSpinPromo(promos);
 }
 
 function secureRandomFloat(): number {
@@ -3022,35 +3043,35 @@ export async function executeOfferSpin(
     : status.spinsUsedThisMonth + 1;
   const nextTotalSpins = (existingState?.totalSpins ?? 0) + 1;
 
-  // 1% chance to win a promo code, 99% chance Nothing; if won, always awards lowest-tier active promo
-  const lowestPromo = pickLowestDiscountPromo(activePromos);
+  // Very low win chance (1%); if won, reward is picked randomly from active promos
   const roll = secureRandomFloat();
-  const won = Boolean(lowestPromo && roll < SPIN_WIN_PROBABILITY);
+  const wonPromo = roll < SPIN_WIN_PROBABILITY ? pickRandomSpinPromo(activePromos) : null;
+  const won = Boolean(wonPromo);
 
   const batch = writeBatch(db);
   let mintedVoucher: SpinVoucher | undefined;
 
-  if (won && lowestPromo) {
-    const voucherCode = generatePersonalSpinVoucherCode(lowestPromo.code);
+  if (won && wonPromo) {
+    const voucherCode = generatePersonalSpinVoucherCode(wonPromo.code);
     const voucherDocPayload = stripUndefined({
       code: voucherCode,
       userId: truncateStr(currentUid, 128),
-      sourcePromoCode: normalizePromoCodeString(lowestPromo.code),
-      discountType: lowestPromo.discountType,
-      discountValue: lowestPromo.discountValue,
+      sourcePromoCode: normalizePromoCodeString(wonPromo.code),
+      discountType: wonPromo.discountType,
+      discountValue: wonPromo.discountValue,
       minOrderAmount:
-        lowestPromo.minOrderAmount !== undefined && lowestPromo.minOrderAmount > 0
-          ? lowestPromo.minOrderAmount
+        wonPromo.minOrderAmount !== undefined && wonPromo.minOrderAmount > 0
+          ? wonPromo.minOrderAmount
           : undefined,
       maxDiscountAmount:
-        lowestPromo.discountType === 'percent' &&
-        lowestPromo.maxDiscountAmount !== undefined &&
-        lowestPromo.maxDiscountAmount > 0
-          ? lowestPromo.maxDiscountAmount
+        wonPromo.discountType === 'percent' &&
+        wonPromo.maxDiscountAmount !== undefined &&
+        wonPromo.maxDiscountAmount > 0
+          ? wonPromo.maxDiscountAmount
           : undefined,
       description:
         truncateStr(
-          `Spin reward (${lowestPromo.code}) — valid once for this account only`,
+          `Spin reward (${wonPromo.code}) — valid once for this account only`,
           160
         ) || 'Single-use spin reward locked to your account',
       redeemed: false,
@@ -3061,11 +3082,11 @@ export async function executeOfferSpin(
     mintedVoucher = {
       code: voucherCode,
       userId: currentUid,
-      sourcePromoCode: normalizePromoCodeString(lowestPromo.code),
-      discountType: lowestPromo.discountType,
-      discountValue: lowestPromo.discountValue,
-      minOrderAmount: lowestPromo.minOrderAmount,
-      maxDiscountAmount: lowestPromo.maxDiscountAmount,
+      sourcePromoCode: normalizePromoCodeString(wonPromo.code),
+      discountType: wonPromo.discountType,
+      discountValue: wonPromo.discountValue,
+      minOrderAmount: wonPromo.minOrderAmount,
+      maxDiscountAmount: wonPromo.maxDiscountAmount,
       description: String(voucherDocPayload.description),
       redeemed: false,
       createdAt: new Date(nowMs),
@@ -3098,7 +3119,7 @@ export async function executeOfferSpin(
 
   return {
     won,
-    wonPromo: won && lowestPromo ? lowestPromo : undefined,
+    wonPromo: won && wonPromo ? wonPromo : undefined,
     voucher: mintedVoucher,
     spinsThisMonth: nextSpinsThisMonth,
     year,

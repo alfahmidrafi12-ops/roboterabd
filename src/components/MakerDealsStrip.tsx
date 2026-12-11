@@ -88,9 +88,9 @@ export const MakerDealsStrip: React.FC<MakerDealsStripProps> = React.memo(({
   return (
     <section
       id={sectionId}
-      className="scroll-mt-[108px] bg-[#F4F6FA] md:bg-[#F3F7FC] min-[1500px]:bg-transparent min-[1500px]:pointer-events-none"
+      className="scroll-mt-[108px] bg-[#F4F6FA] md:bg-[#F3F7FC] min-[1500px]:bg-transparent"
     >
-      {/* MOBILE-ONLY COMPACT 2-COLUMN HORIZONTAL DEAL CARDS (< 768px) */}
+      {/* MOBILE-ONLY COMPACT 2-COLUMN DEAL CARDS (< 768px) */}
       <div className="md:hidden relative z-20 pointer-events-auto w-full bg-[#F4F6FA] px-3 pt-1 pb-3.5">
         <div className="grid grid-cols-2 gap-2.5">
           {dealProducts.slice(0, 2).map((product) => {
@@ -118,9 +118,9 @@ export const MakerDealsStrip: React.FC<MakerDealsStripProps> = React.memo(({
                   }
                 }}
                 aria-label={`View deal for ${product.name}`}
-                className="relative bg-white border border-slate-200/90 hover:border-[#087BFF]/55 rounded-2xl p-2.5 flex items-center gap-2.5 shadow-[0_3px_12px_-6px_rgba(7,26,61,0.09)] active:scale-[0.985] transition-all cursor-pointer"
+                className="relative bg-white border border-slate-200/90 rounded-2xl p-2 flex flex-col justify-between gap-2 shadow-[0_3px_12px_-6px_rgba(7,26,61,0.09)] active:scale-[0.985] transition-transform cursor-pointer min-w-0 overflow-hidden"
               >
-                <div className="w-14 h-14 rounded-xl bg-[#F5F8FC] border border-slate-200/70 p-1.5 shrink-0 flex items-center justify-center overflow-hidden">
+                <div className="relative h-20 w-full rounded-xl bg-[#F5F8FC] border border-slate-200/70 p-2 flex items-center justify-center overflow-hidden">
                   {hasImage ? (
                     <img
                       src={product.imageUrl}
@@ -133,55 +133,55 @@ export const MakerDealsStrip: React.FC<MakerDealsStripProps> = React.memo(({
                   ) : (
                     <HardwareArtwork kind={product.artwork} className="w-11 h-11" />
                   )}
-                </div>
 
-                <div className="min-w-0 flex-1 pr-0.5">
-                  <div className="flex items-center justify-between gap-1">
-                    <div className="inline-flex items-center gap-1">
-                      <span className="inline-flex items-center gap-0.5 text-[9.5px] font-bold uppercase tracking-wider text-[#64748B]">
+                  <div className="absolute top-1.5 left-1.5 inline-flex items-center gap-1 max-w-[calc(100%-2.25rem)] overflow-hidden">
+                    {discountPct > 0 ? (
+                      <span className="inline-block font-mono text-[9.5px] font-extrabold px-1.5 py-0.5 bg-[#FDE047] text-[#071A3D] rounded tabular-nums leading-none">
+                        -{discountPct}%
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-0.5 text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-white/95 border border-slate-200 text-[#071A3D] leading-none">
                         <Tag className="w-2.5 h-2.5 text-[#FF7A00]" />
                         <span>DEAL</span>
                       </span>
-                      {discountPct > 0 && (
-                        <span className="inline-block font-mono text-[9.5px] font-extrabold px-1.5 py-0.5 bg-[#FDE047] text-[#071A3D] rounded tabular-nums leading-none">
-                          -{discountPct}%
-                        </span>
-                      )}
-                    </div>
-                    {onToggleWishlist && (
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          playTapSound();
-                          onToggleWishlist(product.id);
-                        }}
-                        aria-pressed={isWishlisted}
-                        aria-label={
-                          isWishlisted
-                            ? `Remove ${product.name} from wishlist`
-                            : `Save ${product.name} to wishlist`
-                        }
-                        className={`w-5 h-5 rounded-full flex items-center justify-center border transition-colors shrink-0 ${
-                          isWishlisted
-                            ? 'bg-[#071A3D] border-[#071A3D] text-white'
-                            : 'bg-[#F8FAFC] border-slate-200 text-[#64748B]'
-                        }`}
-                      >
-                        <Heart
-                          key={isWishlisted ? 'saved' : 'unsaved'}
-                          className={`w-2.5 h-2.5 ${isWishlisted ? 'fill-current animate-heart-pop' : ''}`}
-                        />
-                      </button>
                     )}
                   </div>
 
-                  <h3 className="mt-1 font-hero text-[11.5px] font-semibold text-[#071A3D] leading-[1.24] line-clamp-2">
+                  {onToggleWishlist && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        playTapSound();
+                        onToggleWishlist(product.id);
+                      }}
+                      aria-pressed={isWishlisted}
+                      aria-label={
+                        isWishlisted
+                          ? `Remove ${product.name} from wishlist`
+                          : `Save ${product.name} to wishlist`
+                      }
+                      className={`absolute top-1.5 right-1.5 w-6 h-6 rounded-full flex items-center justify-center border transition-colors shrink-0 ${
+                        isWishlisted
+                          ? 'bg-[#071A3D] border-[#071A3D] text-white'
+                          : 'bg-white/95 border-slate-200 text-[#64748B]'
+                      }`}
+                    >
+                      <Heart
+                        key={isWishlisted ? 'saved' : 'unsaved'}
+                        className={`w-3 h-3 ${isWishlisted ? 'fill-current animate-heart-pop' : ''}`}
+                      />
+                    </button>
+                  )}
+                </div>
+
+                <div className="min-w-0 px-0.5 pb-0.5">
+                  <h3 className="font-hero text-[11.5px] font-semibold text-[#071A3D] leading-[1.25] line-clamp-2 min-h-[1.8rem]">
                     {product.name}
                   </h3>
 
-                  <div className="mt-1 flex items-baseline gap-1.5">
-                    <p className="font-mono text-[13.5px] font-extrabold text-[#071A3D] tabular-nums leading-tight">
+                  <div className="mt-1 flex items-baseline gap-1.5 overflow-hidden">
+                    <p className="font-mono text-[13px] font-extrabold text-[#071A3D] tabular-nums leading-tight shrink-0">
                       ৳{product.price.toLocaleString('en-IN')}
                     </p>
                     {product.originalPrice && product.originalPrice > product.price && (

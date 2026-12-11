@@ -17,7 +17,9 @@ import { OfflineIndicator } from './components/OfflineIndicator';
 import { RecentlyViewedStrip } from './components/RecentlyViewedStrip';
 import { ScrollingBannerSection } from './components/ScrollingBannerSection';
 import { SectionDivider } from './components/SectionDivider';
+import { AnimeAiBot } from './components/AnimeAiBot';
 import { WhatsAppButton } from './components/WhatsAppButton';
+import { acquireBodyScrollLock } from './utils/scrollLock';
 
 const CHUNK_RETRY_GUARD_KEY = 'robotera_chunk_retry_at';
 
@@ -394,6 +396,7 @@ export default function App() {
   const [adminOpen, setAdminOpen] = useState(false);
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
+  const [floatingWidget, setFloatingWidget] = useState<'none' | 'whatsapp' | 'ai'>('none');
   const [gpsSnapshot, setGpsSnapshot] = useState<BrowserGpsSnapshot>(() => getBrowserGpsSnapshot());
   const [gpsBarDismissed, setGpsBarDismissed] = useState(false);
   const [requestingGps, setRequestingGps] = useState(false);
@@ -1165,41 +1168,11 @@ export default function App() {
 
   useEffect(() => {
     if (!hasAnyOverlayOpen) return;
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
+    setFloatingWidget('none');
+    return acquireBodyScrollLock();
+  }, [hasAnyOverlayOpen]);
 
-    const handleEscape = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
-      if (adminOpen) {
-        setAdminOpen(false);
-        if (window.location.hash === '#admin') {
-          window.history.replaceState(null, '', window.location.pathname + window.location.search);
-        }
-      } else if (authModalOpen) {
-        setAuthModalOpen(false);
-      } else if (commandPaletteOpen) {
-        setCommandPaletteOpen(false);
-      } else if (selectedProduct) {
-        closeProductDetail();
-      } else if (compareModalOpen) {
-        setCompareModalOpen(false);
-      } else if (cartOpen) {
-        setCartOpen(false);
-        setStartInCheckout(false);
-      } else if (wishlistOpen) {
-        setWishlistOpen(false);
-      } else if (sidebarOpen) {
-        setSidebarOpen(false);
-      }
-    };
-
-    window.addEventListener('keydown', handleEscape);
-    return () => {
-      document.body.style.overflow = prevOverflow;
-      window.removeEventListener('keydown', handleEscape);
-    };
-  }, [
-    hasAnyOverlayOpen,
+  const escapeStateRef = useRef({
     adminOpen,
     authModalOpen,
     commandPaletteOpen,
@@ -1208,7 +1181,52 @@ export default function App() {
     cartOpen,
     wishlistOpen,
     sidebarOpen,
-  ]);
+  });
+  escapeStateRef.current = {
+    adminOpen,
+    authModalOpen,
+    commandPaletteOpen,
+    compareModalOpen,
+    selectedProduct,
+    cartOpen,
+    wishlistOpen,
+    sidebarOpen,
+  };
+
+  useEffect(() => {
+    if (!hasAnyOverlayOpen) return;
+
+    const handleEscape = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      const state = escapeStateRef.current;
+      if (state.adminOpen) {
+        setAdminOpen(false);
+        if (window.location.hash === '#admin') {
+          window.history.replaceState(null, '', window.location.pathname + window.location.search);
+        }
+      } else if (state.authModalOpen) {
+        setAuthModalOpen(false);
+      } else if (state.commandPaletteOpen) {
+        setCommandPaletteOpen(false);
+      } else if (state.selectedProduct) {
+        closeProductDetail();
+      } else if (state.compareModalOpen) {
+        setCompareModalOpen(false);
+      } else if (state.cartOpen) {
+        setCartOpen(false);
+        setStartInCheckout(false);
+      } else if (state.wishlistOpen) {
+        setWishlistOpen(false);
+      } else if (state.sidebarOpen) {
+        setSidebarOpen(false);
+      }
+    };
+
+    window.addEventListener('keydown', handleEscape);
+    return () => {
+      window.removeEventListener('keydown', handleEscape);
+    };
+  }, [hasAnyOverlayOpen]);
 
   useEffect(() => {
     return () => {
@@ -2108,7 +2126,7 @@ export default function App() {
 
       <main className="flex-1">
         {activePage === 'track' ? (
-          <div data-scroll-section className="scroll-reveal-section min-[1500px]:pointer-events-none">
+          <div data-scroll-section className="scroll-reveal-section">
             <Suspense
               fallback={
                 <div className="min-h-[60vh] flex items-center justify-center text-xs font-mono uppercase tracking-[0.16em] text-[#64748B]">
@@ -2127,7 +2145,7 @@ export default function App() {
             </Suspense>
           </div>
         ) : activePage === 'offers' ? (
-          <div data-scroll-section className="scroll-reveal-section is-revealed min-[1500px]:pointer-events-none">
+          <div data-scroll-section className="scroll-reveal-section is-revealed">
             <Suspense
               fallback={
                 <div className="min-h-[60vh] flex items-center justify-center text-xs font-mono uppercase tracking-[0.16em] text-[#64748B]">
@@ -2157,7 +2175,7 @@ export default function App() {
             </Suspense>
           </div>
         ) : activeCategory !== 'all' ? (
-          <div data-scroll-section className="scroll-reveal-section is-revealed min-[1500px]:pointer-events-none">
+          <div data-scroll-section className="scroll-reveal-section is-revealed">
             <Suspense
               fallback={
                 <div className="min-h-[60vh] flex items-center justify-center text-xs font-mono uppercase tracking-[0.16em] text-[#64748B]">
@@ -2252,7 +2270,7 @@ export default function App() {
                 </div>
               )}
 
-            <div data-scroll-section className="scroll-reveal-section is-revealed min-[1500px]:pointer-events-none">
+            <div data-scroll-section className="scroll-reveal-section is-revealed">
               <ScrollingBannerSection
                 banners={banners}
                 promoCodes={promoCodes}
@@ -2263,7 +2281,7 @@ export default function App() {
               />
             </div>
 
-            <div data-scroll-section className="scroll-reveal-section is-revealed hidden md:block min-[1500px]:pointer-events-none">
+            <div data-scroll-section className="scroll-reveal-section is-revealed hidden md:block">
               <CategoryCarousel
                 categories={categories}
                 activeCategory={activeCategory}
@@ -2271,7 +2289,7 @@ export default function App() {
               />
             </div>
 
-            <div data-scroll-section className="scroll-reveal-section md:hidden min-[1500px]:pointer-events-none">
+            <div data-scroll-section className="scroll-reveal-section md:hidden">
               <MakerDealsStrip
                 sectionId="maker-deals-mobile"
                 products={products}
@@ -2283,7 +2301,7 @@ export default function App() {
               />
             </div>
 
-            <div data-scroll-section className="scroll-reveal-section min-[1500px]:pointer-events-none">
+            <div data-scroll-section className="scroll-reveal-section">
               <BestSellingSection
                 products={filteredCatalog}
                 allProducts={products}
@@ -2319,7 +2337,7 @@ export default function App() {
               />
             </div>
 
-            <div data-scroll-section className="scroll-reveal-section min-[1500px]:pointer-events-none">
+            <div data-scroll-section className="scroll-reveal-section">
               <SectionDivider
                 indexCode="04"
                 label="Curated Spotlights"
@@ -2329,7 +2347,7 @@ export default function App() {
               />
             </div>
 
-            <div data-scroll-section className="scroll-reveal-section min-[1500px]:pointer-events-none">
+            <div data-scroll-section className="scroll-reveal-section">
               <FeaturedCarousel
                 products={justArrivedProducts}
                 allProducts={products}
@@ -2347,11 +2365,11 @@ export default function App() {
               />
             </div>
 
-            <div data-scroll-section className="scroll-reveal-section min-[1500px]:pointer-events-none">
+            <div data-scroll-section className="scroll-reveal-section">
               <BrandPartnersStrip onSelectBrand={handleQuickSearch} />
             </div>
 
-            <div data-scroll-section className="scroll-reveal-section hidden md:block min-[1500px]:pointer-events-none">
+            <div data-scroll-section className="scroll-reveal-section hidden md:block">
               <MakerDealsStrip
                 products={products}
                 language={language}
@@ -2362,7 +2380,7 @@ export default function App() {
               />
             </div>
 
-            <div data-scroll-section className="scroll-reveal-section min-[1500px]:pointer-events-none">
+            <div data-scroll-section className="scroll-reveal-section">
               <SectionDivider
                 indexCode="05"
                 label="First-Order Benefit"
@@ -2372,7 +2390,7 @@ export default function App() {
               />
             </div>
 
-            <div data-scroll-section className="scroll-reveal-section min-[1500px]:pointer-events-none">
+            <div data-scroll-section className="scroll-reveal-section">
               <DiscountBanner
                 bannerImageUrl={siteSettings.discountBannerImageUrl}
                 promoCodes={promoCodes}
@@ -2389,7 +2407,7 @@ export default function App() {
               />
             </div>
 
-            <div data-scroll-section className="scroll-reveal-section min-[1500px]:pointer-events-none">
+            <div data-scroll-section className="scroll-reveal-section">
               <RecentlyViewedStrip
                 products={recentlyViewedProducts}
                 language={language}
@@ -2400,7 +2418,7 @@ export default function App() {
               />
             </div>
 
-            <div data-scroll-section className="scroll-reveal-section min-[1500px]:pointer-events-none">
+            <div data-scroll-section className="scroll-reveal-section">
               <SectionDivider
                 indexCode="06"
                 label="Knowledge Center"
@@ -2410,7 +2428,7 @@ export default function App() {
               />
             </div>
 
-            <div data-scroll-section className="scroll-reveal-section min-[1500px]:pointer-events-none">
+            <div data-scroll-section className="scroll-reveal-section">
               <BlogSection
                 blogImages={siteSettings.blogImages}
                 initialGuideId={deepLinkGuideId}
@@ -2428,7 +2446,7 @@ export default function App() {
         )}
       </main>
 
-      <div data-scroll-section className="scroll-reveal-section min-[1500px]:pointer-events-none">
+      <div data-scroll-section className="scroll-reveal-section">
         <FooterSection
           categories={categories}
           language={language}
@@ -2932,21 +2950,48 @@ export default function App() {
       {/* Native-Style Mobile Bottom Navigation */}
       <MobileBottomNav
         activePage={activePage}
-        cartCount={totalCartCount}
-        cartPulseKey={cartPulseTick}
         isSignedIn={Boolean(authUser)}
-        onGoHome={() => scrollToSection()}
-        onOpenDepartments={() => setSidebarOpen(true)}
-        onTrackOrder={() => openTrackingPage()}
-        onOpenCart={() => {
-          setStartInCheckout(false);
-          setCartOpen(true);
+        isWhatsAppOpen={floatingWidget === 'whatsapp'}
+        onGoHome={() => {
+          setFloatingWidget('none');
+          scrollToSection();
         }}
-        onOpenAuth={() => setAuthModalOpen(true)}
+        onOpenDepartments={() => {
+          setFloatingWidget('none');
+          setSidebarOpen(true);
+        }}
+        onTrackOrder={() => {
+          setFloatingWidget('none');
+          openTrackingPage();
+        }}
+        onOpenWhatsApp={() =>
+          setFloatingWidget((prev) => (prev === 'whatsapp' ? 'none' : 'whatsapp'))
+        }
+        onOpenAuth={() => {
+          setFloatingWidget('none');
+          setAuthModalOpen(true);
+        }}
       />
 
-      {/* Floating WhatsApp Support Button */}
-      <WhatsAppButton />
+      {/* Anime Bengali Gemini AI Parts Finder (Mobile corner & stacked directly above WhatsApp on PC) */}
+      <AnimeAiBot
+        products={products}
+        isOpen={floatingWidget === 'ai'}
+        onToggle={() => setFloatingWidget((prev) => (prev === 'ai' ? 'none' : 'ai'))}
+        onClose={() => setFloatingWidget((prev) => (prev === 'ai' ? 'none' : prev))}
+        onAddToCart={handleAddToCart}
+        onSelectProduct={(product) => {
+          setFloatingWidget('none');
+          openProductDetail(product);
+        }}
+      />
+
+      {/* Floating WhatsApp Support Button (Desktop launcher + Mobile sheet via bottom nav) */}
+      <WhatsAppButton
+        isOpen={floatingWidget === 'whatsapp'}
+        onToggle={() => setFloatingWidget((prev) => (prev === 'whatsapp' ? 'none' : 'whatsapp'))}
+        onClose={() => setFloatingWidget((prev) => (prev === 'whatsapp' ? 'none' : prev))}
+      />
     </div>
   );
 }

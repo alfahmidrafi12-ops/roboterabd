@@ -19,11 +19,15 @@
     -webkit-tap-highlight-color: transparent;
     color: #071A3D;
     background-color: #F5F8FC;
+    caret-color: transparent;
   }
 
   body {
     overflow-x: clip;
     max-width: 100%;
+    caret-color: transparent;
+    overscroll-behavior-y: contain;
+    -webkit-overflow-scrolling: touch;
   }
 
   h1, h2, h3, h4 {
@@ -32,6 +36,56 @@
 
   button, a, input, select, textarea {
     touch-action: manipulation;
+  }
+
+  /* Restore normal typing caret & selection strictly inside editable fields */
+  input,
+  textarea,
+  select,
+  [contenteditable="true"],
+  [contenteditable=""] {
+    caret-color: auto;
+    user-select: text;
+    -webkit-user-select: text;
+  }
+
+  /* Eliminate text-caret cursor line & accidental highlight on clickable elements */
+  button,
+  [role="button"],
+  a,
+  summary,
+  label,
+  svg {
+    caret-color: transparent;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  button *,
+  [role="button"] *,
+  a * {
+    caret-color: transparent;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  a[href] {
+    cursor: pointer;
+  }
+
+  button:not(:disabled) {
+    transition:
+      transform 160ms cubic-bezier(0.16, 1, 0.3, 1),
+      background-color 180ms ease,
+      border-color 180ms ease,
+      color 180ms ease,
+      box-shadow 200ms ease;
+  }
+
+  *:focus:not(:focus-visible) {
+    outline: none;
   }
 }
 
@@ -993,25 +1047,25 @@
 
 @keyframes whatsappHalo {
   0% {
-    transform: scale(0.94);
-    opacity: 0.72;
+    transform: scale(0.98);
+    opacity: 0.42;
   }
-  72% {
-    transform: scale(1.62);
+  75% {
+    transform: scale(1.32);
     opacity: 0;
   }
   100% {
-    transform: scale(1.62);
+    transform: scale(1.32);
     opacity: 0;
   }
 }
 
 .animate-whatsapp-halo {
-  animation: whatsappHalo 2.4s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+  animation: whatsappHalo 3.2s cubic-bezier(0.16, 1, 0.3, 1) infinite;
 }
 
 .animate-whatsapp-halo-delayed {
-  animation: whatsappHalo 2.4s cubic-bezier(0.16, 1, 0.3, 1) 1.15s infinite;
+  animation: whatsappHalo 3.2s cubic-bezier(0.16, 1, 0.3, 1) 1.5s infinite;
 }
 
 @keyframes whatsappFloatBob {
@@ -1019,29 +1073,29 @@
     transform: translate3d(0, 0, 0);
   }
   50% {
-    transform: translate3d(0, -4px, 0);
+    transform: translate3d(0, -3px, 0);
   }
 }
 
 .animate-whatsapp-bob {
-  animation: whatsappFloatBob 3.2s ease-in-out infinite;
+  animation: whatsappFloatBob 3.6s ease-in-out infinite;
 }
 
 @keyframes whatsappGlowBreath {
   0%, 100% {
     box-shadow:
-      0 10px 26px -6px rgba(37, 211, 102, 0.58),
-      0 0 0 0 rgba(37, 211, 102, 0.34);
+      0 8px 18px -6px rgba(18, 140, 126, 0.32),
+      0 0 0 0 rgba(37, 211, 102, 0.14);
   }
   50% {
     box-shadow:
-      0 14px 34px -6px rgba(37, 211, 102, 0.78),
-      0 0 0 7px rgba(37, 211, 102, 0);
+      0 10px 22px -6px rgba(18, 140, 126, 0.44),
+      0 0 0 3px rgba(37, 211, 102, 0);
   }
 }
 
 .animate-whatsapp-glow {
-  animation: whatsappGlowBreath 2.6s ease-in-out infinite;
+  animation: whatsappGlowBreath 3.2s ease-in-out infinite;
 }
 
 @keyframes whatsappIconWiggle {
@@ -1308,30 +1362,21 @@
 /* High-FPS GPU-only Interactive Primitives */
 .motion-card {
   transition:
-    transform 260ms cubic-bezier(0.16, 1, 0.3, 1),
-    border-color 220ms ease,
-    box-shadow 260ms cubic-bezier(0.16, 1, 0.3, 1);
-  will-change: transform;
-}
-
-.motion-card:hover {
-  transform: translate3d(0, -4px, 0);
+    transform 220ms cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 200ms ease,
+    box-shadow 220ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .motion-card:active {
-  transform: translate3d(0, -1px, 0) scale(0.99);
+  transform: translate3d(0, 0, 0) scale(0.985);
 }
 
 .motion-pill {
   transition:
-    transform 200ms cubic-bezier(0.16, 1, 0.3, 1),
+    transform 180ms cubic-bezier(0.16, 1, 0.3, 1),
     background-color 180ms ease,
     border-color 180ms ease,
     color 180ms ease;
-}
-
-.motion-pill:hover {
-  transform: translate3d(0, -1.5px, 0);
 }
 
 .motion-pill:active {
@@ -1430,13 +1475,23 @@
 
 /* Smooth thumbnail scale inside dropdowns, drawers & spec tiles */
 .thumb-hover-zoom {
-  transition: transform 280ms cubic-bezier(0.16, 1, 0.3, 1);
-  will-change: transform;
+  transition: transform 240ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-.group:hover .thumb-hover-zoom,
-.group\/row:hover .thumb-hover-zoom {
-  transform: scale(1.07);
+@media (hover: hover) and (pointer: fine) {
+  .motion-card:hover {
+    transform: translate3d(0, -4px, 0);
+  }
+  .motion-pill:hover {
+    transform: translate3d(0, -1.5px, 0);
+  }
+  .motion-card-rich:hover {
+    transform: translate3d(0, -5px, 0);
+  }
+  .group:hover .thumb-hover-zoom,
+  .group\/row:hover .thumb-hover-zoom {
+    transform: scale(1.07);
+  }
 }
 
 /* Spec & comparison table row lift */
@@ -1678,18 +1733,29 @@
 /* Enhanced hover 3D card & media reveal */
 .motion-card-rich {
   transition:
-    transform 280ms cubic-bezier(0.16, 1, 0.3, 1),
-    border-color 220ms ease,
-    box-shadow 280ms cubic-bezier(0.16, 1, 0.3, 1);
-  will-change: transform;
-}
-
-.motion-card-rich:hover {
-  transform: translate3d(0, -5px, 0);
+    transform 220ms cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 200ms ease,
+    box-shadow 220ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .motion-card-rich:active {
-  transform: translate3d(0, -1px, 0) scale(0.99);
+  transform: translate3d(0, 0, 0) scale(0.985);
+}
+
+@media (max-width: 767px) {
+  .card-shine::after,
+  .cta-sheen::after {
+    display: none !important;
+  }
+
+  .animate-float-orb,
+  .animate-ambient-pulse,
+  .animate-holo-sweep,
+  .animate-blueprint-drift,
+  .animate-ken-burns,
+  .animate-keylight {
+    animation: none !important;
+  }
 }
 
 /* Keep section paints intact across scroll jumps without discarding offscreen product cards */

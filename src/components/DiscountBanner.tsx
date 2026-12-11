@@ -192,7 +192,7 @@ export const DiscountBanner: React.FC<DiscountBannerProps> = ({
   return (
     <section
       id="first-order"
-      className="cv-section scroll-mt-[108px] bg-[#F4F6FA] md:bg-white min-[1500px]:bg-transparent min-[1500px]:pointer-events-none"
+      className="cv-section scroll-mt-[108px] bg-[#F4F6FA] md:bg-white min-[1500px]:bg-transparent"
     >
       <div className="relative z-20 pointer-events-auto w-full max-w-[1440px] mx-auto bg-[#F4F6FA] md:bg-white min-[1500px]:border-x min-[1500px]:border-slate-200/90 px-3 sm:px-6 lg:px-10 py-3.5 sm:py-6">
         <Reveal direction="up">
@@ -477,7 +477,7 @@ export const DiscountBanner: React.FC<DiscountBannerProps> = ({
                             playTapSound();
                             onOpenAuth();
                           }}
-                          className="motion-press cta-sheen w-full h-11 rounded-xl bg-[#FF7A00] hover:bg-[#E06800] text-white text-xs sm:text-sm font-extrabold inline-flex items-center justify-center gap-2 shadow-[0_10px_24px_-6px_rgba(255,122,0,0.52)] transition-colors whitespace-nowrap cursor-pointer"
+                          className="motion-press cta-sheen w-full h-12 rounded-xl bg-[#FF7A00] hover:bg-[#E06800] text-white text-xs sm:text-sm font-extrabold inline-flex items-center justify-center gap-2 shadow-[0_10px_24px_-6px_rgba(255,122,0,0.52)] transition-colors whitespace-nowrap cursor-pointer"
                         >
                           <LogIn className="w-4 h-4 text-white" />
                           <span>Sign In &amp; Claim {promoLabel} Off Now</span>
@@ -509,7 +509,7 @@ export const DiscountBanner: React.FC<DiscountBannerProps> = ({
                               playTapSound();
                               onBrowseCatalog();
                             }}
-                            className="motion-press w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 h-9 rounded-xl bg-white/10 hover:bg-white/15 border border-white/20 text-white text-xs font-semibold transition-colors whitespace-nowrap"
+                            className="motion-press w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 h-10 rounded-xl bg-white/10 hover:bg-white/15 border border-white/20 text-white text-xs font-bold transition-colors whitespace-nowrap"
                           >
                             <span>Browse Hardware Catalog</span>
                             <ArrowRight className="w-3.5 h-3.5 text-[#00CFFF]" />
@@ -557,7 +557,7 @@ export const DiscountBanner: React.FC<DiscountBannerProps> = ({
                           <button
                             type="button"
                             onClick={handleCopy}
-                            className="motion-press inline-flex items-center justify-center gap-1.5 px-3.5 h-9 rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 text-white text-xs font-semibold transition-colors whitespace-nowrap"
+                            className="motion-press inline-flex items-center justify-center gap-1.5 px-4 h-10 rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 text-white text-xs font-bold transition-colors whitespace-nowrap"
                           >
                             {copied ? (
                               <Check className="w-3.5 h-3.5 text-[#2DD4BF]" />
@@ -574,7 +574,7 @@ export const DiscountBanner: React.FC<DiscountBannerProps> = ({
                                 playTapSound();
                                 onOpenCart();
                               }}
-                              className="motion-press cta-sheen inline-flex items-center justify-center gap-1.5 px-4 h-9 rounded-xl bg-[#087BFF] hover:bg-[#0066DB] text-white text-xs font-bold shadow-[0_10px_24px_-8px_rgba(8,123,255,0.6)] transition-colors whitespace-nowrap"
+                              className="motion-press cta-sheen inline-flex items-center justify-center gap-1.5 px-4 h-10 rounded-xl bg-[#087BFF] hover:bg-[#0066DB] text-white text-xs font-bold shadow-[0_10px_24px_-8px_rgba(8,123,255,0.6)] transition-colors whitespace-nowrap"
                             >
                               <span>Open Cart</span>
                               <ArrowRight className="w-3.5 h-3.5" />
@@ -670,7 +670,7 @@ export const DiscountBanner: React.FC<DiscountBannerProps> = ({
                         <button
                           type="submit"
                           disabled={checking}
-                          className="motion-press cta-sheen w-full h-11 rounded-xl bg-[#FF7A00] hover:bg-[#E06800] disabled:opacity-60 text-white text-xs sm:text-sm font-extrabold inline-flex items-center justify-center gap-2 shadow-[0_10px_24px_-6px_rgba(255,122,0,0.52)] transition-colors whitespace-nowrap cursor-pointer"
+                          className="motion-press cta-sheen w-full h-12 rounded-xl bg-[#FF7A00] hover:bg-[#E06800] disabled:opacity-60 text-white text-xs sm:text-sm font-extrabold inline-flex items-center justify-center gap-2 shadow-[0_10px_24px_-6px_rgba(255,122,0,0.52)] transition-colors whitespace-nowrap cursor-pointer"
                         >
                           <span>
                             {checking

@@ -356,7 +356,7 @@ export const MakerHubSection: React.FC<MakerHubSectionProps> = ({
   return (
     <section
       id="maker-hub"
-      className="hidden md:block cv-section scroll-mt-[108px] bg-[#F3F7FC] min-[1500px]:bg-transparent min-[1500px]:pointer-events-none"
+      className="hidden md:block cv-section scroll-mt-[108px] bg-[#F3F7FC] min-[1500px]:bg-transparent"
     >
       <div className="relative z-20 pointer-events-auto w-full max-w-[1440px] mx-auto bg-gradient-to-b from-[#F5F8FC] via-white to-[#F5F8FC] min-[1500px]:border-x min-[1500px]:border-slate-200/90 px-4 sm:px-6 lg:px-10 py-12 sm:py-16 border-t border-slate-200/80">
         {/* Heading */}

@@ -11,6 +11,7 @@ import {
 } from '../types/store';
 import { HardwareArtwork } from './HardwareArtwork';
 import { ProductCard } from './ProductCard';
+import { SmartBannerImage } from './SmartBannerImage';
 
 interface CategoryPageViewProps {
   category: CategoryItem;
@@ -49,6 +50,17 @@ export const CategoryPageView: React.FC<CategoryPageViewProps> = ({
 }) => {
   const customBannerUrl = category.bannerImageUrl?.trim();
   const hasCustomBanner = Boolean(customBannerUrl && isSafeImageUrl(customBannerUrl));
+  const bannerSize = category.bannerSize ?? 'medium';
+  const bannerFit = category.bannerFit ?? 'auto';
+
+  const desktopCustomHeightClass =
+    bannerSize === 'compact'
+      ? 'md:h-[196px] lg:h-[224px]'
+      : bannerSize === 'tall'
+      ? 'md:h-[320px] lg:h-[380px]'
+      : bannerSize === 'natural'
+      ? 'md:h-auto'
+      : 'md:h-[260px] lg:h-[304px]';
 
   const fallbackThumbUrl =
     (category.imageUrl?.trim() && !isWatermarkedUrl(category.imageUrl.trim())
@@ -58,7 +70,7 @@ export const CategoryPageView: React.FC<CategoryPageViewProps> = ({
   return (
     <section
       aria-label={`${category.name} department catalog`}
-      className="bg-[#F4F6FA] min-[1500px]:bg-transparent min-[1500px]:pointer-events-none"
+      className="bg-[#F4F6FA] min-[1500px]:bg-transparent"
     >
       <div className="relative z-20 pointer-events-auto w-full max-w-[1440px] mx-auto bg-[#F4F6FA] min-[1500px]:border-x min-[1500px]:border-slate-200/90 px-3 sm:px-6 lg:px-8 pt-4 sm:pt-6 pb-12 sm:pb-16">
         {/* Compact Top Back & Breadcrumb Bar */}
@@ -70,9 +82,9 @@ export const CategoryPageView: React.FC<CategoryPageViewProps> = ({
                 playTapSound();
                 onBack();
               }}
-              className="motion-press inline-flex items-center gap-1.5 h-8 sm:h-9 px-3 rounded-xl bg-white hover:bg-[#071A3D] text-[#071A3D] hover:text-white border border-slate-200/95 hover:border-[#071A3D] text-xs font-bold shadow-2xs transition-colors cursor-pointer shrink-0"
+              className="motion-press inline-flex items-center gap-1.5 h-9 sm:h-10 px-3.5 sm:px-4 rounded-xl bg-white hover:bg-[#071A3D] text-[#071A3D] hover:text-white border border-slate-200/95 hover:border-[#071A3D] text-xs sm:text-[13px] font-bold shadow-xs transition-colors cursor-pointer shrink-0"
             >
-              <ArrowLeft className="w-3.5 h-3.5" />
+              <ArrowLeft className="w-4 h-4" />
               <span>Back</span>
             </button>
 
@@ -97,22 +109,33 @@ export const CategoryPageView: React.FC<CategoryPageViewProps> = ({
           </span>
         </div>
 
-        {/* Full-Width Medium-Thickness Category Banner (Matches Hero Banner Thickness; Zero-Zoom on Mobile) */}
+        {/* Configurable Category Banner (Supports Size & Non-Zoom Optimization Modes) */}
         <div
           className={`relative w-full rounded-2xl overflow-hidden border border-[#1E3A6E]/55 shadow-[0_14px_34px_-16px_rgba(7,26,61,0.4)] mb-6 sm:mb-8 ${
             hasCustomBanner
-              ? 'bg-[#061329] md:h-[260px] lg:h-[304px]'
+              ? `bg-[#061329] ${desktopCustomHeightClass}`
               : 'min-h-[148px] sm:min-h-[180px] md:h-[260px] lg:h-[304px] bg-gradient-to-br from-[#061329] via-[#0B2249] to-[#123269]'
           }`}
         >
           {hasCustomBanner ? (
-            <img
-              src={customBannerUrl}
-              alt={`${category.name} banner`}
-              referrerPolicy="no-referrer"
-              decoding="async"
-              className="animate-fade-in w-full h-auto block md:h-full md:object-cover md:object-center"
-            />
+            <>
+              <div className="md:hidden w-full">
+                <SmartBannerImage
+                  src={customBannerUrl!}
+                  alt={`${category.name} banner`}
+                  mode="responsive"
+                  fitMode={bannerFit}
+                />
+              </div>
+              <div className={`hidden md:block w-full ${bannerSize === 'natural' ? 'max-h-[440px] overflow-hidden' : 'h-full'}`}>
+                <SmartBannerImage
+                  src={customBannerUrl!}
+                  alt={`${category.name} banner`}
+                  mode={bannerSize === 'natural' ? 'responsive' : 'fixed'}
+                  fitMode={bannerFit}
+                />
+              </div>
+            </>
           ) : (
             <>
               <div
@@ -170,7 +193,7 @@ export const CategoryPageView: React.FC<CategoryPageViewProps> = ({
 
         {/* ONLY This Category's Products Grid Below Banner */}
         {products.length > 0 ? (
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-5">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2 sm:gap-5">
             {products.map((product, index) => (
               <ProductCard
                 key={product.id}
@@ -205,12 +228,12 @@ export const CategoryPageView: React.FC<CategoryPageViewProps> = ({
                 ? 'Try clearing the search query to see all items in this category.'
                 : 'New inventory is being updated for this category.'}
             </p>
-            <div className="mt-4 flex items-center justify-center gap-2">
+            <div className="mt-4 flex items-center justify-center gap-2.5">
               {searchQuery.trim() && onClearSearch && (
                 <button
                   type="button"
                   onClick={onClearSearch}
-                  className="h-9 px-4 rounded-xl bg-[#087BFF] hover:bg-[#0669DB] text-white text-xs font-bold cursor-pointer"
+                  className="motion-press h-10 px-4.5 rounded-xl bg-[#087BFF] hover:bg-[#0669DB] text-white text-xs sm:text-[13px] font-bold cursor-pointer"
                 >
                   Clear Search
                 </button>
@@ -218,7 +241,7 @@ export const CategoryPageView: React.FC<CategoryPageViewProps> = ({
               <button
                 type="button"
                 onClick={onBack}
-                className="h-9 px-4 rounded-xl bg-[#071A3D] hover:bg-[#087BFF] text-white text-xs font-bold cursor-pointer"
+                className="motion-press h-10 px-4.5 rounded-xl bg-[#071A3D] hover:bg-[#087BFF] text-white text-xs sm:text-[13px] font-bold cursor-pointer"
               >
                 Back to Shop
               </button>

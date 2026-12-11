@@ -38,6 +38,7 @@ import {
   subscribeProductReviews,
 } from '../lib/firebase';
 import { t } from '../lib/i18n';
+import { acquireBodyScrollLock } from '../utils/scrollLock';
 import {
   BD_DELIVERY_ZONES,
   BULK_PRICING_TIERS,
@@ -266,21 +267,26 @@ export const ProductModal: React.FC<ProductModalProps> = ({
     }
   }, [product?.id]);
 
+  const productOpen = Boolean(product);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  const zoomLightboxOpenRef = useRef(zoomLightboxOpen);
+  zoomLightboxOpenRef.current = zoomLightboxOpen;
+
   useEffect(() => {
-    if (!product) return;
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
+    if (!productOpen) return;
+    const releaseLock = acquireBodyScrollLock();
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !zoomLightboxOpen) {
-        onClose();
+      if (e.key === 'Escape' && !zoomLightboxOpenRef.current) {
+        onCloseRef.current();
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => {
-      document.body.style.overflow = prevOverflow;
+      releaseLock();
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [product, zoomLightboxOpen, onClose]);
+  }, [productOpen]);
 
   useEffect(() => {
     if (selectedImageIndex >= galleryOptions.length && galleryOptions.length > 0) {
@@ -621,7 +627,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-labelledby="pdp-title"
-      className={`animate-fade-in fixed inset-0 ${zIndexClass} w-screen h-[100dvh] bg-[#F4F6FA] flex flex-col overflow-hidden`}
+      className={`animate-fade-in fixed inset-0 ${zIndexClass} w-full h-[100dvh] bg-[#F4F6FA] flex flex-col overflow-hidden`}
     >
       {/* Full-Width Top Navigation & Breadcrumb Bar */}
       <header className="w-full bg-white border-b border-slate-200/80 shrink-0">

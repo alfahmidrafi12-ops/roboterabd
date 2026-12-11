@@ -78,6 +78,7 @@ export const ImageSourceField: React.FC<ImageSourceFieldProps> = ({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [error, setError] = useState('');
   const [compressing, setCompressing] = useState(false);
+  const [detectedDims, setDetectedDims] = useState<{ w: number; h: number } | null>(null);
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -155,6 +156,13 @@ export const ImageSourceField: React.FC<ImageSourceFieldProps> = ({
               src={value}
               alt={label}
               referrerPolicy="no-referrer"
+              onLoad={(e) => {
+                const img = e.currentTarget;
+                if (img.naturalWidth > 0 && img.naturalHeight > 0) {
+                  setDetectedDims({ w: img.naturalWidth, h: img.naturalHeight });
+                }
+              }}
+              onError={() => setDetectedDims(null)}
               className="w-full h-full object-contain p-0.5"
             />
           ) : (
@@ -203,6 +211,11 @@ export const ImageSourceField: React.FC<ImageSourceFieldProps> = ({
         </button>
       </div>
 
+      {hasValue && detectedDims && (
+        <p className="font-mono text-[10.5px] font-medium text-emerald-700">
+          Detected: {detectedDims.w} × {detectedDims.h} px (ratio {(detectedDims.w / detectedDims.h).toFixed(2)}:1)
+        </p>
+      )}
       {helperText && <p className="text-[11px] text-slate-500">{helperText}</p>}
       {error && <p className="text-[11px] text-red-600">{error}</p>}
     </div>

@@ -29,7 +29,7 @@ export const RecentlyViewedStrip: React.FC<RecentlyViewedStripProps> = ({
   return (
     <section
       id="recently-viewed"
-      className="bg-[#F3F7FC] min-[1500px]:bg-transparent min-[1500px]:pointer-events-none"
+      className="bg-[#F3F7FC] min-[1500px]:bg-transparent"
     >
       <div className="relative z-20 pointer-events-auto w-full max-w-[1440px] mx-auto bg-white min-[1500px]:border-x min-[1500px]:border-slate-200/90 px-4 sm:px-6 lg:px-10 py-10 sm:py-12 border-t border-slate-200/80">
         <Reveal className="flex items-end justify-between gap-4 pb-4 border-b border-slate-100 mb-6">
