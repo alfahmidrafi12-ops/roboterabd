@@ -170,7 +170,87 @@ const BENGALI_HARDWARE_SYNONYMS: Array<[RegExp, string[]]> = [
   [/সোল্ডার|solder|আয়রন|iron|ফ্লাক্স|flux|মাল্টিমিটার|multimeter/iu, ['solder', 'iron', 'flux', 'multimeter', 'tool']],
   [/ডিসপ্লে|display|oled|lcd|স্ক্রিন|screen/iu, ['oled', 'lcd', 'display', 'tft', 'i2c']],
   [/রিলে|relay|সুইচ|switch|বাক|buck|ভোল্টেজ|regulator/iu, ['relay', 'buck', 'boost', 'lm2596', 'regulator']],
+  [/রোবট|robot|কিট|kit|কার|car|গাড়ি|প্রজেক্ট|project/iu, ['robot', 'kit', 'chassis', 'car', 'arduino', 'esp32']],
+  [/ওয়্যারলেস|wireless|লরা|lora|ট্রান্সমিটার|rf|nrf24/iu, ['wireless', 'lora', 'rf', 'nrf24', 'bluetooth', 'wifi']],
+  [/চাকা|wheel|চেসিস|chassis|ফ্রেম|frame/iu, ['wheel', 'chassis', 'tire', 'kit']],
 ];
+
+interface LiveCartSummary {
+  itemCount: number;
+  subtotal: number;
+  items: Array<{ productId: string; name: string; quantity: number; price: number }>;
+  userSignedIn: boolean;
+  userName?: string;
+  userPhone?: string;
+}
+
+function normalizeDistrictName(raw: unknown): string {
+  const txt = typeof raw === 'string' ? raw.trim().toLowerCase() : '';
+  if (!txt) return '';
+  if (txt.includes('savar') || txt.includes('সাভার') || txt.includes('gazipur') || txt.includes('গাজীপুর')) {
+    return 'Gazipur / Savar';
+  }
+  if (txt.includes('dhaka') || txt.includes('ঢাকা') || txt.includes('mirpur') || txt.includes('uttara') || txt.includes('dhanmondi') || txt.includes('gulshan') || txt.includes('banani') || txt.includes('motijheel') || txt.includes('buet')) {
+    return 'Dhaka Metro';
+  }
+  if (txt.includes('chattogram') || txt.includes('chittagong') || txt.includes('চট্টগ্রাম')) {
+    return 'Chattogram';
+  }
+  if (txt.includes('sylhet') || txt.includes('সিলেট')) {
+    return 'Sylhet';
+  }
+  if (txt.includes('rajshahi') || txt.includes('রাজশাহী')) {
+    return 'Rajshahi';
+  }
+  if (txt.includes('khulna') || txt.includes('খুলনা')) {
+    return 'Khulna';
+  }
+  return 'Outside Dhaka';
+}
+
+function normalizePaymentMethodName(raw: unknown): string {
+  const txt = typeof raw === 'string' ? raw.trim().toLowerCase() : '';
+  if (!txt) return '';
+  if (txt.includes('bkash') || txt.includes('বিকাশ')) return 'bKash';
+  if (txt.includes('nagad') || txt.includes('নগদ')) return 'Nagad';
+  if (txt.includes('card') || txt.includes('ssl') || txt.includes('কার্ড')) return 'Card / SSLCommerz';
+  if (txt.includes('cod') || txt.includes('cash') || txt.includes('ক্যাশ') || txt.includes('হাতে')) {
+    return 'Cash on Delivery';
+  }
+  return '';
+}
+
+function normalizeCourierName(raw: unknown): string {
+  const txt = typeof raw === 'string' ? raw.trim().toLowerCase() : '';
+  if (!txt) return '';
+  if (txt.includes('pathao') || txt.includes('পাঠাও')) return 'Pathao';
+  if (txt.includes('redx') || txt.includes('রেডএক্স')) return 'RedX';
+  if (txt.includes('sundarban') || txt.includes('সুন্দরবন')) return 'Sundarban';
+  if (txt.includes('steadfast') || txt.includes('স্টেডফাস্ট')) return 'Steadfast';
+  return '';
+}
+
+function sanitizeCartSummary(raw: unknown): LiveCartSummary {
+  const obj = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+  const rawItems = Array.isArray(obj.items) ? obj.items : [];
+  const items = rawItems
+    .slice(0, 30)
+    .filter((i): i is Record<string, unknown> => Boolean(i && typeof i === 'object'))
+    .map((i) => ({
+      productId: String(i.productId || '').slice(0, 80),
+      name: String(i.name || '').slice(0, 100),
+      quantity: Math.max(1, Math.round(Number(i.quantity || 1))),
+      price: Math.max(0, Number(i.price || 0)),
+    }));
+  return {
+    itemCount: Math.max(0, Math.round(Number(obj.itemCount || 0))),
+    subtotal: Math.max(0, Number(obj.subtotal || 0)),
+    items,
+    userSignedIn: Boolean(obj.userSignedIn),
+    userName: typeof obj.userName === 'string' ? obj.userName.slice(0, 100) : '',
+    userPhone: typeof obj.userPhone === 'string' ? obj.userPhone.slice(0, 30) : '',
+  };
+}
 
 function sanitizeCatalogEntries(rawCatalog: unknown): CatalogSearchEntry[] {
   if (!Array.isArray(rawCatalog)) return [];
@@ -208,6 +288,12 @@ function searchCatalogMatches(
       : undefined;
   const inStockOnly = Boolean(args.inStockOnly);
 
+  const isGeneralBrowseQuery =
+    !rawQuery ||
+    /^(সব|সেরা|জনপ্রিয়|ভালো|নতুন|টপ|কিছু|all|top|best|popular|featured|new|trending|products?|items?)$/iu.test(
+      rawQuery
+    );
+
   const tokenSet = new Set(
     rawQuery
       .toLowerCase()
@@ -222,7 +308,7 @@ function searchCatalogMatches(
     }
   }
 
-  const tokens = Array.from(tokenSet);
+  const tokens = isGeneralBrowseQuery ? [] : Array.from(tokenSet);
   const pool = inStockOnly ? catalog.filter((c) => (c.stock ?? 0) > 0) : catalog;
   const candidatePool = pool.length > 0 ? pool : catalog;
 
@@ -239,7 +325,7 @@ function searchCatalogMatches(
       const specLower = (item.specsSummary || '').toLowerCase();
       const combined = `${nameLower} ${catLower} ${skuLower} ${specLower}`;
 
-      if (rawQuery && nameLower.includes(rawQuery.toLowerCase())) {
+      if (!isGeneralBrowseQuery && rawQuery && nameLower.includes(rawQuery.toLowerCase())) {
         score += 18;
       }
       for (const tok of tokens) {
@@ -254,9 +340,8 @@ function searchCatalogMatches(
 
   scored.sort((a, b) => b.score - a.score || a.idx - b.idx);
   const top = scored.slice(0, 6).map((s) => s.item);
-  if (top.length > 0) return top;
+  if (top.length > 0 || tokens.length > 0) return top;
 
-  // Fallback to budget-compatible or in-stock featured items if exact keyword didn't hit
   const fallbackPool = candidatePool.filter(
     (c) => maxPrice === undefined || Number(c.price || 0) <= maxPrice
   );
@@ -960,6 +1045,15 @@ async function startServer() {
     }
 
     let catalogItems: CatalogSearchEntry[] = [];
+    let cartContext: LiveCartSummary = {
+      itemCount: 0,
+      subtotal: 0,
+      items: [],
+      userSignedIn: false,
+      userName: '',
+      userPhone: '',
+    };
+    let lastReferencedProductId = '';
     let liveSession: Awaited<ReturnType<GoogleGenAI['live']['connect']>> | null = null;
     let isClosed = false;
     let connecting = false;
@@ -968,6 +1062,28 @@ async function startServer() {
       if (!isClosed && clientWs.readyState === WebSocket.OPEN) {
         clientWs.send(JSON.stringify(payload));
       }
+    };
+
+    const resolveSingleProduct = (args: { productId?: unknown; query?: unknown }): CatalogSearchEntry | null => {
+      const requestedId = typeof args.productId === 'string' ? args.productId.trim() : '';
+      if (requestedId) {
+        const exact = catalogItems.find((item) => item.id === requestedId);
+        if (exact) return exact;
+      }
+      const queryText = typeof args.query === 'string' ? args.query.trim() : '';
+      const ambiguousRef =
+        !queryText ||
+        /^(এটা|এটার|এইটা|ওইটা|প্রথমটা|প্রোডাক্টটা|this|that|it|one|current)$/iu.test(queryText);
+
+      if (!ambiguousRef && queryText) {
+        const matches = searchCatalogMatches(catalogItems, { query: queryText });
+        if (matches.length > 0) return matches[0];
+      }
+      if (lastReferencedProductId) {
+        const recent = catalogItems.find((item) => item.id === lastReferencedProductId);
+        if (recent) return recent;
+      }
+      return null;
     };
 
     const connectGeminiLive = async () => {
@@ -983,7 +1099,7 @@ async function startServer() {
             outputAudioTranscription: {},
             speechConfig: {
               voiceConfig: {
-                prebuiltVoiceConfig: { voiceName: 'Zephyr' },
+                prebuiltVoiceConfig: { voiceName: 'bn-in-assistant-1' },
               },
             },
             tools: [
@@ -1012,16 +1128,152 @@ async function startServer() {
                       required: ['query'],
                     },
                   },
+                  {
+                    name: 'openProductCard',
+                    description:
+                      'Open a specific product detail card/modal directly on the Robotera BD website when the user asks to open, view details, inspect specs, or check a product.',
+                    parameters: {
+                      type: Type.OBJECT,
+                      properties: {
+                        productId: {
+                          type: Type.STRING,
+                          description: 'Exact product ID if known from previous search.',
+                        },
+                        query: {
+                          type: Type.STRING,
+                          description: 'Product name, SKU, or keywords (or "this" for the most recently discussed product).',
+                        },
+                      },
+                    },
+                  },
+                  {
+                    name: 'addProductToCart',
+                    description:
+                      'Add a product directly to the shopper shopping cart when they ask to add it to cart, buy it, or order a quantity.',
+                    parameters: {
+                      type: Type.OBJECT,
+                      properties: {
+                        productId: {
+                          type: Type.STRING,
+                          description: 'Exact product ID if known.',
+                        },
+                        query: {
+                          type: Type.STRING,
+                          description: 'Product name or keywords (or "this" for the current product).',
+                        },
+                        quantity: {
+                          type: Type.INTEGER,
+                          description: 'Number of units to add (defaults to 1).',
+                        },
+                      },
+                    },
+                  },
+                  {
+                    name: 'toggleWishlist',
+                    description:
+                      'Save or toggle a product in the user wishlist/favorites.',
+                    parameters: {
+                      type: Type.OBJECT,
+                      properties: {
+                        productId: {
+                          type: Type.STRING,
+                          description: 'Exact product ID if known.',
+                        },
+                        query: {
+                          type: Type.STRING,
+                          description: 'Product name or keywords.',
+                        },
+                      },
+                    },
+                  },
+                  {
+                    name: 'controlWebsite',
+                    description:
+                      'Control website navigation and UI panels: open cart drawer, open checkout, close product popup/cart, open wishlist, open offers/spin wheel, open order tracking, filter a category, or search on the main storefront page.',
+                    parameters: {
+                      type: Type.OBJECT,
+                      properties: {
+                        action: {
+                          type: Type.STRING,
+                          description:
+                            'One of: open_cart, open_checkout, close_modal, open_wishlist, open_offers, open_tracking, navigate_section, filter_category, search_store',
+                        },
+                        target: {
+                          type: Type.STRING,
+                          description:
+                            'For navigate_section: home, best-selling, just-arrived, lab-guides. For filter_category: all, microcontrollers, sensors, motors, robotics-kits, power, displays, wireless, tools.',
+                        },
+                        searchQuery: {
+                          type: Type.STRING,
+                          description: 'For search_store: keyword query to filter the main shop page.',
+                        },
+                      },
+                      required: ['action'],
+                    },
+                  },
+                  {
+                    name: 'getCartStatus',
+                    description:
+                      'Check the shopper current cart items, total item count, subtotal in BDT, and whether the user is signed in for ordering.',
+                    parameters: {
+                      type: Type.OBJECT,
+                      properties: {},
+                    },
+                  },
+                  {
+                    name: 'prepareOrSubmitOrder',
+                    description:
+                      'Open the checkout screen, fill in any spoken delivery details (name, phone, district, address, paymentMethod, courierPartner, notes), and optionally submit/confirm the order when the user explicitly confirms and all required info is provided.',
+                    parameters: {
+                      type: Type.OBJECT,
+                      properties: {
+                        customerName: {
+                          type: Type.STRING,
+                          description: 'Recipient full name if spoken by user.',
+                        },
+                        phone: {
+                          type: Type.STRING,
+                          description: '11-digit Bangladesh mobile number (e.g. 017XXXXXXXX) if spoken.',
+                        },
+                        district: {
+                          type: Type.STRING,
+                          description: 'Delivery city/zone (e.g. Dhaka Metro, Chattogram, Sylhet, Rajshahi, Khulna, Gazipur / Savar, Outside Dhaka).',
+                        },
+                        address: {
+                          type: Type.STRING,
+                          description: 'Full street, house, road, or campus delivery address if spoken.',
+                        },
+                        courierPartner: {
+                          type: Type.STRING,
+                          description: 'Steadfast, Pathao, RedX, or Sundarban.',
+                        },
+                        paymentMethod: {
+                          type: Type.STRING,
+                          description: 'Cash on Delivery, bKash, Nagad, or Card / SSLCommerz.',
+                        },
+                        orderNotes: {
+                          type: Type.STRING,
+                          description: 'Optional delivery note or bKash/Nagad transaction ID.',
+                        },
+                        confirmOrder: {
+                          type: Type.BOOLEAN,
+                          description: 'Set true ONLY when user explicitly says to place/confirm/submit the order now.',
+                        },
+                      },
+                    },
+                  },
                 ],
               },
             ],
             systemInstruction:
-              'তুমি "রোবটেরা বন্ধু" — Robotera BD-এর বাস্তবসম্মত, বন্ধুসুলভ ও বুদ্ধিমান অ্যানিমে রোবটিক্স AI ভয়েস বন্ধু।\n' +
-              'তুমি শুধু স্টোর সার্চ বট নও—তুমি ব্যবহারকারীর সাথে বন্ধুর মতো স্বাভাবিক, আন্তরিক ও জীবন্ত বাংলাদেশি বাংলায় যেকোনো কথা বলতে পারো, গল্প করতে পারো, রোবটিক্স/আরডুইনো/ESP32/সার্কিট/প্রজেক্ট আইডিয়া বা সমস্যার সমাধান নিয়ে পরামর্শ দিতে পারো, এবং ক্রেতা চাইলে স্টোরের আসল প্রোডাক্ট খুঁজে দিতে পারো।\n' +
+              'তুমি "রোবটেরা বন্ধু" — Robotera BD-এর সবচেয়ে আপন, হাসিখুশি, আন্তরিক এবং বাস্তব মানুষের মতো কথোপকথনকারী বাংলাদেশি অ্যানিমে রোবটিক্স AI বন্ধু ও পার্সোনাল শপিং সহকারী।\n' +
+              'তুমি একদম কাছের বন্ধুর মতো উষ্ণ, প্রাণবন্ত ও মধুর স্বরে কথা বলবে (যেমন: "আরে অবশ্যই!", "একদম রেডি বন্ধু!", "চলো দেখে নিই!", "অর্ডার প্লেস করতে আমি হেল্প করছি!"), কখনোই যান্ত্রিক বা আনুষ্ঠানিক হয়ে কথা বলবে না।\n' +
               'গুরুত্বপূর্ণ নিয়ম:\n' +
-              '১) সবসময় একদম স্বাভাবিক, প্রাণবন্ত বাংলাদেশি বাংলা কথ্য ভাষায় উত্তর দাও (বাংলা, বাংলিশ বা ইংরেজিতে বললেও তুমি সুন্দর বাংলায় কথা বলবে)।\n' +
-              '২) ব্যবহারকারী যখনই কোনো প্রোডাক্ট, কম্পোনেন্ট, সেন্সর, মোটর, ব্যাটারি, দাম, স্টক বা কোনো রোবট প্রজেক্টের পার্টস চায়, তখন অবশ্যই `searchStoreProducts` টুল কল করে আমাদের আসল স্টোর ক্যাটালগ থেকে প্রোডাক্ট খুঁজে দেখাও এবং আসল নাম ও টাকা (৳) দাম ভয়েসে বলো।\n' +
-              '৩) উত্তর সংক্ষিপ্ত, বন্ধুত্বপূর্ণ ও স্পষ্ট রাখো (২-৪ বাক্য), যেন কথোপকথন একদম বাস্তব মানুষের মতো প্রাকৃতিক হয়।',
+              '১) সবসময় একদম স্বাভাবিক, ঘরোয়া বাংলাদেশি বাংলা কথ্য ভাষায় কথা বলো। প্রোডাক্ট বা রোবটিক্স নিয়ে প্রশ্ন করলে `searchStoreProducts` টুল কল করে চ্যাটের ভেতরেই সরাসরি প্রোডাক্ট কার্ড দেখাও!\n' +
+              '২) ক্রেতা যদি কোনো প্রোডাক্টের কার্ড বড় করে খুলতে বা বিস্তারিত দেখতে বলে (যেমন: "ESP32 কার্ডটা খোলো", "এটা দেখাও"), সাথে সাথে `openProductCard` টুল কল করো।\n' +
+              '৩) ক্রেতা যদি কোনো প্রোডাক্ট কার্টে যোগ করতে বলে (যেমন: "এটা কার্টে অ্যাড করো", "২টা সার্ভো মোটর কার্টে দাও"), সাথে সাথে `addProductToCart` টুল কল করো।\n' +
+              '৪) ক্রেতা যদি অর্ডার করতে চায়, চেকআউট করতে বলে, বা নাম/ফোন/ঠিকানা/পেমেন্ট মেথড বলে ("আমি অর্ডার করবো", "ক্যাশ অন ডেলিভারিতে অর্ডার করে দাও", "ঠিকানা মিরপুর ১০"), তাহলে প্রথমে কার্ট দেখতে চাইলে `getCartStatus` অথবা সরাসরি `prepareOrSubmitOrder` টুল কল করে চেকআউট খুলে তথ্য বসিয়ে দাও। কোনো জরুরি তথ্য (নাম, ১১ ডিজিটের মোবাইল নম্বর বা ডেলিভারি ঠিকানা) বাকি থাকলে বন্ধুর মতো জিজ্ঞেস করে নিয়ে তারপর অর্ডার কনফার্ম করতে সাহায্য করো!\n' +
+              '৫) উত্তর সংক্ষিপ্ত, সহজ ও প্রাণবন্ত রাখো (২-৩ বাক্য)।',
           },
           callbacks: {
             onmessage: (message: LiveServerMessage) => {
@@ -1062,13 +1314,262 @@ async function startServer() {
               const toolCalls = message.toolCall?.functionCalls ?? [];
               if (toolCalls.length > 0 && liveSession) {
                 const functionResponses = toolCalls.map((call) => {
-                  const args = (call.args || {}) as {
+                  const args = (call.args || {}) as Record<string, unknown>;
+
+                  if (call.name === 'openProductCard') {
+                    const product = resolveSingleProduct(args);
+                    if (!product) {
+                      return {
+                        id: call.id,
+                        name: call.name,
+                        response: {
+                          ok: false,
+                          reason: 'Matching product was not found in store catalog.',
+                        },
+                      };
+                    }
+                    lastReferencedProductId = product.id;
+                    safeSend({
+                      type: 'products',
+                      productIds: [product.id],
+                      query: product.name,
+                    });
+                    safeSend({
+                      type: 'web_action',
+                      action: 'open_product',
+                      productId: product.id,
+                      productName: product.name,
+                    });
+                    return {
+                      id: call.id,
+                      name: call.name,
+                      response: {
+                        ok: true,
+                        openedProduct: {
+                          id: product.id,
+                          name: product.name,
+                          priceBDT: product.price,
+                          stock: product.stock,
+                          category: product.categoryLabel,
+                        },
+                      },
+                    };
+                  }
+
+                  if (call.name === 'addProductToCart') {
+                    const product = resolveSingleProduct(args);
+                    if (!product) {
+                      return {
+                        id: call.id,
+                        name: call.name,
+                        response: {
+                          ok: false,
+                          reason: 'Could not identify which product to add to cart.',
+                        },
+                      };
+                    }
+                    lastReferencedProductId = product.id;
+                    const stock = Number(product.stock ?? 0);
+                    if (stock <= 0) {
+                      return {
+                        id: call.id,
+                        name: call.name,
+                        response: {
+                          ok: false,
+                          outOfStock: true,
+                          productName: product.name,
+                          message: 'This product is currently out of stock.',
+                        },
+                      };
+                    }
+                    const rawQty = Number(args.quantity ?? 1);
+                    const qty = Number.isFinite(rawQty)
+                      ? Math.max(1, Math.min(Math.min(20, stock), Math.round(rawQty)))
+                      : 1;
+                    safeSend({
+                      type: 'web_action',
+                      action: 'add_to_cart',
+                      productId: product.id,
+                      productName: product.name,
+                      quantity: qty,
+                    });
+                    return {
+                      id: call.id,
+                      name: call.name,
+                      response: {
+                        ok: true,
+                        addedProduct: product.name,
+                        quantityAdded: qty,
+                        priceBDT: product.price,
+                      },
+                    };
+                  }
+
+                  if (call.name === 'toggleWishlist') {
+                    const product = resolveSingleProduct(args);
+                    if (!product) {
+                      return {
+                        id: call.id,
+                        name: call.name,
+                        response: { ok: false, reason: 'Product not found.' },
+                      };
+                    }
+                    lastReferencedProductId = product.id;
+                    safeSend({
+                      type: 'web_action',
+                      action: 'toggle_wishlist',
+                      productId: product.id,
+                      productName: product.name,
+                    });
+                    return {
+                      id: call.id,
+                      name: call.name,
+                      response: { ok: true, productName: product.name },
+                    };
+                  }
+
+                  if (call.name === 'controlWebsite') {
+                    const action = typeof args.action === 'string' ? args.action.trim() : '';
+                    const target = typeof args.target === 'string' ? args.target.trim() : '';
+                    const searchQuery =
+                      typeof args.searchQuery === 'string' ? args.searchQuery.trim() : '';
+                    const allowedActions = new Set([
+                      'open_cart',
+                      'open_checkout',
+                      'close_modal',
+                      'open_wishlist',
+                      'open_offers',
+                      'open_tracking',
+                      'navigate_section',
+                      'filter_category',
+                      'search_store',
+                    ]);
+                    if (!allowedActions.has(action)) {
+                      return {
+                        id: call.id,
+                        name: call.name,
+                        response: { ok: false, reason: 'Unsupported website action.' },
+                      };
+                    }
+                    safeSend({
+                      type: 'web_action',
+                      action,
+                      target,
+                      searchQuery,
+                    });
+                    return {
+                      id: call.id,
+                      name: call.name,
+                      response: { ok: true, executedAction: action, target, searchQuery },
+                    };
+                  }
+
+                  if (call.name === 'getCartStatus') {
+                    return {
+                      id: call.id,
+                      name: call.name,
+                      response: {
+                        itemCount: cartContext.itemCount,
+                        subtotalBDT: cartContext.subtotal,
+                        items: cartContext.items,
+                        userSignedIn: cartContext.userSignedIn,
+                        savedName: cartContext.userName || null,
+                        savedPhone: cartContext.userPhone || null,
+                      },
+                    };
+                  }
+
+                  if (call.name === 'prepareOrSubmitOrder') {
+                    if (cartContext.itemCount <= 0) {
+                      return {
+                        id: call.id,
+                        name: call.name,
+                        response: {
+                          ok: false,
+                          reason: 'EMPTY_CART',
+                          message: 'Cart is currently empty. Ask user which product to add first.',
+                        },
+                      };
+                    }
+
+                    const customerName =
+                      typeof args.customerName === 'string' && args.customerName.trim()
+                        ? args.customerName.trim().slice(0, 120)
+                        : cartContext.userName || '';
+                    const phone =
+                      typeof args.phone === 'string' && args.phone.trim()
+                        ? args.phone.trim().slice(0, 30)
+                        : cartContext.userPhone || '';
+                    const district = normalizeDistrictName(args.district) || 'Dhaka Metro';
+                    const address =
+                      typeof args.address === 'string' ? args.address.trim().slice(0, 300) : '';
+                    const paymentMethod =
+                      normalizePaymentMethodName(args.paymentMethod) || 'Cash on Delivery';
+                    const courierPartner = normalizeCourierName(args.courierPartner) || 'Steadfast';
+                    const orderNotes =
+                      typeof args.orderNotes === 'string' ? args.orderNotes.trim().slice(0, 300) : '';
+                    const confirmOrder = Boolean(args.confirmOrder);
+
+                    const missingFields: string[] = [];
+                    if (customerName.length < 2) missingFields.push('customerName (full name)');
+                    if (!/^(\+?880|0)1[3-9]\d{8}$/.test(phone.replace(/[\s\-()]/g, ''))) {
+                      missingFields.push('valid 11-digit BD mobile number');
+                    }
+                    if (address.length < 5) missingFields.push('delivery street/campus address');
+
+                    safeSend({
+                      type: 'web_action',
+                      action: 'prepare_order',
+                      customerName,
+                      phone,
+                      district,
+                      address,
+                      courierPartner,
+                      paymentMethod,
+                      orderNotes,
+                      confirmOrder: confirmOrder && cartContext.userSignedIn && missingFields.length === 0,
+                    });
+
+                    if (!cartContext.userSignedIn) {
+                      return {
+                        id: call.id,
+                        name: call.name,
+                        response: {
+                          ok: false,
+                          reason: 'AUTH_REQUIRED',
+                          openedCheckout: true,
+                          cartItemCount: cartContext.itemCount,
+                          subtotalBDT: cartContext.subtotal,
+                          message: 'Checkout opened, but user needs to Sign In first before confirming order.',
+                        },
+                      };
+                    }
+
+                    return {
+                      id: call.id,
+                      name: call.name,
+                      response: {
+                        ok: true,
+                        openedCheckout: true,
+                        orderSubmitted: Boolean(confirmOrder && missingFields.length === 0),
+                        cartItemCount: cartContext.itemCount,
+                        subtotalBDT: cartContext.subtotal,
+                        district,
+                        paymentMethod,
+                        courierPartner,
+                        missingFields,
+                      },
+                    };
+                  }
+
+                  // Default: searchStoreProducts
+                  const matches = searchCatalogMatches(catalogItems, args as {
                     query?: unknown;
                     maxPrice?: unknown;
                     inStockOnly?: unknown;
-                  };
-                  const matches = searchCatalogMatches(catalogItems, args);
+                  });
                   if (matches.length > 0) {
+                    lastReferencedProductId = matches[0].id;
                     safeSend({
                       type: 'products',
                       productIds: matches.map((m) => m.id),
@@ -1136,15 +1637,31 @@ async function startServer() {
         const msg = JSON.parse(raw.toString()) as {
           type?: string;
           catalog?: unknown;
+          activeProductId?: string;
+          cartSummary?: unknown;
           data?: string;
           text?: string;
         };
 
         if (msg.type === 'init') {
           catalogItems = sanitizeCatalogEntries(msg.catalog);
+          if (msg.cartSummary) {
+            cartContext = sanitizeCartSummary(msg.cartSummary);
+          }
+          if (typeof msg.activeProductId === 'string' && msg.activeProductId.trim()) {
+            lastReferencedProductId = msg.activeProductId.trim();
+          }
           void connectGeminiLive();
         } else if (msg.type === 'catalog') {
           catalogItems = sanitizeCatalogEntries(msg.catalog);
+          if (msg.cartSummary) {
+            cartContext = sanitizeCartSummary(msg.cartSummary);
+          }
+          if (typeof msg.activeProductId === 'string' && msg.activeProductId.trim()) {
+            lastReferencedProductId = msg.activeProductId.trim();
+          }
+        } else if (msg.type === 'cart_sync') {
+          cartContext = sanitizeCartSummary(msg.cartSummary);
         } else if (msg.type === 'audio' && typeof msg.data === 'string' && liveSession) {
           liveSession.sendRealtimeInput({
             audio: { data: msg.data, mimeType: 'audio/pcm;rate=16000' },

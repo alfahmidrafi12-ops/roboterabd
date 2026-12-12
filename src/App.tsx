@@ -17,7 +17,12 @@ import { OfflineIndicator } from './components/OfflineIndicator';
 import { RecentlyViewedStrip } from './components/RecentlyViewedStrip';
 import { ScrollingBannerSection } from './components/ScrollingBannerSection';
 import { SectionDivider } from './components/SectionDivider';
-import { AnimeAiBot } from './components/AnimeAiBot';
+import {
+  AnimeAiBot,
+  LiveCartSummaryPayload,
+  VoiceWebAction,
+} from './components/AnimeAiBot';
+import type { VoiceCheckoutRequest } from './components/CartDrawer';
 import { WhatsAppButton } from './components/WhatsAppButton';
 import { acquireBodyScrollLock } from './utils/scrollLock';
 
@@ -177,6 +182,7 @@ import {
   CartItem,
   CategoryId,
   CategoryItem,
+  CourierPartner,
   CustomerRewardBalance,
   GiftCardReward,
   LocalPriceWatch,
@@ -333,6 +339,8 @@ export default function App() {
   const [cartOpen, setCartOpen] = useState(false);
   const [cartEverOpened, setCartEverOpened] = useState(false);
   const [startInCheckout, setStartInCheckout] = useState(false);
+  const [voiceCheckoutRequest, setVoiceCheckoutRequest] = useState<VoiceCheckoutRequest | null>(null);
+  const voiceCheckoutSeqRef = useRef(0);
   const [wishlistOpen, setWishlistOpen] = useState(false);
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const [activeGuide, setActiveGuide] = useState<BlogPost | null>(null);
@@ -1168,7 +1176,7 @@ export default function App() {
 
   useEffect(() => {
     if (!hasAnyOverlayOpen) return;
-    setFloatingWidget('none');
+    setFloatingWidget((prev) => (prev === 'whatsapp' ? 'none' : prev));
     return acquireBodyScrollLock();
   }, [hasAnyOverlayOpen]);
 
@@ -1982,6 +1990,26 @@ export default function App() {
 
   const totalCartCount = cartItems.reduce((sum, item) => sum + item.quantity, 0);
 
+  const liveCartSummary = useMemo<LiveCartSummaryPayload>(() => {
+    const subtotal = cartItems.reduce(
+      (sum, item) => sum + item.product.price * item.quantity,
+      0
+    );
+    return {
+      itemCount: totalCartCount,
+      subtotal,
+      items: cartItems.slice(0, 12).map((item) => ({
+        id: item.product.id,
+        name: item.product.name,
+        quantity: item.quantity,
+        price: item.product.price,
+      })),
+      userSignedIn: Boolean(authUser),
+      userName: authUser?.displayName || undefined,
+      userPhone: authUser?.phoneNumber || undefined,
+    };
+  }, [cartItems, totalCartCount, authUser]);
+
   // Dynamic Google SEO Metadata, Canonical Links & Schema.org JSON-LD Synchronization
   useEffect(() => {
     const pathname =
@@ -2211,95 +2239,104 @@ export default function App() {
           </div>
         ) : (
           <>
-            {!gpsBarDismissed &&
-              gpsSnapshot.checked &&
-              !gpsSnapshot.blockedByPolicy &&
-              !gpsSnapshot.isEmbeddedIframe &&
-              gpsSnapshot.state !== 'granted' &&
-              gpsSnapshot.state !== 'unsupported' && (
-                <div className="bg-[#0B162C] text-[#E6EEFF] border-b border-[#1E3A6E]/60">
-                  <div className="w-full max-w-[1440px] mx-auto px-5 sm:px-8 lg:px-12 py-2.5 flex flex-wrap items-center justify-between gap-2.5 text-xs">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <MapPin className="w-3.5 h-3.5 text-[#00C8FF] shrink-0" />
-                      <span className="leading-snug">
-                        {gpsSnapshot.blockedByPolicy ||
-                        (gpsSnapshot.state === 'denied' && gpsSnapshot.isEmbeddedIframe)
-                          ? 'Preview frame blocks GPS — open the direct storefront tab to grant browser location.'
-                          : gpsSnapshot.state === 'denied'
-                          ? 'Browser GPS is blocked — click the lock/site settings icon in your URL bar, set Location to Allow, then retry.'
-                          : 'Allow browser GPS for exact Dhaka delivery area & courier dispatch tracking.'}
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-2 shrink-0">
-                      {gpsSnapshot.blockedByPolicy ||
-                      (gpsSnapshot.state === 'denied' && gpsSnapshot.isEmbeddedIframe) ? (
-                        <a
-                          href={typeof window !== 'undefined' ? window.location.href : '/'}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="h-7 px-3 rounded-lg bg-[#1677FF] hover:bg-[#2684FF] text-white font-semibold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
-                        >
-                          <span>Open Direct Tab</span>
-                        </a>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={handleGrantBrowserGpsClick}
-                          disabled={requestingGps}
-                          className="h-7 px-3 rounded-lg bg-[#1677FF] hover:bg-[#2684FF] disabled:opacity-60 text-white font-semibold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
-                        >
-                          <span>
-                            {requestingGps
-                              ? 'Requesting...'
-                              : gpsSnapshot.state === 'denied'
-                              ? 'Retry GPS'
-                              : 'Grant Browser GPS'}
-                          </span>
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => setGpsBarDismissed(true)}
-                        aria-label="Dismiss location prompt"
-                        className="p-1 text-slate-400 hover:text-white rounded"
-                      >
-                        <X className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              )}
+            {(() => {
+              const isActiveSearchMode = Boolean(searchQuery.trim() || photoSearchState.active);
+              return (
+                <>
+                  {!isActiveSearchMode &&
+                    !gpsBarDismissed &&
+                    gpsSnapshot.checked &&
+                    !gpsSnapshot.blockedByPolicy &&
+                    !gpsSnapshot.isEmbeddedIframe &&
+                    gpsSnapshot.state !== 'granted' &&
+                    gpsSnapshot.state !== 'unsupported' && (
+                      <div className="bg-[#0B162C] text-[#E6EEFF] border-b border-[#1E3A6E]/60">
+                        <div className="w-full max-w-[1440px] mx-auto px-5 sm:px-8 lg:px-12 py-2.5 flex flex-wrap items-center justify-between gap-2.5 text-xs">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <MapPin className="w-3.5 h-3.5 text-[#00C8FF] shrink-0" />
+                            <span className="leading-snug">
+                              {gpsSnapshot.blockedByPolicy ||
+                              (gpsSnapshot.state === 'denied' && gpsSnapshot.isEmbeddedIframe)
+                                ? 'Preview frame blocks GPS — open the direct storefront tab to grant browser location.'
+                                : gpsSnapshot.state === 'denied'
+                                ? 'Browser GPS is blocked — click the lock/site settings icon in your URL bar, set Location to Allow, then retry.'
+                                : 'Allow browser GPS for exact Dhaka delivery area & courier dispatch tracking.'}
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-2 shrink-0">
+                            {gpsSnapshot.blockedByPolicy ||
+                            (gpsSnapshot.state === 'denied' && gpsSnapshot.isEmbeddedIframe) ? (
+                              <a
+                                href={typeof window !== 'undefined' ? window.location.href : '/'}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="h-7 px-3 rounded-lg bg-[#1677FF] hover:bg-[#2684FF] text-white font-semibold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
+                              >
+                                <span>Open Direct Tab</span>
+                              </a>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={handleGrantBrowserGpsClick}
+                                disabled={requestingGps}
+                                className="h-7 px-3 rounded-lg bg-[#1677FF] hover:bg-[#2684FF] disabled:opacity-60 text-white font-semibold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
+                              >
+                                <span>
+                                  {requestingGps
+                                    ? 'Requesting...'
+                                    : gpsSnapshot.state === 'denied'
+                                    ? 'Retry GPS'
+                                    : 'Grant Browser GPS'}
+                                </span>
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => setGpsBarDismissed(true)}
+                              aria-label="Dismiss location prompt"
+                              className="p-1 text-slate-400 hover:text-white rounded"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    )}
 
-            <div data-scroll-section className="scroll-reveal-section is-revealed">
-              <ScrollingBannerSection
-                banners={banners}
-                promoCodes={promoCodes}
-                products={products}
-                onSelectCategory={handleSelectCategory}
-                onSelectProduct={openProductDetail}
-                onOpenOffer={openOffersPage}
-              />
-            </div>
+                  {!isActiveSearchMode && (
+                    <>
+                      <div data-scroll-section className="scroll-reveal-section is-revealed">
+                        <ScrollingBannerSection
+                          banners={banners}
+                          promoCodes={promoCodes}
+                          products={products}
+                          onSelectCategory={handleSelectCategory}
+                          onSelectProduct={openProductDetail}
+                          onOpenOffer={openOffersPage}
+                        />
+                      </div>
 
-            <div data-scroll-section className="scroll-reveal-section is-revealed hidden md:block">
-              <CategoryCarousel
-                categories={categories}
-                activeCategory={activeCategory}
-                onSelectCategory={handleSelectCategory}
-              />
-            </div>
+                      <div data-scroll-section className="scroll-reveal-section is-revealed hidden md:block">
+                        <CategoryCarousel
+                          categories={categories}
+                          activeCategory={activeCategory}
+                          onSelectCategory={handleSelectCategory}
+                        />
+                      </div>
 
-            <div data-scroll-section className="scroll-reveal-section md:hidden">
-              <MakerDealsStrip
-                sectionId="maker-deals-mobile"
-                products={products}
-                language={language}
-                wishlistIds={wishlistIds}
-                onToggleWishlist={handleToggleWishlist}
-                onSelectProduct={openProductDetail}
-                onAddToCart={handleStripAddToCart}
-              />
-            </div>
+                      <div data-scroll-section className="scroll-reveal-section md:hidden">
+                        <MakerDealsStrip
+                          sectionId="maker-deals-mobile"
+                          products={products}
+                          language={language}
+                          wishlistIds={wishlistIds}
+                          onToggleWishlist={handleToggleWishlist}
+                          onSelectProduct={openProductDetail}
+                          onAddToCart={handleStripAddToCart}
+                        />
+                      </div>
+                    </>
+                  )}
 
             <div data-scroll-section className="scroll-reveal-section">
               <BestSellingSection
@@ -2337,111 +2374,118 @@ export default function App() {
               />
             </div>
 
-            <div data-scroll-section className="scroll-reveal-section">
-              <SectionDivider
-                indexCode="04"
-                label="Curated Spotlights"
-                fromBg="#FFFFFF"
-                toBg="#E6ECF4"
-                accent="amber"
-              />
-            </div>
+            {!isActiveSearchMode && (
+              <>
+                <div data-scroll-section className="scroll-reveal-section">
+                  <SectionDivider
+                    indexCode="04"
+                    label="Curated Spotlights"
+                    fromBg="#FFFFFF"
+                    toBg="#E6ECF4"
+                    accent="amber"
+                  />
+                </div>
 
-            <div data-scroll-section className="scroll-reveal-section">
-              <FeaturedCarousel
-                products={justArrivedProducts}
-                allProducts={products}
-                language={language}
-                categoryLabels={categoryLabels}
-                wishlistIds={wishlistIds}
-                compareIds={compareIds}
-                cartQtyByProductId={defaultVariantCartQtyByProductId}
-                restockWatchedIds={restockWatchedIds}
-                onToggleWishlist={handleToggleWishlist}
-                onToggleCompare={handleToggleCompare}
-                onAddToCart={handleAddToCart}
-                onOpenDetail={openProductDetail}
-                onRequestRestockAlert={openProductDetail}
-              />
-            </div>
+                <div data-scroll-section className="scroll-reveal-section">
+                  <FeaturedCarousel
+                    products={justArrivedProducts}
+                    allProducts={products}
+                    language={language}
+                    categoryLabels={categoryLabels}
+                    wishlistIds={wishlistIds}
+                    compareIds={compareIds}
+                    cartQtyByProductId={defaultVariantCartQtyByProductId}
+                    restockWatchedIds={restockWatchedIds}
+                    onToggleWishlist={handleToggleWishlist}
+                    onToggleCompare={handleToggleCompare}
+                    onAddToCart={handleAddToCart}
+                    onOpenDetail={openProductDetail}
+                    onRequestRestockAlert={openProductDetail}
+                  />
+                </div>
 
-            <div data-scroll-section className="scroll-reveal-section">
-              <BrandPartnersStrip onSelectBrand={handleQuickSearch} />
-            </div>
+                <div data-scroll-section className="scroll-reveal-section">
+                  <BrandPartnersStrip onSelectBrand={handleQuickSearch} />
+                </div>
 
-            <div data-scroll-section className="scroll-reveal-section hidden md:block">
-              <MakerDealsStrip
-                products={products}
-                language={language}
-                wishlistIds={wishlistIds}
-                onToggleWishlist={handleToggleWishlist}
-                onSelectProduct={openProductDetail}
-                onAddToCart={handleStripAddToCart}
-              />
-            </div>
+                <div data-scroll-section className="scroll-reveal-section hidden md:block">
+                  <MakerDealsStrip
+                    products={products}
+                    language={language}
+                    wishlistIds={wishlistIds}
+                    onToggleWishlist={handleToggleWishlist}
+                    onSelectProduct={openProductDetail}
+                    onAddToCart={handleStripAddToCart}
+                  />
+                </div>
 
-            <div data-scroll-section className="scroll-reveal-section">
-              <SectionDivider
-                indexCode="05"
-                label="First-Order Benefit"
-                fromBg="#F5F8FC"
-                toBg="#FFFFFF"
-                accent="emerald"
-              />
-            </div>
+                <div data-scroll-section className="scroll-reveal-section">
+                  <SectionDivider
+                    indexCode="05"
+                    label="First-Order Benefit"
+                    fromBg="#F5F8FC"
+                    toBg="#FFFFFF"
+                    accent="emerald"
+                  />
+                </div>
 
-            <div data-scroll-section className="scroll-reveal-section">
-              <DiscountBanner
-                bannerImageUrl={siteSettings.discountBannerImageUrl}
-                promoCodes={promoCodes}
-                appliedCoupon={appliedCoupon}
-                user={authUser}
-                hasPlacedOrderBefore={hasPlacedOrderBefore}
-                onOpenAuth={() => setAuthModalOpen(true)}
-                onApplyCoupon={(code) => setAppliedCoupon(code)}
-                onOpenCart={() => {
-                  setStartInCheckout(false);
-                  setCartOpen(true);
-                }}
-                onBrowseCatalog={() => scrollToSection('best-selling')}
-              />
-            </div>
+                <div data-scroll-section className="scroll-reveal-section">
+                  <DiscountBanner
+                    bannerImageUrl={siteSettings.discountBannerImageUrl}
+                    promoCodes={promoCodes}
+                    appliedCoupon={appliedCoupon}
+                    user={authUser}
+                    hasPlacedOrderBefore={hasPlacedOrderBefore}
+                    onOpenAuth={() => setAuthModalOpen(true)}
+                    onApplyCoupon={(code) => setAppliedCoupon(code)}
+                    onOpenCart={() => {
+                      setStartInCheckout(false);
+                      setCartOpen(true);
+                    }}
+                    onBrowseCatalog={() => scrollToSection('best-selling')}
+                  />
+                </div>
 
-            <div data-scroll-section className="scroll-reveal-section">
-              <RecentlyViewedStrip
-                products={recentlyViewedProducts}
-                language={language}
-                wishlistIds={wishlistIds}
-                onToggleWishlist={handleToggleWishlist}
-                onSelectProduct={openProductDetail}
-                onAddToCart={handleStripAddToCart}
-              />
-            </div>
+                <div data-scroll-section className="scroll-reveal-section">
+                  <RecentlyViewedStrip
+                    products={recentlyViewedProducts}
+                    language={language}
+                    wishlistIds={wishlistIds}
+                    onToggleWishlist={handleToggleWishlist}
+                    onSelectProduct={openProductDetail}
+                    onAddToCart={handleStripAddToCart}
+                  />
+                </div>
 
-            <div data-scroll-section className="scroll-reveal-section">
-              <SectionDivider
-                indexCode="06"
-                label="Knowledge Center"
-                fromBg="#FFFFFF"
-                toBg="#F4F6FA"
-                accent="indigo"
-              />
-            </div>
+                <div data-scroll-section className="scroll-reveal-section">
+                  <SectionDivider
+                    indexCode="06"
+                    label="Knowledge Center"
+                    fromBg="#FFFFFF"
+                    toBg="#F4F6FA"
+                    accent="indigo"
+                  />
+                </div>
 
-            <div data-scroll-section className="scroll-reveal-section">
-              <BlogSection
-                blogImages={siteSettings.blogImages}
-                initialGuideId={deepLinkGuideId}
-                onActiveGuideChange={setActiveGuide}
-                onGuideClosed={() => {
-                  setDeepLinkGuideId(null);
-                  setActiveGuide(null);
-                  if (window.location.pathname.startsWith('/guides/')) {
-                    syncPublicUrl('/guides');
-                  }
-                }}
-              />
-            </div>
+                <div data-scroll-section className="scroll-reveal-section">
+                  <BlogSection
+                    blogImages={siteSettings.blogImages}
+                    initialGuideId={deepLinkGuideId}
+                    onActiveGuideChange={setActiveGuide}
+                    onGuideClosed={() => {
+                      setDeepLinkGuideId(null);
+                      setActiveGuide(null);
+                      if (window.location.pathname.startsWith('/guides/')) {
+                        syncPublicUrl('/guides');
+                      }
+                    }}
+                  />
+                </div>
+              </>
+            )}
+                </>
+              );
+            })()}
           </>
         )}
       </main>
@@ -2572,6 +2616,7 @@ export default function App() {
             rewardBalance={rewardBalance}
             appliedCoupon={appliedCoupon}
             startInCheckout={startInCheckout}
+            voiceCheckoutRequest={voiceCheckoutRequest}
             user={authUser}
             hasPlacedOrderBefore={hasPlacedOrderBefore}
             onOpenAuth={() => setAuthModalOpen(true)}
@@ -2973,16 +3018,121 @@ export default function App() {
         }}
       />
 
-      {/* Anime Bengali Gemini AI Parts Finder (Mobile corner & stacked directly above WhatsApp on PC) */}
+      {/* Anime Bengali Gemini AI Parts Finder & Voice Store Controller */}
       <AnimeAiBot
         products={products}
         isOpen={floatingWidget === 'ai'}
+        hasOverlayOpen={hasAnyOverlayOpen}
+        activeProductId={selectedProduct?.id}
+        cartSummary={liveCartSummary}
         onToggle={() => setFloatingWidget((prev) => (prev === 'ai' ? 'none' : 'ai'))}
         onClose={() => setFloatingWidget((prev) => (prev === 'ai' ? 'none' : prev))}
         onAddToCart={handleAddToCart}
         onSelectProduct={(product) => {
-          setFloatingWidget('none');
+          setCartOpen(false);
+          setWishlistOpen(false);
           openProductDetail(product);
+        }}
+        onWebAction={(cmd: VoiceWebAction) => {
+          if (cmd.action === 'open_product') {
+            const target = products.find((p) => p.id === cmd.productId);
+            if (target) {
+              playTapSound();
+              setCartOpen(false);
+              setWishlistOpen(false);
+              setCompareModalOpen(false);
+              openProductDetail(target);
+            }
+          } else if (cmd.action === 'add_to_cart') {
+            const target = products.find((p) => p.id === cmd.productId);
+            if (target) {
+              handleAddToCart(target, cmd.quantity || 1, target.variants?.[0]);
+            }
+          } else if (cmd.action === 'toggle_wishlist') {
+            const target = products.find((p) => p.id === cmd.productId);
+            if (target) {
+              handleToggleWishlist(target.id);
+            }
+          } else if (cmd.action === 'open_cart') {
+            playTapSound();
+            closeProductDetail();
+            setWishlistOpen(false);
+            setStartInCheckout(false);
+            setCartEverOpened(true);
+            setCartOpen(true);
+          } else if (cmd.action === 'open_checkout') {
+            playTapSound();
+            closeProductDetail();
+            setWishlistOpen(false);
+            setStartInCheckout(true);
+            setCartEverOpened(true);
+            setCartOpen(true);
+          } else if (cmd.action === 'prepare_order') {
+            playTapSound();
+            closeProductDetail();
+            setWishlistOpen(false);
+            setCompareModalOpen(false);
+            voiceCheckoutSeqRef.current += 1;
+            const validCourier =
+              cmd.courierPartner === 'Steadfast' ||
+              cmd.courierPartner === 'Pathao' ||
+              cmd.courierPartner === 'RedX' ||
+              cmd.courierPartner === 'Sundarban'
+                ? (cmd.courierPartner as CourierPartner)
+                : undefined;
+            setVoiceCheckoutRequest({
+              seq: voiceCheckoutSeqRef.current,
+              customerName: cmd.customerName,
+              phone: cmd.phone,
+              district: cmd.district,
+              address: cmd.address,
+              courierPartner: validCourier,
+              paymentMethod: cmd.paymentMethod,
+              orderNotes: cmd.orderNotes,
+              confirmOrder: Boolean(cmd.confirmOrder),
+            });
+            setStartInCheckout(true);
+            setCartEverOpened(true);
+            setCartOpen(true);
+          } else if (cmd.action === 'close_modal') {
+            playTapSound();
+            closeProductDetail();
+            setCartOpen(false);
+            setWishlistOpen(false);
+            setCompareModalOpen(false);
+          } else if (cmd.action === 'open_wishlist') {
+            playTapSound();
+            closeProductDetail();
+            setCartOpen(false);
+            setWishlistOpen(true);
+          } else if (cmd.action === 'open_offers') {
+            setCartOpen(false);
+            setWishlistOpen(false);
+            openOffersPage();
+          } else if (cmd.action === 'open_tracking') {
+            closeProductDetail();
+            setCartOpen(false);
+            setWishlistOpen(false);
+            openTrackingPage();
+          } else if (cmd.action === 'navigate_section') {
+            playTapSound();
+            closeProductDetail();
+            setCartOpen(false);
+            setWishlistOpen(false);
+            scrollToSection(!cmd.target || cmd.target === 'home' ? undefined : cmd.target);
+          } else if (cmd.action === 'filter_category') {
+            closeProductDetail();
+            setCartOpen(false);
+            setWishlistOpen(false);
+            handleSelectCategory(cmd.target || 'all');
+          } else if (cmd.action === 'search_store') {
+            closeProductDetail();
+            setCartOpen(false);
+            setWishlistOpen(false);
+            if (cmd.searchQuery) {
+              handleQuickSearch(cmd.searchQuery);
+            }
+          }
         }}
       />
 

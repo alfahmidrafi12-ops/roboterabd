@@ -81,6 +81,18 @@ import { HardwareArtwork } from './HardwareArtwork';
 import { OrderConfirmedHero, OrderSubmittingStage } from './OrderConfirmationHero';
 import { PrintReceiptSheet } from './PrintReceiptSheet';
 
+export interface VoiceCheckoutRequest {
+  seq: number;
+  customerName?: string;
+  phone?: string;
+  district?: string;
+  address?: string;
+  courierPartner?: CourierPartner;
+  paymentMethod?: string;
+  orderNotes?: string;
+  confirmOrder?: boolean;
+}
+
 interface CartDrawerProps {
   isOpen: boolean;
   items: CartItem[];
@@ -93,6 +105,7 @@ interface CartDrawerProps {
   rewardBalance?: CustomerRewardBalance | null;
   appliedCoupon: string | null;
   startInCheckout?: boolean;
+  voiceCheckoutRequest?: VoiceCheckoutRequest | null;
   user: User | null;
   hasPlacedOrderBefore: boolean;
   language?: StoreLanguage;
@@ -136,6 +149,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
   rewardBalance = null,
   appliedCoupon,
   startInCheckout = false,
+  voiceCheckoutRequest = null,
   user,
   hasPlacedOrderBefore,
   language = 'en',
@@ -198,6 +212,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
   const copiedGiftTimerRef = useRef<number | null>(null);
   const giftRevealTimerRef = useRef<number | null>(null);
   const pdfBuildSeqRef = useRef(0);
+  const handledVoiceSeqRef = useRef(0);
 
   useEffect(() => {
     return () => {
@@ -307,6 +322,51 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
       }
     }
   }, [isOpen, startInCheckout, items.length, step]);
+
+  useEffect(() => {
+    if (!isOpen || !voiceCheckoutRequest || voiceCheckoutRequest.seq <= handledVoiceSeqRef.current) {
+      return;
+    }
+    handledVoiceSeqRef.current = voiceCheckoutRequest.seq;
+
+    if (items.length === 0) return;
+
+    setStep('checkout');
+    setCheckoutError('');
+
+    const nextName =
+      voiceCheckoutRequest.customerName?.trim() || customerName || user?.displayName || '';
+    const nextPhone =
+      voiceCheckoutRequest.phone?.trim() ||
+      phone ||
+      (user?.phoneNumber ? formatPhoneForCheckoutInput(user.phoneNumber) : '');
+    const nextDistrict = voiceCheckoutRequest.district?.trim() || district;
+    const nextAddress = voiceCheckoutRequest.address?.trim() || address;
+    const nextCourier = voiceCheckoutRequest.courierPartner || courierPartner;
+    const nextPayment = voiceCheckoutRequest.paymentMethod?.trim() || paymentMethod;
+    const nextNotes = voiceCheckoutRequest.orderNotes?.trim() || orderNotes;
+
+    if (voiceCheckoutRequest.customerName?.trim()) setCustomerName(nextName);
+    if (voiceCheckoutRequest.phone?.trim()) setPhone(nextPhone);
+    if (voiceCheckoutRequest.district?.trim()) setDistrict(nextDistrict);
+    if (voiceCheckoutRequest.address?.trim()) setAddress(nextAddress);
+    if (voiceCheckoutRequest.courierPartner) setCourierPartner(nextCourier);
+    if (voiceCheckoutRequest.paymentMethod?.trim()) setPaymentMethod(nextPayment);
+    if (voiceCheckoutRequest.orderNotes?.trim()) setOrderNotes(nextNotes);
+
+    if (voiceCheckoutRequest.confirmOrder) {
+      void submitCheckoutOrder({
+        customerName: nextName,
+        phone: nextPhone,
+        district: nextDistrict,
+        address: nextAddress,
+        paymentMethod: nextPayment,
+        orderNotes: nextNotes,
+        courierPartnerOverride: nextCourier,
+      });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, voiceCheckoutRequest, items.length]);
 
   useEffect(() => {
     if (!isOpen || !appliedCoupon || !user?.uid) return;
@@ -603,8 +663,15 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
     }
   };
 
-  const handlePlaceOrder = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const submitCheckoutOrder = async (overrides?: {
+    customerName?: string;
+    phone?: string;
+    district?: string;
+    address?: string;
+    paymentMethod?: string;
+    orderNotes?: string;
+    courierPartnerOverride?: CourierPartner;
+  }) => {
     if (submitting || items.length === 0) return;
 
     if (!user) {
@@ -614,9 +681,18 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
       return;
     }
 
-    const trimmedName = customerName.trim();
-    const trimmedPhone = phone.trim();
-    const trimmedAddress = address.trim();
+    const trimmedName = (overrides?.customerName ?? customerName).trim();
+    const trimmedPhone = (overrides?.phone ?? phone).trim();
+    const trimmedAddress = (overrides?.address ?? address).trim();
+    const activeDistrict = overrides?.district ?? district;
+    const activePaymentMethod = overrides?.paymentMethod ?? paymentMethod;
+    const activeNotes = (overrides?.orderNotes ?? orderNotes).trim();
+    const activeQuote = getZoneDeliveryQuote(
+      activeDistrict,
+      overrides?.courierPartnerOverride ?? courierPartner
+    );
+    const activeDeliveryFee = items.length > 0 ? activeQuote.fee : 0;
+    const activeTotal = discountedSubtotal + activeDeliveryFee;
 
     if (trimmedName.length < 2) {
       playErrorSound();
@@ -656,7 +732,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
         appliedRewardPoints > 0
           ? `Reward Redeemed: -${appliedRewardPoints} pts (-৳${rewardDiscount})`
           : '';
-      const combinedNotes = [orderNotes.trim(), giftNote, rewardNote]
+      const combinedNotes = [activeNotes, giftNote, rewardNote]
         .filter(Boolean)
         .join(' · ')
         .slice(0, 300);
@@ -669,8 +745,8 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
         customerName: trimmedName,
         phone: trimmedPhone,
         address: trimmedAddress,
-        district,
-        paymentMethod,
+        district: activeDistrict,
+        paymentMethod: activePaymentMethod,
         status: 'Pending',
         items: [...items],
         subtotal,
@@ -678,8 +754,8 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
         couponCode: effectiveCoupon ?? activeGiftCard?.code ?? undefined,
         rewardPointsRedeemed: appliedRewardPoints > 0 ? appliedRewardPoints : undefined,
         rewardDiscount: rewardDiscount > 0 ? rewardDiscount : undefined,
-        deliveryFee,
-        total,
+        deliveryFee: activeDeliveryFee,
+        total: activeTotal,
         notes: combinedNotes || undefined,
         createdAt: formattedTs.fullDateTime,
         createdAtIso: formattedTs.isoString,
@@ -694,8 +770,8 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
           customerName: trimmedName,
           phone: trimmedPhone,
           address: trimmedAddress,
-          district,
-          paymentMethod,
+          district: activeDistrict,
+          paymentMethod: activePaymentMethod,
           status: 'Pending',
           items: items.map((item) => ({
             productId: item.product.id,
@@ -707,8 +783,8 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
           })),
           subtotal,
           discount,
-          deliveryFee,
-          total,
+          deliveryFee: activeDeliveryFee,
+          total: activeTotal,
           couponCode: effectiveCoupon ?? undefined,
           rewardPointsRedeemed: appliedRewardPoints > 0 ? appliedRewardPoints : undefined,
           rewardDiscount: rewardDiscount > 0 ? rewardDiscount : undefined,
@@ -787,6 +863,11 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
       window.clearTimeout(stageTimer2);
       setSubmitting(false);
     }
+  };
+
+  const handlePlaceOrder = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await submitCheckoutOrder();
   };
 
   const handleDownloadReceiptPdf = async () => {

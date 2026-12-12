@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Bot,
   Check,
+  Maximize2,
   Mic,
   MicOff,
   Package,
@@ -33,10 +34,49 @@ const FLOATING_SPEECH_BUBBLES = [
 ];
 
 const QUICK_VOICE_TOPICS = [
-  'ESP32 বোর্ড আছে?',
-  'লাইন ফলোয়ার রোবট কীভাবে বানাবো?',
+  'ESP32 বোর্ড খোলো',
   '৫০০ টাকায় মোটর ড্রাইভার দেখাও',
+  'কার্টে যোগ ও অর্ডার করতে সাহায্য করো',
 ];
+
+export interface LiveCartSummaryPayload {
+  itemCount: number;
+  subtotal: number;
+  items: Array<{
+    id: string;
+    name: string;
+    quantity: number;
+    price: number;
+  }>;
+  userSignedIn: boolean;
+  userName?: string;
+  userPhone?: string;
+}
+
+export type VoiceWebAction =
+  | { action: 'open_product'; productId: string; productName?: string }
+  | { action: 'add_to_cart'; productId: string; quantity: number; productName?: string }
+  | { action: 'toggle_wishlist'; productId: string; productName?: string }
+  | { action: 'open_cart' }
+  | { action: 'open_checkout' }
+  | {
+      action: 'prepare_order';
+      customerName?: string;
+      phone?: string;
+      district?: string;
+      address?: string;
+      courierPartner?: string;
+      paymentMethod?: string;
+      orderNotes?: string;
+      confirmOrder?: boolean;
+    }
+  | { action: 'close_modal' }
+  | { action: 'open_wishlist' }
+  | { action: 'open_offers' }
+  | { action: 'open_tracking' }
+  | { action: 'navigate_section'; target?: string }
+  | { action: 'filter_category'; target?: string }
+  | { action: 'search_store'; searchQuery?: string };
 
 type LiveConnectionState = 'idle' | 'connecting' | 'live' | 'error';
 
@@ -45,16 +85,21 @@ interface VoiceTurnItem {
   role: 'user' | 'model';
   text: string;
   productIds?: string[];
+  actionNote?: string;
   isError?: boolean;
 }
 
 interface AnimeAiBotProps {
   products: Product[];
   isOpen: boolean;
+  hasOverlayOpen?: boolean;
+  activeProductId?: string;
+  cartSummary?: LiveCartSummaryPayload;
   onToggle: () => void;
   onClose: () => void;
   onAddToCart: (product: Product, qty: number, selectedVariant?: string) => AddToCartResult;
   onSelectProduct: (product: Product) => void;
+  onWebAction?: (action: VoiceWebAction) => void;
 }
 
 const MiniProductThumb: React.FC<{ product: Product }> = ({ product }) => {
@@ -62,7 +107,7 @@ const MiniProductThumb: React.FC<{ product: Product }> = ({ product }) => {
   if (!product.imageUrl || failed) {
     return (
       <div className="w-full h-full flex items-center justify-center text-[#64748B]">
-        <Package className="w-4 h-4" />
+        <Package className="w-5 h-5" />
       </div>
     );
   }
@@ -79,13 +124,59 @@ const MiniProductThumb: React.FC<{ product: Product }> = ({ product }) => {
   );
 };
 
+function describeWebActionBangla(msg: {
+  action: string;
+  productName?: string;
+  quantity?: number;
+  target?: string;
+  searchQuery?: string;
+  confirmOrder?: boolean;
+}): string {
+  switch (msg.action) {
+    case 'open_product':
+      return `${msg.productName || 'প্রোডাক্ট'} কার্ড খোলা হয়েছে`;
+    case 'add_to_cart':
+      return `${msg.productName || 'প্রোডাক্ট'} (${msg.quantity || 1}টি) কার্টে যোগ হয়েছে`;
+    case 'toggle_wishlist':
+      return `${msg.productName || 'প্রোডাক্ট'} উইশলিস্টে আপডেট হয়েছে`;
+    case 'open_cart':
+      return 'শপিং কার্ট খোলা হয়েছে';
+    case 'open_checkout':
+      return 'চেকআউট খোলা হয়েছে';
+    case 'prepare_order':
+      return msg.confirmOrder
+        ? 'চেকআউট তথ্য পূরণ করে অর্ডার কনফার্ম করা হচ্ছে'
+        : 'চেকআউট ফর্মে আপনার তথ্য বসিয়ে খোলা হয়েছে';
+    case 'close_modal':
+      return 'পপআপ বন্ধ করা হয়েছে';
+    case 'open_wishlist':
+      return 'উইশলিস্ট খোলা হয়েছে';
+    case 'open_offers':
+      return 'অফার ও স্পিন পেজ খোলা হয়েছে';
+    case 'open_tracking':
+      return 'অর্ডার ট্র্যাকিং পেজ খোলা হয়েছে';
+    case 'filter_category':
+      return 'ক্যাটাগরি ফিল্টার করা হয়েছে';
+    case 'search_store':
+      return `"${msg.searchQuery || ''}" স্টোরে খোঁজা হচ্ছে`;
+    case 'navigate_section':
+      return 'নির্বাচিত সেকশনে যাওয়া হয়েছে';
+    default:
+      return 'অ্যাকশন সম্পন্ন হয়েছে';
+  }
+}
+
 export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
   products,
   isOpen,
+  hasOverlayOpen = false,
+  activeProductId,
+  cartSummary,
   onToggle,
   onClose,
   onAddToCart,
   onSelectProduct,
+  onWebAction,
 }) => {
   const [turns, setTurns] = useState<VoiceTurnItem[]>([]);
   const [connState, setConnState] = useState<LiveConnectionState>('idle');
@@ -93,10 +184,13 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
   const [speakerMuted, setSpeakerMuted] = useState(false);
   const [aiSpeaking, setAiSpeaking] = useState(false);
   const [voiceError, setVoiceError] = useState<string | null>(null);
+  const [micDeniedInFrame, setMicDeniedInFrame] = useState(false);
+  const [searchingUi, setSearchingUi] = useState(false);
   const [avatarFailed, setAvatarFailed] = useState(false);
   const [addedIds, setAddedIds] = useState<Record<string, boolean>>({});
   const [bubbleIndex, setBubbleIndex] = useState(0);
   const [bubbleVisible, setBubbleVisible] = useState(true);
+  const [userExpandedOverModal, setUserExpandedOverModal] = useState(false);
 
   const rootRef = useRef<HTMLDivElement>(null);
   const listEndRef = useRef<HTMLDivElement>(null);
@@ -119,8 +213,14 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
   const activeUserTurnIdRef = useRef<string | null>(null);
   const activeModelTurnIdRef = useRef<string | null>(null);
   const productsRef = useRef<Product[]>(products);
+  const activeProductIdRef = useRef<string | undefined>(activeProductId);
+  const cartSummaryRef = useRef<LiveCartSummaryPayload | undefined>(cartSummary);
+  const onWebActionRef = useRef(onWebAction);
 
   productsRef.current = products;
+  activeProductIdRef.current = activeProductId;
+  cartSummaryRef.current = cartSummary;
+  onWebActionRef.current = onWebAction;
 
   useEffect(() => {
     micMutedRef.current = micMuted;
@@ -129,6 +229,13 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
   useEffect(() => {
     speakerMutedRef.current = speakerMuted;
   }, [speakerMuted]);
+
+  // Reset forced expansion whenever modal closes
+  useEffect(() => {
+    if (!hasOverlayOpen) {
+      setUserExpandedOverModal(false);
+    }
+  }, [hasOverlayOpen]);
 
   // Cycle friendly Bengali prompt bubbles from launcher button whenever closed
   useEffect(() => {
@@ -149,7 +256,7 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
     };
   }, [isOpen]);
 
-  // Keep live session synced if store catalog updates while open
+  // Keep live session synced with store catalog + currently viewed product
   useEffect(() => {
     const ws = wsRef.current;
     if (isOpen && ws && ws.readyState === WebSocket.OPEN) {
@@ -157,10 +264,25 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
         JSON.stringify({
           type: 'catalog',
           catalog: buildLiveCatalogPayload(products),
+          activeProductId: activeProductId || '',
+          cartSummary: cartSummaryRef.current,
         })
       );
     }
-  }, [isOpen, products]);
+  }, [isOpen, products, activeProductId]);
+
+  // Keep live session synced when cart items or auth state updates
+  useEffect(() => {
+    const ws = wsRef.current;
+    if (isOpen && cartSummary && ws && ws.readyState === WebSocket.OPEN) {
+      ws.send(
+        JSON.stringify({
+          type: 'cart_sync',
+          cartSummary,
+        })
+      );
+    }
+  }, [isOpen, cartSummary]);
 
   const stopQueuedPlayback = () => {
     activeOutputSourcesRef.current.forEach((src) => {
@@ -285,42 +407,75 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
     }
   };
 
-  const startLiveVoiceSession = async () => {
+  const appendModelActionNote = (note: string) => {
+    const existingId = activeModelTurnIdRef.current;
+    if (existingId) {
+      setTurns((prev) =>
+        prev.map((t) => (t.id === existingId ? { ...t, actionNote: note } : t))
+      );
+    } else {
+      const newId = `m-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+      activeModelTurnIdRef.current = newId;
+      setTurns((prev) => [...prev, { id: newId, role: 'model', text: '', actionNote: note }]);
+    }
+  };
+
+  const requestMicrophoneAccess = (): Promise<MediaStream> => {
+    if (
+      typeof navigator === 'undefined' ||
+      !navigator.mediaDevices ||
+      typeof navigator.mediaDevices.getUserMedia !== 'function'
+    ) {
+      return Promise.reject(new Error('MIC_UNSUPPORTED'));
+    }
+    return navigator.mediaDevices
+      .getUserMedia({
+        audio: {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+        },
+      })
+      .catch((err) => {
+        const name = (err as { name?: string })?.name || '';
+        if (name === 'NotAllowedError' || name === 'PermissionDeniedError') {
+          throw err;
+        }
+        return navigator.mediaDevices.getUserMedia({ audio: true });
+      });
+  };
+
+  const startLiveVoiceSession = async (preRequestedMicPromise?: Promise<MediaStream>) => {
     cleanupVoiceSession();
     sessionActiveRef.current = true;
     const myNonce = sessionNonceRef.current;
     setVoiceError(null);
+    setMicDeniedInFrame(false);
+    setSearchingUi(false);
     setMicMuted(false);
     micMutedRef.current = false;
     setConnState('connecting');
 
     ensureOutputAudioContext();
 
-    if (
-      typeof navigator === 'undefined' ||
-      !navigator.mediaDevices ||
-      typeof navigator.mediaDevices.getUserMedia !== 'function'
-    ) {
-      setConnState('error');
-      setVoiceError('এই ব্রাউজারে সরাসরি মাইক্রোফোন ভয়েস সাপোর্ট করছে না।');
-      return;
-    }
-
     let micStream: MediaStream;
     try {
-      micStream = await navigator.mediaDevices.getUserMedia({
-        audio: {
-          echoCancellation: true,
-          noiseSuppression: true,
-          autoGainControl: true,
-        },
-      });
+      micStream = await (preRequestedMicPromise || requestMicrophoneAccess());
     } catch (err) {
       if (sessionNonceRef.current !== myNonce) return;
-      const name = (err as { name?: string })?.name || '';
+      const errObj = err as { name?: string; message?: string };
+      const name = errObj?.name || '';
+      const isEmbedded = typeof window !== 'undefined' && window.self !== window.top;
       setConnState('error');
-      if (name === 'NotAllowedError' || name === 'PermissionDeniedError') {
-        setVoiceError('মাইক্রোফোন ব্যবহারের অনুমতি দিন, তারপর "মাইক চালু করুন" চাপুন।');
+      if (errObj?.message === 'MIC_UNSUPPORTED') {
+        setVoiceError('এই ব্রাউজারে মাইক্রোফোন সাপোর্ট করছে না।');
+      } else if (name === 'NotAllowedError' || name === 'PermissionDeniedError') {
+        setMicDeniedInFrame(isEmbedded);
+        setVoiceError(
+          isEmbedded
+            ? 'প্রিভিউ ফ্রেম মাইক্রোফোন ব্লক করেছে — নিচে থেকে অনুমতি দিন অথবা সরাসরি ট্যাবে খুলুন।'
+            : 'ব্রাউজার থেকে মাইক্রোফোন অনুমতি দিন (URL বারের Lock আইকনে গিয়ে Microphone Allow করুন), তারপর নিচে ট্যাপ করুন।'
+        );
       } else {
         setVoiceError('মাইক্রোফোন পাওয়া যায়নি। ডিভাইসের মাইক চেক করে আবার চেষ্টা করুন।');
       }
@@ -363,6 +518,8 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
         JSON.stringify({
           type: 'init',
           catalog: buildLiveCatalogPayload(productsRef.current),
+          activeProductId: activeProductIdRef.current || '',
+          cartSummary: cartSummaryRef.current,
         })
       );
     };
@@ -376,6 +533,20 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
           data?: string;
           productIds?: string[];
           message?: string;
+          action?: string;
+          productId?: string;
+          productName?: string;
+          quantity?: number;
+          target?: string;
+          searchQuery?: string;
+          customerName?: string;
+          phone?: string;
+          district?: string;
+          address?: string;
+          courierPartner?: string;
+          paymentMethod?: string;
+          orderNotes?: string;
+          confirmOrder?: boolean;
         };
 
         if (msg.type === 'ready') {
@@ -390,10 +561,14 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
         } else if (msg.type === 'turn_complete') {
           activeUserTurnIdRef.current = null;
           activeModelTurnIdRef.current = null;
+          setSearchingUi(false);
         } else if (msg.type === 'input_transcript' && typeof msg.text === 'string') {
           const delta = msg.text;
           if (!delta) return;
           activeModelTurnIdRef.current = null;
+          if (/(খুঁজ|দেখা|আছে|দাম|কত|search|esp|arduino|motor|sensor|battery|খোল|কার্ট)/i.test(delta)) {
+            setSearchingUi(true);
+          }
           const existingId = activeUserTurnIdRef.current;
           if (existingId) {
             setTurns((prev) =>
@@ -407,6 +582,7 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
         } else if (msg.type === 'output_transcript' && typeof msg.text === 'string') {
           const delta = msg.text;
           if (!delta) return;
+          setSearchingUi(false);
           activeUserTurnIdRef.current = null;
           const existingId = activeModelTurnIdRef.current;
           if (existingId) {
@@ -428,6 +604,7 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
             });
           }
         } else if (msg.type === 'products' && Array.isArray(msg.productIds)) {
+          setSearchingUi(false);
           const incomingIds = msg.productIds.filter((id) => typeof id === 'string');
           if (incomingIds.length === 0) return;
           const existingId = activeModelTurnIdRef.current;
@@ -446,6 +623,67 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
               ...prev,
               { id: newId, role: 'model', text: '', productIds: incomingIds },
             ]);
+          }
+        } else if (msg.type === 'web_action' && typeof msg.action === 'string') {
+          const note = describeWebActionBangla({
+            action: msg.action,
+            productName: msg.productName,
+            quantity: msg.quantity,
+            target: msg.target,
+            searchQuery: msg.searchQuery,
+            confirmOrder: msg.confirmOrder,
+          });
+          appendModelActionNote(note);
+
+          if (msg.action === 'open_product' && msg.productId) {
+            setUserExpandedOverModal(false);
+            onWebActionRef.current?.({
+              action: 'open_product',
+              productId: msg.productId,
+              productName: msg.productName,
+            });
+          } else if (msg.action === 'add_to_cart' && msg.productId) {
+            onWebActionRef.current?.({
+              action: 'add_to_cart',
+              productId: msg.productId,
+              quantity: Math.max(1, Number(msg.quantity || 1)),
+              productName: msg.productName,
+            });
+          } else if (msg.action === 'toggle_wishlist' && msg.productId) {
+            onWebActionRef.current?.({
+              action: 'toggle_wishlist',
+              productId: msg.productId,
+              productName: msg.productName,
+            });
+          } else if (msg.action === 'prepare_order') {
+            setUserExpandedOverModal(false);
+            onWebActionRef.current?.({
+              action: 'prepare_order',
+              customerName: msg.customerName,
+              phone: msg.phone,
+              district: msg.district,
+              address: msg.address,
+              courierPartner: msg.courierPartner,
+              paymentMethod: msg.paymentMethod,
+              orderNotes: msg.orderNotes,
+              confirmOrder: Boolean(msg.confirmOrder),
+            });
+          } else if (
+            msg.action === 'open_cart' ||
+            msg.action === 'open_checkout' ||
+            msg.action === 'close_modal' ||
+            msg.action === 'open_wishlist' ||
+            msg.action === 'open_offers' ||
+            msg.action === 'open_tracking'
+          ) {
+            if (msg.action !== 'close_modal') {
+              setUserExpandedOverModal(false);
+            }
+            onWebActionRef.current?.({ action: msg.action });
+          } else if (msg.action === 'navigate_section' || msg.action === 'filter_category') {
+            onWebActionRef.current?.({ action: msg.action, target: msg.target });
+          } else if (msg.action === 'search_store') {
+            onWebActionRef.current?.({ action: 'search_store', searchQuery: msg.searchQuery });
           }
         } else if (msg.type === 'error') {
           setVoiceError(
@@ -561,7 +799,7 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
   }, [isOpen, turns]);
 
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen || hasOverlayOpen) return;
     const handlePointerDown = (e: MouseEvent) => {
       const target = e.target as Node | null;
       if (rootRef.current && target && !rootRef.current.contains(target)) {
@@ -579,14 +817,16 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
       document.removeEventListener('mousedown', handlePointerDown);
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [isOpen, onClose]);
+  }, [isOpen, hasOverlayOpen, onClose]);
 
   const handleLauncherPress = () => {
     playTapSound();
     if (!isOpen) {
+      // Request mic permission synchronously inside the direct user click gesture
+      const micPromise = requestMicrophoneAccess();
       ensureOutputAudioContext();
       onToggle();
-      void startLiveVoiceSession();
+      void startLiveVoiceSession(micPromise);
     } else {
       cleanupVoiceSession();
       onClose();
@@ -600,6 +840,7 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
     if (!ws || ws.readyState !== WebSocket.OPEN || connState !== 'live') {
       return;
     }
+    setSearchingUi(true);
     activeModelTurnIdRef.current = null;
     activeUserTurnIdRef.current = null;
     setTurns((prev) => [
@@ -611,9 +852,11 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
 
   const handleResetVoice = () => {
     playTapSound();
+    const micPromise = requestMicrophoneAccess();
     setTurns([]);
     setVoiceError(null);
-    void startLiveVoiceSession();
+    setSearchingUi(false);
+    void startLiveVoiceSession(micPromise);
   };
 
   const handleQuickAdd = (product: Product) => {
@@ -664,20 +907,88 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
       ? 'মাইক মিউট করা'
       : 'শুনছি — সরাসরি কথা বলুন';
 
+  const isMiniOverlayMode = isOpen && hasOverlayOpen && !userExpandedOverModal;
+
   return (
     <div
       ref={rootRef}
-      className="fixed bottom-[calc(4.4rem+env(safe-area-inset-bottom))] md:bottom-[78px] right-3.5 md:right-5 z-40 flex flex-col items-end gap-2 font-sans pointer-events-none"
+      className={`fixed bottom-[calc(4.4rem+env(safe-area-inset-bottom))] md:bottom-[86px] right-3.5 md:right-6 ${
+        hasOverlayOpen ? 'z-[65]' : 'z-40'
+      } flex flex-col items-end gap-2 font-sans pointer-events-none`}
     >
-      {isOpen && (
+      {/* Compact Live-Voice Capsule when a Product Card / Cart modal is open by voice */}
+      {isMiniOverlayMode && (
+        <div className="pointer-events-auto animate-pop-in flex items-center gap-2 px-3 py-2 rounded-2xl bg-[#071A3D]/95 text-white border border-[#38BDF8]/45 shadow-[0_14px_34px_-8px_rgba(7,26,61,0.55)] backdrop-blur-md">
+          <button
+            type="button"
+            onClick={() => {
+              playTapSound();
+              setUserExpandedOverModal(true);
+            }}
+            className="flex items-center gap-2 min-w-0 text-left"
+          >
+            <div className="p-[1.5px] rounded-full bg-gradient-to-br from-[#38BDF8] to-[#A855F7] shrink-0">
+              {renderAvatar('w-8 h-8 bg-[#071A3D]')}
+            </div>
+            <div className="min-w-0">
+              <p className="text-[13px] md:text-sm font-bold text-white leading-tight truncate">
+                রোবটেরা বন্ধু
+              </p>
+              <p className="text-xs text-sky-200 truncate">{liveStatusLabel}</p>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              playTapSound();
+              ensureOutputAudioContext();
+              setMicMuted((prev) => !prev);
+            }}
+            aria-label={micMuted ? 'মাইক আনমিউট করুন' : 'মাইক মিউট করুন'}
+            className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 ${
+              micMuted ? 'bg-slate-600 text-white' : 'bg-[#087BFF] text-white'
+            }`}
+          >
+            {micMuted ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              playTapSound();
+              setUserExpandedOverModal(true);
+            }}
+            aria-label="ভয়েস চ্যাট বড় করুন"
+            className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-white shrink-0"
+          >
+            <Maximize2 className="w-3.5 h-3.5" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              playTapSound();
+              cleanupVoiceSession();
+              onClose();
+            }}
+            aria-label="ভয়েস AI বন্ধ করুন"
+            className="w-8 h-8 rounded-full bg-white/10 hover:bg-red-500/80 flex items-center justify-center text-white shrink-0"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
+      {isOpen && !isMiniOverlayMode && (
         <div
           role="dialog"
           aria-label="রোবটেরা বাংলা লাইভ ভয়েস AI বন্ধু"
-          className="pointer-events-auto animate-whatsapp-panel-in w-[min(calc(100vw-1.5rem),23rem)] max-h-[min(75dvh,33.5rem)] flex flex-col rounded-2xl bg-white text-[#071A3D] border border-[#087BFF]/30 shadow-[0_24px_56px_-12px_rgba(7,26,61,0.34)] overflow-hidden"
+          className="pointer-events-auto animate-whatsapp-panel-in w-[min(calc(100vw-1.25rem),25rem)] md:w-[29rem] max-h-[min(78dvh,36rem)] md:max-h-[min(82dvh,42rem)] flex flex-col rounded-2xl bg-white text-[#071A3D] border border-[#087BFF]/30 shadow-[0_24px_56px_-12px_rgba(7,26,61,0.34)] overflow-hidden"
         >
           {/* Voice-Only Anime Friend Header */}
-          <div className="px-3.5 py-3 bg-gradient-to-r from-[#071A3D] via-[#0B2A63] to-[#087BFF] text-white flex items-center justify-between gap-2 shrink-0">
-            <div className="flex items-center gap-2.5 min-w-0">
+          <div className="px-4 py-3 md:px-5 md:py-3.5 bg-gradient-to-r from-[#071A3D] via-[#0B2A63] to-[#087BFF] text-white flex items-center justify-between gap-2 shrink-0">
+            <div className="flex items-center gap-2.5 md:gap-3 min-w-0">
               <div
                 className={`relative p-[2px] rounded-full shrink-0 transition-all ${
                   aiSpeaking
@@ -685,19 +996,19 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
                     : 'bg-gradient-to-br from-[#38BDF8] to-[#A855F7]'
                 }`}
               >
-                {renderAvatar('w-9 h-9 bg-[#071A3D]')}
+                {renderAvatar('w-10 h-10 md:w-11 md:h-11 bg-[#071A3D]')}
                 {connState === 'live' && (
-                  <span className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-400 border-2 border-[#071A3D]" />
+                  <span className="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full bg-emerald-400 border-2 border-[#071A3D]" />
                 )}
               </div>
               <div className="min-w-0">
-                <p className="font-display text-sm font-bold text-white leading-tight truncate flex items-center gap-1.5">
+                <p className="font-display text-[15px] md:text-[17px] font-bold text-white leading-tight truncate flex items-center gap-1.5">
                   <span>রোবটেরা বন্ধু</span>
-                  <span className="px-1.5 py-0.5 rounded bg-white/15 font-mono text-[9px] font-bold tracking-wider uppercase text-[#7DD3FC]">
+                  <span className="px-1.5 py-0.5 rounded bg-white/15 font-mono text-[10px] md:text-[11px] font-bold tracking-wider uppercase text-[#7DD3FC]">
                     Live Voice
                   </span>
                 </p>
-                <p className="text-[11px] text-sky-100/95 truncate">{liveStatusLabel}</p>
+                <p className="text-xs md:text-[13px] text-sky-100/95 truncate">{liveStatusLabel}</p>
               </div>
             </div>
 
@@ -723,9 +1034,9 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
                 }`}
               >
                 {speakerMuted ? (
-                  <VolumeX className="w-3.5 h-3.5" />
+                  <VolumeX className="w-4 h-4" />
                 ) : (
-                  <Volume2 className="w-3.5 h-3.5" />
+                  <Volume2 className="w-4 h-4" />
                 )}
               </button>
               <button
@@ -735,7 +1046,7 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
                 title="নতুন কথোপকথন"
                 className="p-1.5 rounded-xl text-white/80 hover:text-white bg-white/10 hover:bg-white/20 active:scale-90 transition-all"
               >
-                <RotateCcw className="w-3.5 h-3.5" />
+                <RotateCcw className="w-4 h-4" />
               </button>
               <button
                 type="button"
@@ -753,11 +1064,10 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
           </div>
 
           {/* Live Voice Conversation & Product Showcase Feed */}
-          <div className="flex-1 overflow-y-auto overscroll-contain p-3 space-y-3 bg-[#F5F8FC]">
-            {/* Ambient Live Voice Stage Card (always clean when empty) */}
+          <div className="flex-1 overflow-y-auto overscroll-contain p-3.5 space-y-3 bg-[#F5F8FC]">
             {turns.length === 0 && (
-              <div className="rounded-2xl bg-white border border-slate-200/85 p-3.5 text-center shadow-2xs space-y-2.5">
-                <div className="mx-auto w-14 h-14 relative flex items-center justify-center">
+              <div className="rounded-2xl bg-white border border-slate-200/85 p-4 text-center shadow-2xs space-y-3">
+                <div className="mx-auto w-15 h-15 relative flex items-center justify-center">
                   <span
                     className={`absolute inset-0 rounded-full ${
                       connState === 'live' && !micMuted
@@ -766,17 +1076,17 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
                     }`}
                   />
                   <div className="relative p-0.5 rounded-full bg-gradient-to-br from-[#38BDF8] to-[#7C3AED]">
-                    {renderAvatar('w-12 h-12 bg-white')}
+                    {renderAvatar('w-14 h-14 bg-white')}
                   </div>
                 </div>
                 <div>
-                  <p className="font-display text-sm font-bold text-[#071A3D]">
+                  <p className="font-display text-base md:text-lg font-bold text-[#071A3D]">
                     {connState === 'connecting'
                       ? 'আপনার AI বন্ধুর সাথে সংযোগ হচ্ছে...'
                       : 'সরাসরি বাংলায় কথা বলুন!'}
                   </p>
-                  <p className="mt-1 text-[11.5px] text-[#475569] leading-relaxed">
-                    মাইক অটো চালু হয়েছে। রোবটিক্স প্রজেক্ট নিয়ে কথা বলুন, যেকোনো প্রশ্ন করুন বা স্টোরের পার্টস খুঁজতে বলুন।
+                  <p className="mt-1.5 text-[13px] md:text-[15px] text-[#475569] leading-relaxed">
+                    মাইক অটো চালু হয়েছে। রোবটিক্স নিয়ে কথা বলুন, প্রোডাক্ট খুঁজুন, কার্ড ওপেন করুন বা কার্টে যোগ করতে বলুন!
                   </p>
                 </div>
 
@@ -787,7 +1097,7 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
                         key={topic}
                         type="button"
                         onClick={() => handleQuickVoiceTopic(topic)}
-                        className="px-2.5 py-1 rounded-lg bg-[#EFF6FF] hover:bg-[#DBEAFE] border border-[#087BFF]/25 text-[11px] font-medium text-[#087BFF] transition-colors"
+                        className="px-3 py-1.5 rounded-lg bg-[#EFF6FF] hover:bg-[#DBEAFE] border border-[#087BFF]/25 text-xs md:text-sm font-medium text-[#087BFF] transition-colors"
                       >
                         {topic}
                       </button>
@@ -816,11 +1126,11 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
                     >
                       {!isUser && (
                         <div className="mb-0.5 p-[1.5px] rounded-full bg-[#38BDF8]/60 shrink-0">
-                          {renderAvatar('w-6 h-6 bg-white')}
+                          {renderAvatar('w-7 h-7 md:w-8 md:h-8 bg-white')}
                         </div>
                       )}
                       <div
-                        className={`px-3 py-2 rounded-2xl text-[12.5px] leading-relaxed whitespace-pre-wrap ${
+                        className={`px-3.5 py-2.5 rounded-2xl text-[13.5px] md:text-[15.5px] leading-relaxed whitespace-pre-wrap ${
                           isUser
                             ? 'bg-[#087BFF] text-white rounded-br-sm shadow-[0_6px_14px_-6px_rgba(8,123,255,0.45)]'
                             : turn.isError
@@ -829,8 +1139,8 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
                         }`}
                       >
                         {isUser && (
-                          <span className="inline-flex items-center mr-1 text-sky-100 align-middle">
-                            <Mic className="w-3 h-3" />
+                          <span className="inline-flex items-center mr-1.5 text-sky-100 align-middle">
+                            <Mic className="w-3.5 h-3.5" />
                           </span>
                         )}
                         <span>{turn.text}</span>
@@ -838,77 +1148,101 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
                     </div>
                   )}
 
+                  {turn.actionNote && (
+                    <div className="pl-8">
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-xs font-semibold text-emerald-800">
+                        <Check className="w-3.5 h-3.5 shrink-0" />
+                        <span>{turn.actionNote}</span>
+                      </span>
+                    </div>
+                  )}
+
                   {matchedProducts.length > 0 && (
-                    <div className="w-full pl-7 space-y-1.5">
+                    <div className="w-full pl-8 space-y-2">
                       {matchedProducts.map((product) => {
                         const outOfStock = product.stock <= 0;
                         const justAdded = Boolean(addedIds[product.id]);
                         return (
                           <div
                             key={product.id}
-                            className="flex items-center gap-2.5 p-2 rounded-xl bg-white border border-slate-200/90 shadow-2xs"
+                            className="p-2.5 rounded-xl bg-white border border-slate-200/90 shadow-2xs space-y-2"
                           >
-                            <button
-                              type="button"
-                              onClick={() => {
-                                playTapSound();
-                                onSelectProduct(product);
-                              }}
-                              aria-label={`${product.name} বিস্তারিত দেখুন`}
-                              className="w-12 h-12 rounded-lg bg-[#F3F7FC] border border-slate-100 p-1 shrink-0 overflow-hidden"
-                            >
-                              <MiniProductThumb product={product} />
-                            </button>
-
-                            <div className="flex-1 min-w-0">
+                            <div className="flex items-start gap-2.5">
                               <button
                                 type="button"
                                 onClick={() => {
                                   playTapSound();
                                   onSelectProduct(product);
                                 }}
-                                className="block w-full text-left text-xs font-bold text-[#071A3D] hover:text-[#087BFF] truncate"
+                                aria-label={`${product.name} বিস্তারিত দেখুন`}
+                                className="w-14 h-14 rounded-lg bg-[#F3F7FC] border border-slate-100 p-1 shrink-0 overflow-hidden"
                               >
-                                {product.name}
+                                <MiniProductThumb product={product} />
                               </button>
-                              <div className="mt-0.5 flex items-center gap-2 text-[11px]">
-                                <span className="font-mono font-bold text-[#087BFF] tabular-nums">
-                                  ৳{product.price.toLocaleString('en-IN')}
-                                </span>
-                                <span
-                                  className={`font-semibold ${
-                                    outOfStock ? 'text-red-600' : 'text-emerald-700'
-                                  }`}
+
+                              <div className="flex-1 min-w-0">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    playTapSound();
+                                    onSelectProduct(product);
+                                  }}
+                                  className="block w-full text-left text-[13px] font-bold text-[#071A3D] hover:text-[#087BFF] line-clamp-2 leading-snug"
                                 >
-                                  {outOfStock ? 'স্টক শেষ' : 'ইন স্টক'}
-                                </span>
+                                  {product.name}
+                                </button>
+                                <div className="mt-1 flex flex-wrap items-center gap-2 text-xs">
+                                  <span className="font-mono font-bold text-[#087BFF] tabular-nums">
+                                    ৳{product.price.toLocaleString('en-IN')}
+                                  </span>
+                                  <span
+                                    className={`font-semibold text-[11px] ${
+                                      outOfStock ? 'text-red-600' : 'text-emerald-700'
+                                    }`}
+                                  >
+                                    {outOfStock ? 'স্টক শেষ' : 'ইন স্টক'}
+                                  </span>
+                                </div>
                               </div>
                             </div>
 
-                            <button
-                              type="button"
-                              disabled={outOfStock}
-                              onClick={() => handleQuickAdd(product)}
-                              className={`h-7 px-2.5 rounded-lg text-[10.5px] font-bold inline-flex items-center justify-center gap-1 whitespace-nowrap shrink-0 transition-colors ${
-                                outOfStock
-                                  ? 'bg-slate-100 text-slate-400 cursor-not-allowed'
-                                  : justAdded
-                                  ? 'bg-emerald-600 text-white'
-                                  : 'bg-[#087BFF] hover:bg-[#0669DB] text-white'
-                              }`}
-                            >
-                              {justAdded ? (
-                                <>
-                                  <Check className="w-3 h-3 shrink-0" />
-                                  <span>যোগ</span>
-                                </>
-                              ) : (
-                                <>
-                                  <ShoppingCart className="w-3 h-3 shrink-0" />
-                                  <span>কার্ট</span>
-                                </>
-                              )}
-                            </button>
+                            <div className="grid grid-cols-2 gap-1.5 pt-1 border-t border-slate-100">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  playTapSound();
+                                  onSelectProduct(product);
+                                }}
+                                className="h-8 px-2.5 rounded-lg bg-[#F1F5F9] hover:bg-[#E2E8F0] text-[#071A3D] text-xs font-bold inline-flex items-center justify-center transition-colors"
+                              >
+                                কার্ড দেখুন
+                              </button>
+
+                              <button
+                                type="button"
+                                disabled={outOfStock}
+                                onClick={() => handleQuickAdd(product)}
+                                className={`h-8 px-2.5 rounded-lg text-xs font-bold inline-flex items-center justify-center gap-1 whitespace-nowrap transition-colors ${
+                                  outOfStock
+                                    ? 'bg-slate-100 text-slate-400 cursor-not-allowed'
+                                    : justAdded
+                                    ? 'bg-emerald-600 text-white'
+                                    : 'bg-[#087BFF] hover:bg-[#0669DB] text-white'
+                                }`}
+                              >
+                                {justAdded ? (
+                                  <>
+                                    <Check className="w-3.5 h-3.5 shrink-0" />
+                                    <span>কার্টে যোগ!</span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <ShoppingCart className="w-3.5 h-3.5 shrink-0" />
+                                    <span>কার্টে যোগ</span>
+                                  </>
+                                )}
+                              </button>
+                            </div>
                           </div>
                         );
                       })}
@@ -918,9 +1252,16 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
               );
             })}
 
-            {aiSpeaking && (
-              <div className="flex items-center gap-2 text-xs text-[#087BFF] font-medium pl-1">
-                <Sparkles className="w-3.5 h-3.5 animate-pulse shrink-0" />
+            {searchingUi && (
+              <div className="flex items-center gap-2 text-[13px] md:text-sm text-[#087BFF] font-semibold pl-1">
+                <Sparkles className="w-4 h-4 animate-spin shrink-0" />
+                <span>Searching... আপনার জন্য প্রোডাক্ট খুঁজছি</span>
+              </div>
+            )}
+
+            {aiSpeaking && !searchingUi && (
+              <div className="flex items-center gap-2 text-[13px] md:text-sm text-[#087BFF] font-semibold pl-1">
+                <Sparkles className="w-4 h-4 animate-pulse shrink-0" />
                 <span>রোবটেরা বন্ধু বাংলায় বলছে...</span>
               </div>
             )}
@@ -929,30 +1270,70 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
           </div>
 
           {voiceError && (
-            <div className="px-3 py-2 bg-amber-50 border-t border-amber-200 flex items-center justify-between gap-2 text-[11px] text-amber-900">
-              <span className="leading-snug">{voiceError}</span>
+            <div className="px-3.5 py-2.5 bg-amber-50 border-t border-amber-200 flex flex-col gap-2 text-xs md:text-[13px] text-amber-950">
+              <span className="leading-snug font-medium">{voiceError}</span>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const micPromise = requestMicrophoneAccess();
+                    void startLiveVoiceSession(micPromise);
+                  }}
+                  className="px-3 py-1.5 rounded-lg bg-[#087BFF] text-white text-xs font-bold whitespace-nowrap"
+                >
+                  মাইক্রোফোন অনুমতি দিন
+                </button>
+                {micDeniedInFrame && typeof window !== 'undefined' && (
+                  <a
+                    href={window.location.href}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="px-3 py-1.5 rounded-lg bg-[#071A3D] text-white text-xs font-bold whitespace-nowrap"
+                  >
+                    সরাসরি ট্যাবে খুলুন
+                  </a>
+                )}
+              </div>
+            </div>
+          )}
+
+          {cartSummary && cartSummary.itemCount > 0 && (
+            <div className="px-3.5 py-2 bg-[#EFF6FF] border-t border-[#BFDBFE] flex items-center justify-between gap-2 shrink-0">
+              <div className="min-w-0 text-xs text-[#071A3D] flex items-center gap-1.5">
+                <ShoppingCart className="w-3.5 h-3.5 text-[#087BFF] shrink-0" />
+                <span className="truncate font-semibold">
+                  কার্টে {cartSummary.itemCount}টি •{' '}
+                  <span className="font-mono font-bold text-[#087BFF]">
+                    ৳{cartSummary.subtotal.toLocaleString('en-IN')}
+                  </span>
+                </span>
+              </div>
               <button
                 type="button"
-                onClick={() => void startLiveVoiceSession()}
-                className="px-2 py-1 rounded-lg bg-[#087BFF] text-white text-[10.5px] font-bold whitespace-nowrap shrink-0"
+                onClick={() => {
+                  playTapSound();
+                  setUserExpandedOverModal(false);
+                  onWebActionRef.current?.({ action: 'open_checkout' });
+                }}
+                className="px-2.5 py-1 rounded-lg bg-[#087BFF] hover:bg-[#0669DB] text-white text-xs font-bold whitespace-nowrap shrink-0 transition-colors"
               >
-                মাইক চালু করুন
+                অর্ডার / চেকআউট
               </button>
             </div>
           )}
 
           {/* Pure Voice-Only Control Dock (No Text Input Field) */}
-          <div className="px-3.5 py-2.5 bg-white border-t border-slate-200/85 flex items-center justify-between gap-3 shrink-0">
+          <div className="px-3.5 py-3 md:px-4 md:py-3.5 bg-white border-t border-slate-200/85 flex items-center justify-between gap-3 shrink-0">
             <div className="flex items-center gap-2.5 min-w-0 flex-1">
               <Radio
-                className={`w-4 h-4 shrink-0 ${
+                className={`w-4 h-4 md:w-5 md:h-5 shrink-0 ${
                   connState === 'live' && !micMuted
                     ? 'text-emerald-600 animate-pulse'
                     : 'text-slate-400'
                 }`}
               />
               <div className="min-w-0">
-                <p className="text-xs font-bold text-[#071A3D] truncate">
+                <p className="text-[13px] md:text-[15px] font-bold text-[#071A3D] truncate">
                   {connState === 'connecting'
                     ? 'মাইক্রোফোন প্রস্তুত হচ্ছে...'
                     : connState === 'error'
@@ -961,8 +1342,10 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
                     ? 'মাইক মিউট করা'
                     : 'মাইক চালু — সরাসরি কথা বলুন'}
                 </p>
-                <p className="text-[10.5px] text-[#64748B] truncate">
-                  {aiSpeaking ? 'কথা বললে থেমে আপনার কথা শুনবে' : 'বাংলা, বাংলিশ বা ইংলিশে বলুন'}
+                <p className="text-[11.5px] md:text-xs text-[#64748B] truncate">
+                  {aiSpeaking
+                    ? 'কথা বললে থেমে আপনার কথা শুনবে'
+                    : 'প্রোডাক্ট খুলতে বা কার্টে যোগ করতে বলুন'}
                 </p>
               </div>
             </div>
@@ -976,7 +1359,7 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
                     stopQueuedPlayback();
                   }}
                   aria-label="কথা থামান"
-                  className="h-9 px-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-[#071A3D] text-xs font-bold inline-flex items-center gap-1"
+                  className="h-9 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-[#071A3D] text-xs md:text-sm font-bold inline-flex items-center gap-1"
                 >
                   <Square className="w-3 h-3 fill-current" />
                   <span>থামান</span>
@@ -989,13 +1372,14 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
                   playTapSound();
                   ensureOutputAudioContext();
                   if (connState !== 'live' && connState !== 'connecting') {
-                    void startLiveVoiceSession();
+                    const micPromise = requestMicrophoneAccess();
+                    void startLiveVoiceSession(micPromise);
                     return;
                   }
                   setMicMuted((prev) => !prev);
                 }}
                 aria-label={micMuted ? 'মাইক আনমিউট করুন' : 'মাইক মিউট করুন'}
-                className={`relative w-11 h-11 rounded-full flex items-center justify-center transition-all active:scale-95 shadow-sm ${
+                className={`relative w-12 h-12 md:w-13 md:h-13 rounded-full flex items-center justify-center transition-all active:scale-95 shadow-sm ${
                   connState === 'error'
                     ? 'bg-amber-500 text-white'
                     : micMuted
@@ -1016,47 +1400,49 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
       )}
 
       {/* Floating Anime Voice Bot Launcher + Periodic Friendly Bengali Text Bubbles */}
-      <div className="relative flex items-center justify-end pointer-events-auto">
-        {!isOpen && bubbleVisible && (
+      {!isMiniOverlayMode && (
+        <div className="relative flex items-center justify-end pointer-events-auto">
+          {!isOpen && bubbleVisible && (
+            <button
+              type="button"
+              onClick={handleLauncherPress}
+              className="animate-pop-in absolute bottom-full right-0 mb-2 md:mb-3 w-max whitespace-nowrap max-w-[calc(100vw-2rem)] px-3 py-1.5 md:px-4 md:py-2 rounded-xl md:rounded-2xl rounded-br-xs bg-white text-[#071A3D] border border-[#087BFF]/35 shadow-[0_10px_24px_-8px_rgba(7,26,61,0.26)] text-left group hover:border-[#087BFF] transition-colors"
+            >
+              <span className="block text-xs md:text-[15px] font-bold leading-tight text-[#071A3D] group-hover:text-[#087BFF]">
+                {FLOATING_SPEECH_BUBBLES[bubbleIndex]}
+              </span>
+              <span
+                aria-hidden="true"
+                className="absolute -bottom-1 right-3.5 md:right-5 w-2.5 h-2.5 md:w-3 md:h-3 rotate-45 bg-white border-r border-b border-[#087BFF]/35"
+              />
+            </button>
+          )}
+
           <button
             type="button"
             onClick={handleLauncherPress}
-            className="animate-pop-in absolute bottom-full right-0 mb-2 w-max whitespace-nowrap max-w-[calc(100vw-2rem)] px-2.5 py-1 rounded-xl rounded-br-xs bg-white text-[#071A3D] border border-[#087BFF]/35 shadow-[0_10px_24px_-8px_rgba(7,26,61,0.26)] text-left group hover:border-[#087BFF] transition-colors"
+            aria-expanded={isOpen}
+            aria-label="রোবটেরা বাংলা ভয়েস AI বন্ধু চালু করুন"
+            title="ট্যাপ করে সরাসরি কথা বলুন"
+            className={`group relative w-12 h-12 md:w-16 md:h-16 rounded-full p-[2.5px] bg-gradient-to-br from-[#38BDF8] via-[#087BFF] to-[#7C3AED] shadow-[0_10px_24px_-6px_rgba(8,123,255,0.52)] hover:brightness-105 md:hover:-translate-y-0.5 active:scale-95 transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087BFF] focus-visible:ring-offset-2 ${
+              isOpen ? 'ring-2 ring-[#087BFF]/40' : ''
+            }`}
           >
-            <span className="block text-[11px] font-bold leading-tight text-[#071A3D] group-hover:text-[#087BFF]">
-              {FLOATING_SPEECH_BUBBLES[bubbleIndex]}
+            <span className="relative w-full h-full rounded-full overflow-hidden bg-[#071A3D] flex items-center justify-center ring-1 ring-white/80">
+              {isOpen ? (
+                <X className="w-5 h-5 md:w-6 md:h-6 text-white animate-spring-pop" />
+              ) : (
+                renderAvatar('w-full h-full')
+              )}
             </span>
-            <span
-              aria-hidden="true"
-              className="absolute -bottom-1 right-3.5 w-2.5 h-2.5 rotate-45 bg-white border-r border-b border-[#087BFF]/35"
-            />
-          </button>
-        )}
-
-        <button
-          type="button"
-          onClick={handleLauncherPress}
-          aria-expanded={isOpen}
-          aria-label="রোবটেরা বাংলা ভয়েস AI বন্ধু চালু করুন"
-          title="ট্যাপ করে সরাসরি কথা বলুন"
-          className={`group relative w-12 h-12 rounded-full p-[2.5px] bg-gradient-to-br from-[#38BDF8] via-[#087BFF] to-[#7C3AED] shadow-[0_10px_24px_-6px_rgba(8,123,255,0.52)] hover:brightness-105 md:hover:-translate-y-0.5 active:scale-95 transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087BFF] focus-visible:ring-offset-2 ${
-            isOpen ? 'ring-2 ring-[#087BFF]/40' : ''
-          }`}
-        >
-          <span className="relative w-full h-full rounded-full overflow-hidden bg-[#071A3D] flex items-center justify-center ring-1 ring-white/80">
-            {isOpen ? (
-              <X className="w-5 h-5 text-white animate-spring-pop" />
-            ) : (
-              renderAvatar('w-full h-full')
+            {!isOpen && (
+              <span className="pointer-events-none absolute -top-1 -right-1 w-4 h-4 md:w-5 md:h-5 rounded-full bg-[#071A3D] border border-[#38BDF8] text-[#38BDF8] flex items-center justify-center shadow-xs">
+                <Mic className="w-2.5 h-2.5 md:w-3 md:h-3" />
+              </span>
             )}
-          </span>
-          {!isOpen && (
-            <span className="pointer-events-none absolute -top-1 -right-1 w-4 h-4 rounded-full bg-[#071A3D] border border-[#38BDF8] text-[#38BDF8] flex items-center justify-center shadow-xs">
-              <Mic className="w-2.5 h-2.5" />
-            </span>
-          )}
-        </button>
-      </div>
+          </button>
+        </div>
+      )}
     </div>
   );
 };

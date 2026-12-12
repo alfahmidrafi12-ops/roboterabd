@@ -742,11 +742,13 @@ export const BestSellingSection: React.FC<BestSellingSectionProps> = ({
         <div className="md:hidden space-y-2.5 mb-3.5">
           {/* Row 1: Title + Product Count */}
           <div className="flex items-baseline justify-between gap-2">
-            <h2 className="font-hero text-[22px] font-extrabold text-[#071A3D] tracking-[-0.02em] leading-none">
-              All Hardware
+            <h2 className="font-hero text-[22px] font-extrabold text-[#071A3D] tracking-[-0.02em] leading-none truncate">
+              {searchQuery.trim()
+                ? `Searching: "${searchQuery.trim()}"`
+                : 'All Hardware'}
             </h2>
             <span className="text-xs font-medium text-[#64748B] tabular-nums shrink-0">
-              {displayedProducts.length} {displayedProducts.length === 1 ? 'product' : 'products'} found
+              {displayedProducts.length} {displayedProducts.length === 1 ? 'result' : 'results'}
             </span>
           </div>
 
@@ -874,16 +876,22 @@ export const BestSellingSection: React.FC<BestSellingSectionProps> = ({
             <div className="inline-flex items-center gap-2 mb-1.5">
               <span className="h-[2px] w-5 bg-[#087BFF]" aria-hidden="true" />
               <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.16em] text-[#087BFF]">
-                PRODUCT CATALOG
+                {searchQuery.trim() ? 'SEARCHING CATALOG' : 'PRODUCT CATALOG'}
               </p>
             </div>
             <div className="flex flex-wrap items-baseline gap-3">
               <h2 className="font-hero text-2xl sm:text-[32px] font-extrabold text-[#071A3D] tracking-[-0.025em] leading-tight">
-                Explore Our Hardware
+                {searchQuery.trim()
+                  ? `Search Results for "${searchQuery.trim()}"`
+                  : 'Explore Our Hardware'}
               </h2>
               <span className="inline text-xs font-mono font-semibold text-[#087BFF] tabular-nums">
-                {displayedProducts.length} of {sourcePool.length}{' '}
-                {sourcePool.length === 1 ? 'Product' : 'Products'}
+                {displayedProducts.length}{' '}
+                {searchQuery.trim()
+                  ? displayedProducts.length === 1
+                    ? 'Matching Product'
+                    : 'Matching Products'
+                  : `of ${sourcePool.length} ${sourcePool.length === 1 ? 'Product' : 'Products'}`}
               </span>
             </div>
           </div>
@@ -1185,7 +1193,7 @@ export const BestSellingSection: React.FC<BestSellingSectionProps> = ({
             ) : (
               <div
                 key={`grid-${activeCategory}-${discoveryTab}-${sortBy}-${availabilityFilter}`}
-                className="animate-view-swap grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-2 sm:gap-5"
+                className="animate-view-swap grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-2.5 sm:gap-5"
               >
                 {paginatedProducts.map((product, idx) => (
                   <div

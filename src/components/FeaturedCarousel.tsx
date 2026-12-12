@@ -128,13 +128,13 @@ export const FeaturedCarousel: React.FC<FeaturedCarouselProps> = ({
           <div
             key={activeTab}
             ref={trackRef}
-            className="animate-spotlight-glide flex gap-3.5 sm:gap-5 overflow-x-auto no-scrollbar scroll-smooth pb-2 pt-1"
+            className="animate-spotlight-glide flex items-stretch gap-3 sm:gap-5 overflow-x-auto no-scrollbar scroll-smooth pb-2 pt-1"
           >
             {displayedList.map((product, idx) => (
               <div
                 key={product.id}
                 style={{ '--stagger-delay': `${Math.min(idx * 35, 210)}ms` } as React.CSSProperties}
-                className="animate-card-waterfall shrink-0 w-[72%] min-w-[215px] max-w-[260px] sm:w-[254px] sm:max-w-none lg:w-[276px]"
+                className="animate-card-waterfall shrink-0 min-w-0 w-[72%] min-w-[215px] max-w-[260px] sm:w-[254px] sm:max-w-none lg:w-[276px]"
               >
                 <ProductCard
                   product={product}
