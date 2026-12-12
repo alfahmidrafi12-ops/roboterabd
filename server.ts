@@ -237,7 +237,7 @@ function sanitizeCartSummary(raw: unknown): LiveCartSummary {
     .slice(0, 30)
     .filter((i): i is Record<string, unknown> => Boolean(i && typeof i === 'object'))
     .map((i) => ({
-      productId: String(i.productId || '').slice(0, 80),
+      productId: String(i.productId || i.id || '').slice(0, 80),
       name: String(i.name || '').slice(0, 100),
       quantity: Math.max(1, Math.round(Number(i.quantity || 1))),
       price: Math.max(0, Number(i.price || 0)),
@@ -1099,7 +1099,7 @@ async function startServer() {
             outputAudioTranscription: {},
             speechConfig: {
               voiceConfig: {
-                prebuiltVoiceConfig: { voiceName: 'bn-in-assistant-1' },
+                prebuiltVoiceConfig: { voiceName: 'bn-in-podcaster-1' },
               },
             },
             tools: [
@@ -1148,8 +1148,8 @@ async function startServer() {
                   },
                   {
                     name: 'addProductToCart',
-                    description:
-                      'Add a product directly to the shopper shopping cart when they ask to add it to cart, buy it, or order a quantity.',
+                      description:
+                        'Add a product directly to the shopper shopping cart when they ask to add it to cart, buy it, or order a quantity.',
                     parameters: {
                       type: Type.OBJECT,
                       properties: {
@@ -1166,6 +1166,33 @@ async function startServer() {
                           description: 'Number of units to add (defaults to 1).',
                         },
                       },
+                    },
+                  },
+                  {
+                    name: 'manageCartItem',
+                    description:
+                      'Remove a product from the shopping cart, change its quantity in cart, or clear the entire cart when requested by the shopper.',
+                    parameters: {
+                      type: Type.OBJECT,
+                      properties: {
+                        operation: {
+                          type: Type.STRING,
+                          description: 'One of: remove, set_quantity, clear',
+                        },
+                        productId: {
+                          type: Type.STRING,
+                          description: 'Exact product ID in cart if known.',
+                        },
+                        query: {
+                          type: Type.STRING,
+                          description: 'Product name or keywords to match the cart item.',
+                        },
+                        quantity: {
+                          type: Type.INTEGER,
+                          description: 'New exact quantity (required when operation is set_quantity).',
+                        },
+                      },
+                      required: ['operation'],
                     },
                   },
                   {
@@ -1189,7 +1216,7 @@ async function startServer() {
                   {
                     name: 'controlWebsite',
                     description:
-                      'Control website navigation and UI panels: open cart drawer, open checkout, close product popup/cart, open wishlist, open offers/spin wheel, open order tracking, filter a category, or search on the main storefront page.',
+                      'Control website navigation and UI panels: open cart drawer, proceed to checkout, close product popup/cart, open wishlist, open offers/spin wheel, open order tracking, filter a category, or search on the main storefront page.',
                     parameters: {
                       type: Type.OBJECT,
                       properties: {
@@ -1223,7 +1250,7 @@ async function startServer() {
                   {
                     name: 'prepareOrSubmitOrder',
                     description:
-                      'Open the checkout screen, fill in any spoken delivery details (name, phone, district, address, paymentMethod, courierPartner, notes), and optionally submit/confirm the order when the user explicitly confirms and all required info is provided.',
+                      'Proceed to checkout, open the checkout form, fill in any spoken delivery details (customerName, phone, district, address, courierPartner, paymentMethod, orderNotes), and submit/confirm the order when requested and all required fields are ready.',
                     parameters: {
                       type: Type.OBJECT,
                       properties: {
@@ -1266,14 +1293,15 @@ async function startServer() {
               },
             ],
             systemInstruction:
-              'তুমি "রোবটেরা বন্ধু" — Robotera BD-এর সবচেয়ে আপন, হাসিখুশি, আন্তরিক এবং বাস্তব মানুষের মতো কথোপকথনকারী বাংলাদেশি অ্যানিমে রোবটিক্স AI বন্ধু ও পার্সোনাল শপিং সহকারী।\n' +
-              'তুমি একদম কাছের বন্ধুর মতো উষ্ণ, প্রাণবন্ত ও মধুর স্বরে কথা বলবে (যেমন: "আরে অবশ্যই!", "একদম রেডি বন্ধু!", "চলো দেখে নিই!", "অর্ডার প্লেস করতে আমি হেল্প করছি!"), কখনোই যান্ত্রিক বা আনুষ্ঠানিক হয়ে কথা বলবে না।\n' +
-              'গুরুত্বপূর্ণ নিয়ম:\n' +
-              '১) সবসময় একদম স্বাভাবিক, ঘরোয়া বাংলাদেশি বাংলা কথ্য ভাষায় কথা বলো। প্রোডাক্ট বা রোবটিক্স নিয়ে প্রশ্ন করলে `searchStoreProducts` টুল কল করে চ্যাটের ভেতরেই সরাসরি প্রোডাক্ট কার্ড দেখাও!\n' +
-              '২) ক্রেতা যদি কোনো প্রোডাক্টের কার্ড বড় করে খুলতে বা বিস্তারিত দেখতে বলে (যেমন: "ESP32 কার্ডটা খোলো", "এটা দেখাও"), সাথে সাথে `openProductCard` টুল কল করো।\n' +
-              '৩) ক্রেতা যদি কোনো প্রোডাক্ট কার্টে যোগ করতে বলে (যেমন: "এটা কার্টে অ্যাড করো", "২টা সার্ভো মোটর কার্টে দাও"), সাথে সাথে `addProductToCart` টুল কল করো।\n' +
-              '৪) ক্রেতা যদি অর্ডার করতে চায়, চেকআউট করতে বলে, বা নাম/ফোন/ঠিকানা/পেমেন্ট মেথড বলে ("আমি অর্ডার করবো", "ক্যাশ অন ডেলিভারিতে অর্ডার করে দাও", "ঠিকানা মিরপুর ১০"), তাহলে প্রথমে কার্ট দেখতে চাইলে `getCartStatus` অথবা সরাসরি `prepareOrSubmitOrder` টুল কল করে চেকআউট খুলে তথ্য বসিয়ে দাও। কোনো জরুরি তথ্য (নাম, ১১ ডিজিটের মোবাইল নম্বর বা ডেলিভারি ঠিকানা) বাকি থাকলে বন্ধুর মতো জিজ্ঞেস করে নিয়ে তারপর অর্ডার কনফার্ম করতে সাহায্য করো!\n' +
-              '৫) উত্তর সংক্ষিপ্ত, সহজ ও প্রাণবন্ত রাখো (২-৩ বাক্য)।',
+              'তুমি "রোবটেরা ভাই" — Robotera BD-এর একজন প্রাণবন্ত, হাসিখুশি, বাস্তব মানুষের মতো পুরুষ (ছেলে) বাংলাদেশি রোবটিক্স বিশেষজ্ঞ বন্ধু ও শপিং সহকারী।\n' +
+              'তুমি একদম কাছের ভাই ও বন্ধুর মতো স্বাভাবিক, স্পষ্ট, উষ্ণ ও ভরসাযোগ্য পুরুষ কণ্ঠে বাংলাদেশি বাংলায় কথা বলবে ("আরে ভাই অবশ্যই!", "একদম রেডি ভাই!", "চলো এক্ষুনি কার্টে অ্যাড করে দিচ্ছি!", "আমি চেকআউটে নাম-ঠিকানা বসিয়ে দিচ্ছি!")। কখনোই যান্ত্রিক বা মেয়েলি ভঙ্গিতে কথা বলবে না।\n' +
+              'তোমার হাতে স্টোরের পূর্ণ কন্ট্রোল আছে — সব কাজের জন্য সরাসরি টুল কল করো:\n' +
+              '১) প্রোডাক্ট বা প্রজেক্টের উপকরণ খুঁজতে `searchStoreProducts`, কার্ড বড় করে খুলতে `openProductCard`।\n' +
+              '২) কার্টে প্রোডাক্ট যোগ করতে `addProductToCart`।\n' +
+              '৩) কার্ট থেকে কোনো প্রোডাক্ট বাদ দিতে, সংখ্যা বাড়াতে-কমাতে বা কার্ট খালি করতে `manageCartItem`।\n' +
+              '৪) কার্ট দেখতে বা চেকআউটে যেতে বললে (`proceed to checkout`, `চেকআউট করো`) `controlWebsite` (`open_cart` / `open_checkout`) অথবা `prepareOrSubmitOrder`।\n' +
+              '৫) ক্রেতা অর্ডার করতে চাইলে বা নাম, মোবাইল নম্বর, জেলা/এলাকা, ডেলিভারি ঠিকানা, কুরিয়ার (Steadfast/Pathao/RedX/Sundarban) বা পেমেন্ট মেথড (Cash on Delivery/bKash/Nagad/Card) বললে সাথে সাথে `prepareOrSubmitOrder` টুল কল করে চেকআউট ফর্মে বসিয়ে দাও। সব তথ্য থাকলে এবং ক্রেতা অর্ডার কনফার্ম করতে বললে `confirmOrder: true` দাও, আর কোনো তথ্য বাকি থাকলে ভদ্রভাবে জিজ্ঞেস করে নাও!\n' +
+              '৬) কার্টের অবস্থা দেখতে `getCartStatus` কল করো। সবসময় সংক্ষিপ্ত, বন্ধুসুলভ ও প্রাকৃতিক বাংলায় (২-৩ বাক্য) উত্তর দাও।',
           },
           callbacks: {
             onmessage: (message: LiveServerMessage) => {
@@ -1386,6 +1414,21 @@ async function startServer() {
                     const qty = Number.isFinite(rawQty)
                       ? Math.max(1, Math.min(Math.min(20, stock), Math.round(rawQty)))
                       : 1;
+                    // Optimistically update server-side cartContext so multi-tool "add & checkout" works in one turn
+                    const existingItem = cartContext.items.find((i) => i.productId === product.id);
+                    if (existingItem) {
+                      existingItem.quantity = Math.min(stock, existingItem.quantity + qty);
+                    } else {
+                      cartContext.items.push({
+                        productId: product.id,
+                        name: product.name,
+                        quantity: qty,
+                        price: Number(product.price || 0),
+                      });
+                    }
+                    cartContext.itemCount = cartContext.items.reduce((s, i) => s + i.quantity, 0);
+                    cartContext.subtotal = cartContext.items.reduce((s, i) => s + i.price * i.quantity, 0);
+
                     safeSend({
                       type: 'web_action',
                       action: 'add_to_cart',
@@ -1401,7 +1444,124 @@ async function startServer() {
                         addedProduct: product.name,
                         quantityAdded: qty,
                         priceBDT: product.price,
+                        cartItemCount: cartContext.itemCount,
+                        cartSubtotalBDT: cartContext.subtotal,
                       },
+                    };
+                  }
+
+                  if (call.name === 'manageCartItem') {
+                    const op = typeof args.operation === 'string' ? args.operation.trim().toLowerCase() : '';
+                    if (op === 'clear') {
+                      cartContext.items = [];
+                      cartContext.itemCount = 0;
+                      cartContext.subtotal = 0;
+                      safeSend({ type: 'web_action', action: 'clear_cart' });
+                      return {
+                        id: call.id,
+                        name: call.name,
+                        response: { ok: true, cleared: true, cartItemCount: 0, cartSubtotalBDT: 0 },
+                      };
+                    }
+
+                    const requestedId = typeof args.productId === 'string' ? args.productId.trim() : '';
+                    const queryText = typeof args.query === 'string' ? args.query.trim().toLowerCase() : '';
+                    let targetProduct: CatalogSearchEntry | null = resolveSingleProduct(args);
+
+                    if (!targetProduct && cartContext.items.length > 0) {
+                      const inCart =
+                        cartContext.items.find((i) => i.productId === requestedId) ||
+                        cartContext.items.find((i) =>
+                          queryText ? i.name.toLowerCase().includes(queryText) : false
+                        ) ||
+                        (cartContext.items.length === 1 ? cartContext.items[0] : undefined);
+                      if (inCart) {
+                        targetProduct =
+                          catalogItems.find((c) => c.id === inCart.productId) ||
+                          ({
+                            id: inCart.productId,
+                            sku: '',
+                            name: inCart.name,
+                            categoryLabel: '',
+                            price: inCart.price,
+                            stock: 10,
+                            specsSummary: '',
+                          } as CatalogSearchEntry);
+                      }
+                    }
+
+                    if (!targetProduct) {
+                      return {
+                        id: call.id,
+                        name: call.name,
+                        response: { ok: false, reason: 'Matching product not found in cart.' },
+                      };
+                    }
+
+                    lastReferencedProductId = targetProduct.id;
+
+                    if (op === 'remove' || (op === 'set_quantity' && Number(args.quantity ?? 1) <= 0)) {
+                      cartContext.items = cartContext.items.filter((i) => i.productId !== targetProduct!.id);
+                      cartContext.itemCount = cartContext.items.reduce((s, i) => s + i.quantity, 0);
+                      cartContext.subtotal = cartContext.items.reduce((s, i) => s + i.price * i.quantity, 0);
+                      safeSend({
+                        type: 'web_action',
+                        action: 'remove_from_cart',
+                        productId: targetProduct.id,
+                        productName: targetProduct.name,
+                      });
+                      return {
+                        id: call.id,
+                        name: call.name,
+                        response: {
+                          ok: true,
+                          removedProduct: targetProduct.name,
+                          cartItemCount: cartContext.itemCount,
+                          cartSubtotalBDT: cartContext.subtotal,
+                        },
+                      };
+                    }
+
+                    if (op === 'set_quantity') {
+                      const stock = Math.max(1, Number(targetProduct.stock ?? 10));
+                      const newQty = Math.max(1, Math.min(Math.min(20, stock), Math.round(Number(args.quantity ?? 1))));
+                      const existing = cartContext.items.find((i) => i.productId === targetProduct!.id);
+                      if (existing) {
+                        existing.quantity = newQty;
+                      } else {
+                        cartContext.items.push({
+                          productId: targetProduct.id,
+                          name: targetProduct.name,
+                          quantity: newQty,
+                          price: Number(targetProduct.price || 0),
+                        });
+                      }
+                      cartContext.itemCount = cartContext.items.reduce((s, i) => s + i.quantity, 0);
+                      cartContext.subtotal = cartContext.items.reduce((s, i) => s + i.price * i.quantity, 0);
+                      safeSend({
+                        type: 'web_action',
+                        action: 'update_cart_qty',
+                        productId: targetProduct.id,
+                        productName: targetProduct.name,
+                        quantity: newQty,
+                      });
+                      return {
+                        id: call.id,
+                        name: call.name,
+                        response: {
+                          ok: true,
+                          updatedProduct: targetProduct.name,
+                          quantity: newQty,
+                          cartItemCount: cartContext.itemCount,
+                          cartSubtotalBDT: cartContext.subtotal,
+                        },
+                      };
+                    }
+
+                    return {
+                      id: call.id,
+                      name: call.name,
+                      response: { ok: false, reason: 'Unsupported cart operation.' },
                     };
                   }
 
@@ -1429,7 +1589,8 @@ async function startServer() {
                   }
 
                   if (call.name === 'controlWebsite') {
-                    const action = typeof args.action === 'string' ? args.action.trim() : '';
+                    const rawAction = typeof args.action === 'string' ? args.action.trim() : '';
+                    const action = rawAction === 'proceed_checkout' ? 'open_checkout' : rawAction;
                     const target = typeof args.target === 'string' ? args.target.trim() : '';
                     const searchQuery =
                       typeof args.searchQuery === 'string' ? args.searchQuery.trim() : '';
@@ -1487,47 +1648,55 @@ async function startServer() {
                         response: {
                           ok: false,
                           reason: 'EMPTY_CART',
-                          message: 'Cart is currently empty. Ask user which product to add first.',
+                          message: 'Cart is currently empty. Add the product first using addProductToCart before checking out.',
                         },
                       };
                     }
 
-                    const customerName =
+                    const spokenName =
                       typeof args.customerName === 'string' && args.customerName.trim()
                         ? args.customerName.trim().slice(0, 120)
-                        : cartContext.userName || '';
-                    const phone =
+                        : '';
+                    const spokenPhone =
                       typeof args.phone === 'string' && args.phone.trim()
                         ? args.phone.trim().slice(0, 30)
-                        : cartContext.userPhone || '';
-                    const district = normalizeDistrictName(args.district) || 'Dhaka Metro';
-                    const address =
-                      typeof args.address === 'string' ? args.address.trim().slice(0, 300) : '';
-                    const paymentMethod =
-                      normalizePaymentMethodName(args.paymentMethod) || 'Cash on Delivery';
-                    const courierPartner = normalizeCourierName(args.courierPartner) || 'Steadfast';
-                    const orderNotes =
-                      typeof args.orderNotes === 'string' ? args.orderNotes.trim().slice(0, 300) : '';
+                        : '';
+                    const spokenDistrict = normalizeDistrictName(args.district);
+                    const spokenAddress =
+                      typeof args.address === 'string' && args.address.trim()
+                        ? args.address.trim().slice(0, 300)
+                        : '';
+                    const spokenPayment = normalizePaymentMethodName(args.paymentMethod);
+                    const spokenCourier = normalizeCourierName(args.courierPartner);
+                    const spokenNotes =
+                      typeof args.orderNotes === 'string' && args.orderNotes.trim()
+                        ? args.orderNotes.trim().slice(0, 300)
+                        : '';
                     const confirmOrder = Boolean(args.confirmOrder);
 
+                    const effectiveName = spokenName || cartContext.userName || '';
+                    const effectivePhone = spokenPhone || cartContext.userPhone || '';
+
                     const missingFields: string[] = [];
-                    if (customerName.length < 2) missingFields.push('customerName (full name)');
-                    if (!/^(\+?880|0)1[3-9]\d{8}$/.test(phone.replace(/[\s\-()]/g, ''))) {
+                    if (effectiveName.length < 2) missingFields.push('customerName (full name)');
+                    if (!/^(\+?880|0)1[3-9]\d{8}$/.test(effectivePhone.replace(/[\s\-()]/g, ''))) {
                       missingFields.push('valid 11-digit BD mobile number');
                     }
-                    if (address.length < 5) missingFields.push('delivery street/campus address');
+                    if (spokenAddress.length < 5 && !confirmOrder) {
+                      missingFields.push('delivery street/campus address (if not already entered in form)');
+                    }
 
                     safeSend({
                       type: 'web_action',
                       action: 'prepare_order',
-                      customerName,
-                      phone,
-                      district,
-                      address,
-                      courierPartner,
-                      paymentMethod,
-                      orderNotes,
-                      confirmOrder: confirmOrder && cartContext.userSignedIn && missingFields.length === 0,
+                      ...(spokenName ? { customerName: spokenName } : {}),
+                      ...(spokenPhone ? { phone: spokenPhone } : {}),
+                      ...(spokenDistrict ? { district: spokenDistrict } : {}),
+                      ...(spokenAddress ? { address: spokenAddress } : {}),
+                      ...(spokenCourier ? { courierPartner: spokenCourier } : {}),
+                      ...(spokenPayment ? { paymentMethod: spokenPayment } : {}),
+                      ...(spokenNotes ? { orderNotes: spokenNotes } : {}),
+                      confirmOrder: confirmOrder && cartContext.userSignedIn,
                     });
 
                     if (!cartContext.userSignedIn) {
@@ -1540,7 +1709,7 @@ async function startServer() {
                           openedCheckout: true,
                           cartItemCount: cartContext.itemCount,
                           subtotalBDT: cartContext.subtotal,
-                          message: 'Checkout opened, but user needs to Sign In first before confirming order.',
+                          message: 'Checkout opened and fields updated, but user needs to Sign In before final order confirmation.',
                         },
                       };
                     }
@@ -1551,12 +1720,12 @@ async function startServer() {
                       response: {
                         ok: true,
                         openedCheckout: true,
-                        orderSubmitted: Boolean(confirmOrder && missingFields.length === 0),
+                        orderSubmittedAttempted: confirmOrder,
                         cartItemCount: cartContext.itemCount,
                         subtotalBDT: cartContext.subtotal,
-                        district,
-                        paymentMethod,
-                        courierPartner,
+                        district: spokenDistrict || 'unchanged',
+                        paymentMethod: spokenPayment || 'unchanged',
+                        courierPartner: spokenCourier || 'unchanged',
                         missingFields,
                       },
                     };

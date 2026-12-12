@@ -3048,6 +3048,29 @@ export default function App() {
             if (target) {
               handleAddToCart(target, cmd.quantity || 1, target.variants?.[0]);
             }
+          } else if (cmd.action === 'remove_from_cart') {
+            playTapSound();
+            const nextCart = cartItemsRef.current.filter(
+              (item) => item.product.id !== cmd.productId
+            );
+            cartItemsRef.current = nextCart;
+            setCartItems(nextCart);
+          } else if (cmd.action === 'update_cart_qty') {
+            playStepTickSound(true);
+            const nextCart = cartItemsRef.current.map((item) => {
+              if (item.product.id !== cmd.productId) return item;
+              const maxCap = Math.max(1, item.product.stock);
+              return {
+                ...item,
+                quantity: Math.max(1, Math.min(maxCap, Math.round(cmd.quantity || 1))),
+              };
+            });
+            cartItemsRef.current = nextCart;
+            setCartItems(nextCart);
+          } else if (cmd.action === 'clear_cart') {
+            playTapSound();
+            cartItemsRef.current = [];
+            setCartItems([]);
           } else if (cmd.action === 'toggle_wishlist') {
             const target = products.find((p) => p.id === cmd.productId);
             if (target) {
