@@ -1981,6 +1981,20 @@ async function startServer() {
           liveSession.sendRealtimeInput({
             audio: { data: msg.data, mimeType: 'audio/pcm;rate=16000' },
           });
+        } else if (msg.type === 'greet' && liveSession) {
+          liveSession.sendClientContent({
+            turns: [
+              {
+                role: 'user',
+                parts: [
+                  {
+                    text: 'ক্রেতা এইমাত্র ভয়েস অ্যাসিস্ট্যান্ট চালু করেছে। তোমার চেনা প্রাণবন্ত তরুণ পুরুষ কণ্ঠে একদম সংক্ষেপে ১ ছোট বাক্যে ("হ্যালো ভাই! আমি রোবটেরা ভাই — বলো কী খুঁজছো বা কী সাহায্য লাগবে?") স্বাগতম জানাও।',
+                  },
+                ],
+              },
+            ],
+            turnComplete: true,
+          });
         } else if (msg.type === 'text' && typeof msg.text === 'string' && msg.text.trim() && liveSession) {
           liveSession.sendClientContent({
             turns: [{ role: 'user', parts: [{ text: msg.text.trim().slice(0, 400) }] }],

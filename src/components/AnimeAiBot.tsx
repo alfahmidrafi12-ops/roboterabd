@@ -8,6 +8,7 @@ import {
   MicOff,
   Minus,
   Package,
+  RefreshCw,
   ShoppingBag,
   ShoppingCart,
   Square,
@@ -163,6 +164,7 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
   const minimizeTimerRef = useRef<number | null>(null);
   const micStallTimerRef = useRef<number | null>(null);
   const pendingMinimizeRef = useRef(false);
+  const greetSentRef = useRef(false);
 
   // Live audio / WebSocket refs
   const wsRef = useRef<WebSocket | null>(null);
@@ -308,11 +310,6 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
       micStreamRef.current = null;
     }
 
-    if (inputAudioCtxRef.current) {
-      inputAudioCtxRef.current.close().catch(() => {});
-      inputAudioCtxRef.current = null;
-    }
-
     if (wsRef.current) {
       try {
         wsRef.current.close();
@@ -333,6 +330,26 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
     onCloseRef.current();
   };
 
+  const ensureInputAudioContext = () => {
+    if (typeof window === 'undefined') return null;
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!AudioCtx) return null;
+
+    if (!inputAudioCtxRef.current || inputAudioCtxRef.current.state === 'closed') {
+      try {
+        inputAudioCtxRef.current = new AudioCtx({ sampleRate: 16000 });
+      } catch {
+        inputAudioCtxRef.current = new AudioCtx();
+      }
+    }
+    if (inputAudioCtxRef.current.state === 'suspended') {
+      inputAudioCtxRef.current.resume().catch(() => {});
+    }
+    return inputAudioCtxRef.current;
+  };
+
   const ensureOutputAudioContext = () => {
     if (typeof window === 'undefined') return null;
     const AudioCtx =
@@ -341,7 +358,11 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
     if (!AudioCtx) return null;
 
     if (!outputAudioCtxRef.current || outputAudioCtxRef.current.state === 'closed') {
-      outputAudioCtxRef.current = new AudioCtx({ sampleRate: 24000 });
+      try {
+        outputAudioCtxRef.current = new AudioCtx({ sampleRate: 24000 });
+      } catch {
+        outputAudioCtxRef.current = new AudioCtx();
+      }
     }
     if (outputAudioCtxRef.current.state === 'suspended') {
       outputAudioCtxRef.current.resume().catch(() => {});
@@ -480,23 +501,15 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
     if (micStreamRef.current) {
       micStreamRef.current.getTracks().forEach((t) => t.stop());
     }
-    if (inputAudioCtxRef.current && inputAudioCtxRef.current.state !== 'closed') {
-      inputAudioCtxRef.current.close().catch(() => {});
-      inputAudioCtxRef.current = null;
-    }
 
-    const AudioCtx =
-      window.AudioContext ||
-      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-    if (!AudioCtx) {
+    const inputCtx = ensureInputAudioContext();
+    if (!inputCtx) {
       micStream.getTracks().forEach((t) => t.stop());
       setMicStatus('unsupported');
       return;
     }
 
     micStreamRef.current = micStream;
-    const inputCtx = new AudioCtx({ sampleRate: 16000 });
-    inputAudioCtxRef.current = inputCtx;
     if (inputCtx.state === 'suspended') {
       await inputCtx.resume().catch(() => {});
     }
@@ -588,6 +601,7 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
   const startLiveVoiceSession = (preRequestedMicPromise?: Promise<MediaStream>) => {
     cleanupVoiceSession();
     sessionActiveRef.current = true;
+    greetSentRef.current = false;
     const myNonce = sessionNonceRef.current;
     setMicDeniedInFrame(false);
     setSearchingUi(false);
@@ -606,7 +620,7 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
       }
     }, 1500);
 
-    // Request mic FIRST; initialize output AudioContext only after mic settles so OS prompt focus isn't stolen
+    // Request mic FIRST; unlock both AudioContexts cleanly when pre-requested from user tap
     const micPromise = preRequestedMicPromise || requestMicrophoneAccess();
     void micPromise
       .then((micStream) => {
@@ -667,6 +681,10 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
         if (msg.type === 'ready') {
           sessionReady = true;
           setConnState('live');
+          if (!greetSentRef.current && ws.readyState === WebSocket.OPEN) {
+            greetSentRef.current = true;
+            ws.send(JSON.stringify({ type: 'greet' }));
+          }
         } else if (msg.type === 'audio' && typeof msg.data === 'string') {
           setSearchingUi(false);
           schedulePcmAudioChunk(msg.data);
@@ -776,8 +794,8 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
 
     ws.onclose = () => {
       if (sessionNonceRef.current !== myNonce) return;
-      if (!sessionReady) {
-        setConnState((prev) => (prev === 'error' ? prev : 'error'));
+      if (!sessionReady || sessionActiveRef.current) {
+        setConnState('error');
       }
     };
   };
@@ -800,6 +818,10 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
     return () => {
       Object.values(timers).forEach((t) => window.clearTimeout(t));
       cleanupVoiceSession();
+      if (inputAudioCtxRef.current && inputAudioCtxRef.current.state !== 'closed') {
+        inputAudioCtxRef.current.close().catch(() => {});
+        inputAudioCtxRef.current = null;
+      }
       if (outputAudioCtxRef.current && outputAudioCtxRef.current.state !== 'closed') {
         outputAudioCtxRef.current.close().catch(() => {});
         outputAudioCtxRef.current = null;
@@ -839,8 +861,10 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
 
   const handleLauncherPress = () => {
     if (!isOpen) {
-      // Request mic permission SYNCHRONOUSLY as the very first call before Web Audio / state changes
+      // Call getUserMedia FIRST, then unlock input & output AudioContexts synchronously inside the tap gesture
       const micPromise = requestMicrophoneAccess();
+      ensureInputAudioContext();
+      ensureOutputAudioContext();
       setIsMinimized(false);
       sessionActiveRef.current = true;
       onToggle();
@@ -852,8 +876,10 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
   };
 
   const handleAllowMicClick = () => {
-    // Request mic FIRST synchronously inside user tap so native browser Allow dialog triggers cleanly
+    // Request mic FIRST, then unlock input & output AudioContexts synchronously inside the user tap
     const micPromise = requestMicrophoneAccess();
+    ensureInputAudioContext();
+    ensureOutputAudioContext();
     const ws = wsRef.current;
     if (connState === 'live' && ws && ws.readyState === WebSocket.OPEN) {
       const targetNonce = sessionNonceRef.current;
@@ -868,13 +894,9 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
         }
       }, 1500);
       void micPromise
-        .then((stream) => {
-          ensureOutputAudioContext();
-          return attachMicStreamToSession(stream, targetNonce);
-        })
+        .then((stream) => attachMicStreamToSession(stream, targetNonce))
         .catch((err) => {
           if (sessionNonceRef.current !== targetNonce) return;
-          ensureOutputAudioContext();
           void handleMicFailureDiagnostics(err);
         });
       return;
@@ -1022,7 +1044,13 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
           )}
 
           {/* Compact Floating Voice Orb + Equalizer Capsule */}
-          <div className="rounded-2xl bg-[#071A3D]/95 backdrop-blur-xl text-white border border-[#38BDF8]/40 px-3 py-2.5 shadow-[0_18px_42px_-10px_rgba(4,15,36,0.78)] flex flex-col gap-2">
+          <div
+            onPointerDown={() => {
+              ensureInputAudioContext();
+              ensureOutputAudioContext();
+            }}
+            className="rounded-2xl bg-[#071A3D]/95 backdrop-blur-xl text-white border border-[#38BDF8]/40 px-3 py-2.5 shadow-[0_18px_42px_-10px_rgba(4,15,36,0.78)] flex flex-col gap-2"
+          >
             <div className="flex items-center justify-between gap-2.5">
               {/* Avatar + Reactive Voice Ring */}
               <div className="relative shrink-0">
@@ -1190,11 +1218,11 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
               </div>
             </div>
 
-            {/* Compact 1-tap Allow Mic / Open Tab / Checkout Action Strip */}
-            {(showAllowMicButton || (cartSummary && cartSummary.itemCount > 0)) && (
+            {/* Compact 1-tap Allow Mic / Retry / Open Tab / Checkout Action Strip */}
+            {(showAllowMicButton || connState === 'error' || (cartSummary && cartSummary.itemCount > 0)) && (
               <div className="flex flex-wrap items-center justify-between gap-1.5 pt-1.5 border-t border-white/10">
-                {showAllowMicButton && (
-                  <div className="flex items-center gap-1.5">
+                <div className="flex items-center gap-1.5">
+                  {showAllowMicButton && (
                     <button
                       type="button"
                       onClick={handleAllowMicClick}
@@ -1203,19 +1231,29 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
                       <Mic className="w-3 h-3" />
                       <span>Allow Mic</span>
                     </button>
-                    {micDeniedInFrame && typeof window !== 'undefined' && (
-                      <a
-                        href={window.location.href}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="h-7 px-2.5 rounded-lg bg-[#087BFF] hover:bg-[#1E8BFF] text-white text-[11px] font-bold inline-flex items-center gap-1 whitespace-nowrap"
-                      >
-                        <ExternalLink className="w-3 h-3" />
-                        <span>New Tab</span>
-                      </a>
-                    )}
-                  </div>
-                )}
+                  )}
+                  {connState === 'error' && (
+                    <button
+                      type="button"
+                      onClick={handleAllowMicClick}
+                      className="h-7 px-2.5 rounded-lg bg-[#087BFF] hover:bg-[#1E8BFF] text-white text-[11px] font-bold inline-flex items-center gap-1 whitespace-nowrap"
+                    >
+                      <RefreshCw className="w-3 h-3" />
+                      <span>Retry AI</span>
+                    </button>
+                  )}
+                  {showAllowMicButton && micDeniedInFrame && typeof window !== 'undefined' && (
+                    <a
+                      href={window.location.href}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="h-7 px-2.5 rounded-lg bg-[#087BFF] hover:bg-[#1E8BFF] text-white text-[11px] font-bold inline-flex items-center gap-1 whitespace-nowrap"
+                    >
+                      <ExternalLink className="w-3 h-3" />
+                      <span>New Tab</span>
+                    </a>
+                  )}
+                </div>
 
                 {cartSummary && cartSummary.itemCount > 0 && (
                   <button
