@@ -20,6 +20,7 @@ import { SectionDivider } from './components/SectionDivider';
 import {
   AnimeAiBot,
   LiveCartSummaryPayload,
+  LivePublicStoreInfoPayload,
   VoiceWebAction,
 } from './components/AnimeAiBot';
 import type { VoiceCheckoutRequest } from './components/CartDrawer';
@@ -97,6 +98,7 @@ const WishlistDrawer = lazyWithRetry(() =>
   import('./components/WishlistDrawer').then((m) => ({ default: m.WishlistDrawer }))
 );
 import {
+  BLOG_POSTS,
   CATEGORIES,
   DEFAULT_BANNERS,
   DEFAULT_PROMO_CODES,
@@ -2010,6 +2012,17 @@ export default function App() {
     };
   }, [cartItems, totalCartCount, authUser]);
 
+  const livePublicStoreInfo = useMemo<LivePublicStoreInfoPayload>(() => {
+    return {
+      dispatchNote: siteSettings.heroDispatchText,
+      categories: categories
+        .filter((c) => c.active !== false)
+        .map((c) => ({ id: c.id, name: c.name })),
+      guides: BLOG_POSTS.map((g) => ({ title: g.title, category: g.category })),
+      appliedCoupon,
+    };
+  }, [siteSettings.heroDispatchText, categories, appliedCoupon]);
+
   // Dynamic Google SEO Metadata, Canonical Links & Schema.org JSON-LD Synchronization
   useEffect(() => {
     const pathname =
@@ -3025,6 +3038,7 @@ export default function App() {
         hasOverlayOpen={hasAnyOverlayOpen}
         activeProductId={selectedProduct?.id}
         cartSummary={liveCartSummary}
+        storeInfo={livePublicStoreInfo}
         onToggle={() => setFloatingWidget((prev) => (prev === 'ai' ? 'none' : 'ai'))}
         onClose={() => setFloatingWidget((prev) => (prev === 'ai' ? 'none' : prev))}
         onAddToCart={handleAddToCart}

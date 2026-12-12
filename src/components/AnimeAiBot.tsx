@@ -6,6 +6,7 @@ import {
   Eye,
   Mic,
   MicOff,
+  Minus,
   Package,
   ShoppingBag,
   ShoppingCart,
@@ -45,6 +46,13 @@ export interface LiveCartSummaryPayload {
   userPhone?: string;
 }
 
+export interface LivePublicStoreInfoPayload {
+  dispatchNote?: string;
+  categories?: Array<{ id: string; name: string }>;
+  guides?: Array<{ title: string; category: string }>;
+  appliedCoupon?: string | null;
+}
+
 export type VoiceWebAction =
   | { action: 'open_product'; productId: string; productName?: string }
   | { action: 'add_to_cart'; productId: string; quantity: number; productName?: string }
@@ -71,7 +79,8 @@ export type VoiceWebAction =
   | { action: 'open_tracking' }
   | { action: 'navigate_section'; target?: string }
   | { action: 'filter_category'; target?: string }
-  | { action: 'search_store'; searchQuery?: string };
+  | { action: 'search_store'; searchQuery?: string }
+  | { action: 'minimize_assistant' };
 
 type LiveConnectionState = 'idle' | 'connecting' | 'live' | 'error';
 type MicPermissionStatus =
@@ -88,6 +97,7 @@ interface AnimeAiBotProps {
   hasOverlayOpen?: boolean;
   activeProductId?: string;
   cartSummary?: LiveCartSummaryPayload;
+  storeInfo?: LivePublicStoreInfoPayload;
   onToggle: () => void;
   onClose: () => void;
   onAddToCart: (product: Product, qty: number, selectedVariant?: string) => AddToCartResult;
@@ -125,6 +135,7 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
   hasOverlayOpen = false,
   activeProductId,
   cartSummary,
+  storeInfo,
   onToggle,
   onClose,
   onAddToCart,
@@ -133,11 +144,13 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
 }) => {
   const [connState, setConnState] = useState<LiveConnectionState>('idle');
   const [micStatus, setMicStatus] = useState<MicPermissionStatus>('requesting');
+  const [micPromptStalled, setMicPromptStalled] = useState(false);
   const [micMuted, setMicMuted] = useState(false);
   const [speakerMuted, setSpeakerMuted] = useState(false);
   const [aiSpeaking, setAiSpeaking] = useState(false);
   const [searchingUi, setSearchingUi] = useState(false);
   const [micDeniedInFrame, setMicDeniedInFrame] = useState(false);
+  const [isMinimized, setIsMinimized] = useState(false);
   const [shownProductIds, setShownProductIds] = useState<string[]>([]);
   const [avatarFailed, setAvatarFailed] = useState(false);
   const [addedIds, setAddedIds] = useState<Record<string, boolean>>({});
@@ -147,6 +160,9 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
   const rootRef = useRef<HTMLDivElement>(null);
   const micPulseRingRef = useRef<HTMLSpanElement>(null);
   const addTimersRef = useRef<Record<string, number>>({});
+  const minimizeTimerRef = useRef<number | null>(null);
+  const micStallTimerRef = useRef<number | null>(null);
+  const pendingMinimizeRef = useRef(false);
 
   // Live audio / WebSocket refs
   const wsRef = useRef<WebSocket | null>(null);
@@ -164,12 +180,16 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
   const productsRef = useRef<Product[]>(products);
   const activeProductIdRef = useRef<string | undefined>(activeProductId);
   const cartSummaryRef = useRef<LiveCartSummaryPayload | undefined>(cartSummary);
+  const storeInfoRef = useRef<LivePublicStoreInfoPayload | undefined>(storeInfo);
   const onWebActionRef = useRef(onWebAction);
+  const onCloseRef = useRef(onClose);
 
   productsRef.current = products;
   activeProductIdRef.current = activeProductId;
   cartSummaryRef.current = cartSummary;
+  storeInfoRef.current = storeInfo;
   onWebActionRef.current = onWebAction;
+  onCloseRef.current = onClose;
 
   useEffect(() => {
     micMutedRef.current = micMuted;
@@ -198,7 +218,7 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
     };
   }, [isOpen]);
 
-  // Sync catalog + current product with active Live session
+  // Sync catalog + current product + public store info with active Live session
   useEffect(() => {
     const ws = wsRef.current;
     if (isOpen && ws && ws.readyState === WebSocket.OPEN) {
@@ -208,10 +228,11 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
           catalog: buildLiveCatalogPayload(products),
           activeProductId: activeProductId || '',
           cartSummary: cartSummaryRef.current,
+          storeInfo: storeInfoRef.current,
         })
       );
     }
-  }, [isOpen, products, activeProductId]);
+  }, [isOpen, products, activeProductId, storeInfo]);
 
   // Sync live cart state when items or auth update
   useEffect(() => {
@@ -246,6 +267,16 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
   const cleanupVoiceSession = () => {
     sessionActiveRef.current = false;
     sessionNonceRef.current += 1;
+    pendingMinimizeRef.current = false;
+    if (minimizeTimerRef.current) {
+      window.clearTimeout(minimizeTimerRef.current);
+      minimizeTimerRef.current = null;
+    }
+    if (micStallTimerRef.current) {
+      window.clearTimeout(micStallTimerRef.current);
+      micStallTimerRef.current = null;
+    }
+    setMicPromptStalled(false);
     stopQueuedPlayback();
 
     if (micPulseRingRef.current) {
@@ -296,6 +327,12 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
     setSearchingUi(false);
   };
 
+  const performMinimize = () => {
+    setIsMinimized(true);
+    cleanupVoiceSession();
+    onCloseRef.current();
+  };
+
   const ensureOutputAudioContext = () => {
     if (typeof window === 'undefined') return null;
     const AudioCtx =
@@ -339,6 +376,14 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
         activeOutputSourcesRef.current.delete(source);
         if (activeOutputSourcesRef.current.size === 0) {
           setAiSpeaking(false);
+          if (pendingMinimizeRef.current) {
+            if (minimizeTimerRef.current) {
+              window.clearTimeout(minimizeTimerRef.current);
+            }
+            minimizeTimerRef.current = window.setTimeout(() => {
+              performMinimize();
+            }, 220);
+          }
         }
       };
 
@@ -361,6 +406,12 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
   };
 
   const handleMicFailureDiagnostics = async (err: unknown) => {
+    if (micStallTimerRef.current) {
+      window.clearTimeout(micStallTimerRef.current);
+      micStallTimerRef.current = null;
+    }
+    setMicPromptStalled(false);
+
     const errObj = err as { name?: string; message?: string };
     const name = errObj?.name || '';
     const isEmbedded = typeof window !== 'undefined' && window.self !== window.top;
@@ -377,6 +428,14 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
       return;
     }
 
+    const docWithPolicy = document as unknown as {
+      permissionsPolicy?: { allowsFeature?: (f: string) => boolean };
+      featurePolicy?: { allowsFeature?: (f: string) => boolean };
+    };
+    const policyAllowsMic =
+      docWithPolicy.permissionsPolicy?.allowsFeature?.('microphone') ??
+      docWithPolicy.featurePolicy?.allowsFeature?.('microphone');
+
     let permState = '';
     try {
       if (navigator.permissions?.query) {
@@ -388,7 +447,7 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
     }
 
     setMicDeniedInFrame(isEmbedded);
-    if (isEmbedded && permState !== 'granted') {
+    if (isEmbedded && (policyAllowsMic === false || permState !== 'granted')) {
       setMicStatus('denied-iframe');
     } else {
       setMicStatus('denied-browser');
@@ -484,6 +543,11 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
     source.connect(processor);
     processor.connect(silentGain);
     silentGain.connect(inputCtx.destination);
+    if (micStallTimerRef.current) {
+      window.clearTimeout(micStallTimerRef.current);
+      micStallTimerRef.current = null;
+    }
+    setMicPromptStalled(false);
     setMicStatus('active');
     setMicDeniedInFrame(false);
   };
@@ -529,17 +593,29 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
     setSearchingUi(false);
     setMicMuted(false);
     micMutedRef.current = false;
+    setMicPromptStalled(false);
     setMicStatus('requesting');
     setConnState('connecting');
 
-    ensureOutputAudioContext();
+    micStallTimerRef.current = window.setTimeout(() => {
+      if (sessionNonceRef.current === myNonce) {
+        setMicPromptStalled(true);
+        if (typeof window !== 'undefined' && window.self !== window.top) {
+          setMicDeniedInFrame(true);
+        }
+      }
+    }, 1500);
 
-    // Request mic concurrently without blocking Gemini Live WebSocket activation
+    // Request mic FIRST; initialize output AudioContext only after mic settles so OS prompt focus isn't stolen
     const micPromise = preRequestedMicPromise || requestMicrophoneAccess();
     void micPromise
-      .then((micStream) => attachMicStreamToSession(micStream, myNonce))
+      .then((micStream) => {
+        ensureOutputAudioContext();
+        return attachMicStreamToSession(micStream, myNonce);
+      })
       .catch((err) => {
         if (sessionNonceRef.current !== myNonce) return;
+        ensureOutputAudioContext();
         void handleMicFailureDiagnostics(err);
       });
 
@@ -560,6 +636,7 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
           catalog: buildLiveCatalogPayload(productsRef.current),
           activeProductId: activeProductIdRef.current || '',
           cartSummary: cartSummaryRef.current,
+          storeInfo: storeInfoRef.current,
         })
       );
     };
@@ -597,6 +674,14 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
           stopQueuedPlayback();
         } else if (msg.type === 'turn_complete') {
           setSearchingUi(false);
+          if (pendingMinimizeRef.current && activeOutputSourcesRef.current.size === 0) {
+            if (minimizeTimerRef.current) {
+              window.clearTimeout(minimizeTimerRef.current);
+            }
+            minimizeTimerRef.current = window.setTimeout(() => {
+              performMinimize();
+            }, 220);
+          }
         } else if (msg.type === 'products' && Array.isArray(msg.productIds)) {
           setSearchingUi(false);
           const incomingIds = msg.productIds.filter((id) => typeof id === 'string');
@@ -663,6 +748,14 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
             onWebActionRef.current?.({ action: msg.action, target: msg.target });
           } else if (msg.action === 'search_store') {
             onWebActionRef.current?.({ action: 'search_store', searchQuery: msg.searchQuery });
+          } else if (msg.action === 'minimize_assistant') {
+            pendingMinimizeRef.current = true;
+            if (minimizeTimerRef.current) {
+              window.clearTimeout(minimizeTimerRef.current);
+            }
+            minimizeTimerRef.current = window.setTimeout(() => {
+              performMinimize();
+            }, 2600);
           }
         } else if (msg.type === 'error') {
           setConnState('error');
@@ -748,31 +841,40 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
     if (!isOpen) {
       // Request mic permission SYNCHRONOUSLY as the very first call before Web Audio / state changes
       const micPromise = requestMicrophoneAccess();
-      playTapSound();
-      ensureOutputAudioContext();
+      setIsMinimized(false);
       sessionActiveRef.current = true;
       onToggle();
       startLiveVoiceSession(micPromise);
     } else {
       playTapSound();
-      cleanupVoiceSession();
-      onClose();
+      performMinimize();
     }
   };
 
   const handleAllowMicClick = () => {
     // Request mic FIRST synchronously inside user tap so native browser Allow dialog triggers cleanly
     const micPromise = requestMicrophoneAccess();
-    playTapSound();
-    ensureOutputAudioContext();
     const ws = wsRef.current;
     if (connState === 'live' && ws && ws.readyState === WebSocket.OPEN) {
       const targetNonce = sessionNonceRef.current;
+      setMicPromptStalled(false);
       setMicStatus('requesting');
+      micStallTimerRef.current = window.setTimeout(() => {
+        if (sessionNonceRef.current === targetNonce) {
+          setMicPromptStalled(true);
+          if (typeof window !== 'undefined' && window.self !== window.top) {
+            setMicDeniedInFrame(true);
+          }
+        }
+      }, 1500);
       void micPromise
-        .then((stream) => attachMicStreamToSession(stream, targetNonce))
+        .then((stream) => {
+          ensureOutputAudioContext();
+          return attachMicStreamToSession(stream, targetNonce);
+        })
         .catch((err) => {
           if (sessionNonceRef.current !== targetNonce) return;
+          ensureOutputAudioContext();
           void handleMicFailureDiagnostics(err);
         });
       return;
@@ -822,6 +924,7 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
     micStatus === 'denied-browser' ||
     micStatus === 'no-device' ||
     micStatus === 'unsupported';
+  const showAllowMicButton = isMicUnavailable || (micStatus === 'requesting' && micPromptStalled);
 
   return (
     <div
@@ -1003,7 +1106,7 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
                 <button
                   type="button"
                   onClick={() => {
-                    if (isMicUnavailable || (connState !== 'live' && connState !== 'connecting')) {
+                    if (micStatus !== 'active' || (connState !== 'live' && connState !== 'connecting')) {
                       handleAllowMicClick();
                       return;
                     }
@@ -1012,7 +1115,7 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
                     setMicMuted((prev) => !prev);
                   }}
                   aria-label={
-                    isMicUnavailable
+                    micStatus !== 'active'
                       ? 'Allow microphone'
                       : micMuted
                       ? 'Unmute microphone'
@@ -1062,6 +1165,20 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
                   type="button"
                   onClick={() => {
                     playTapSound();
+                    performMinimize();
+                  }}
+                  aria-label="Minimize voice assistant"
+                  title="Minimize"
+                  className="w-8 h-8 rounded-full bg-white/10 hover:bg-[#38BDF8]/30 text-slate-200 hover:text-white flex items-center justify-center transition-colors"
+                >
+                  <Minus className="w-4 h-4" />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    playTapSound();
+                    setIsMinimized(false);
                     cleanupVoiceSession();
                     onClose();
                   }}
@@ -1073,10 +1190,10 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
               </div>
             </div>
 
-            {/* Compact 1-tap Allow Mic / Open Tab / Checkout Action Strip (no walls of text) */}
-            {(isMicUnavailable || (cartSummary && cartSummary.itemCount > 0)) && (
+            {/* Compact 1-tap Allow Mic / Open Tab / Checkout Action Strip */}
+            {(showAllowMicButton || (cartSummary && cartSummary.itemCount > 0)) && (
               <div className="flex flex-wrap items-center justify-between gap-1.5 pt-1.5 border-t border-white/10">
-                {isMicUnavailable && (
+                {showAllowMicButton && (
                   <div className="flex items-center gap-1.5">
                     <button
                       type="button"
@@ -1121,9 +1238,9 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
         </div>
       )}
 
-      {/* Floating Launcher + Short Idle Bubble */}
+      {/* Floating Launcher + Short Idle Bubble (hidden while explicitly minimized until clicked) */}
       <div className="relative flex items-center justify-end pointer-events-auto">
-        {!isOpen && bubbleVisible && (
+        {!isOpen && !isMinimized && bubbleVisible && (
           <button
             type="button"
             onClick={handleLauncherPress}
@@ -1143,20 +1260,24 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
           type="button"
           onClick={handleLauncherPress}
           aria-expanded={isOpen}
-          aria-label="রোবটেরা ভাই ভয়েস AI চালু করুন"
+          aria-label={isMinimized ? 'মিনিমাইজড ভয়েস AI আবার চালু করুন' : 'রোবটেরা ভাই ভয়েস AI চালু করুন'}
           className={`group relative w-12 h-12 md:w-16 md:h-16 rounded-full p-[2.5px] bg-gradient-to-br from-[#38BDF8] via-[#087BFF] to-[#7C3AED] shadow-[0_10px_24px_-6px_rgba(8,123,255,0.52)] hover:brightness-105 md:hover:-translate-y-0.5 active:scale-95 transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087BFF] focus-visible:ring-offset-2 ${
-            isOpen ? 'ring-2 ring-[#087BFF]/40' : ''
+            isOpen ? 'ring-2 ring-[#087BFF]/40' : isMinimized ? 'ring-2 ring-[#38BDF8]/65' : ''
           }`}
         >
           <span className="relative w-full h-full rounded-full overflow-hidden bg-[#071A3D] flex items-center justify-center ring-1 ring-white/80">
             {isOpen ? (
-              <X className="w-5 h-5 md:w-6 md:h-6 text-white animate-spring-pop" />
+              <Minus className="w-5 h-5 md:w-6 md:h-6 text-white animate-spring-pop" />
             ) : (
               renderAvatar('w-full h-full')
             )}
           </span>
           {!isOpen && (
-            <span className="pointer-events-none absolute -top-1 -right-1 w-4 h-4 md:w-5 md:h-5 rounded-full bg-[#071A3D] border border-[#38BDF8] text-[#38BDF8] flex items-center justify-center shadow-xs">
+            <span
+              className={`pointer-events-none absolute -top-1 -right-1 w-4 h-4 md:w-5 md:h-5 rounded-full bg-[#071A3D] border ${
+                isMinimized ? 'border-emerald-400 text-emerald-400' : 'border-[#38BDF8] text-[#38BDF8]'
+              } flex items-center justify-center shadow-xs`}
+            >
               <Mic className="w-2.5 h-2.5 md:w-3 md:h-3" />
             </span>
           )}

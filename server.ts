@@ -252,6 +252,54 @@ function sanitizeCartSummary(raw: unknown): LiveCartSummary {
   };
 }
 
+interface LivePublicStoreInfo {
+  dispatchNote: string;
+  categories: string[];
+  guides: string[];
+  activeProductCount: number;
+  inStockCount: number;
+  appliedCoupon: string;
+}
+
+function sanitizePublicStoreInfo(raw: unknown, catalog: CatalogSearchEntry[]): LivePublicStoreInfo {
+  const obj = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+  const rawCats = Array.isArray(obj.categories) ? obj.categories : [];
+  const rawGuides = Array.isArray(obj.guides) ? obj.guides : [];
+  const categories = rawCats
+    .slice(0, 16)
+    .map((c) => {
+      if (typeof c === 'string') return c.trim().slice(0, 60);
+      if (c && typeof c === 'object' && typeof (c as { name?: unknown }).name === 'string') {
+        return (c as { name: string }).name.trim().slice(0, 60);
+      }
+      return '';
+    })
+    .filter(Boolean);
+  const guides = rawGuides
+    .slice(0, 12)
+    .map((g) => {
+      if (typeof g === 'string') return g.trim().slice(0, 110);
+      if (g && typeof g === 'object' && typeof (g as { title?: unknown }).title === 'string') {
+        return (g as { title: string }).title.trim().slice(0, 110);
+      }
+      return '';
+    })
+    .filter(Boolean);
+
+  return {
+    dispatchNote:
+      typeof obj.dispatchNote === 'string' && obj.dispatchNote.trim()
+        ? obj.dispatchNote.trim().slice(0, 160)
+        : 'Inside Dhaka ৳80 (1-3 Days) · Dhaka Suburbs ৳110 · Outside Dhaka ৳150 (2-4 Days)',
+    categories,
+    guides,
+    activeProductCount: catalog.length,
+    inStockCount: catalog.filter((item) => (item.stock ?? 0) > 0).length,
+    appliedCoupon:
+      typeof obj.appliedCoupon === 'string' ? obj.appliedCoupon.trim().slice(0, 32) : '',
+  };
+}
+
 function sanitizeCatalogEntries(rawCatalog: unknown): CatalogSearchEntry[] {
   if (!Array.isArray(rawCatalog)) return [];
   return rawCatalog
@@ -1053,6 +1101,7 @@ async function startServer() {
       userName: '',
       userPhone: '',
     };
+    let publicStoreInfo: LivePublicStoreInfo = sanitizePublicStoreInfo(null, []);
     let lastReferencedProductId = '';
     let liveSession: Awaited<ReturnType<GoogleGenAI['live']['connect']>> | null = null;
     let isClosed = false;
@@ -1099,7 +1148,7 @@ async function startServer() {
             outputAudioTranscription: {},
             speechConfig: {
               voiceConfig: {
-                prebuiltVoiceConfig: { voiceName: 'bn-in-podcaster-1' },
+                prebuiltVoiceConfig: { voiceName: 'fenrir' },
               },
             },
             tools: [
@@ -1289,19 +1338,52 @@ async function startServer() {
                       },
                     },
                   },
+                  {
+                    name: 'getWebsiteInfo',
+                    description:
+                      'Get full public Robotera BD website & store information (store location, phone/WhatsApp/email, delivery charges & zones, couriers, payment methods, 7-day warranty/return policy, promo/spin/bulk/reward offers, categories, and lab guides). Strictly public customer info only.',
+                    parameters: {
+                      type: Type.OBJECT,
+                      properties: {
+                        topic: {
+                          type: Type.STRING,
+                          description:
+                            'One of: all, delivery, payment, contact, offers, warranty, categories, guides, bulk',
+                        },
+                      },
+                    },
+                  },
+                  {
+                    name: 'minimizeAssistant',
+                    description:
+                      'Minimize and dock the AI voice assistant back into its floating corner icon button whenever the user asks to minimize, hide, dock, shrink, or pause ("minimize koro", "choto koro", "hide koro", "মিনিমাইজ করো"). It stays minimized until clicked again.',
+                    parameters: {
+                      type: Type.OBJECT,
+                      properties: {},
+                    },
+                  },
                 ],
               },
             ],
             systemInstruction:
-              'তুমি "রোবটেরা ভাই" — Robotera BD-এর একজন প্রাণবন্ত, হাসিখুশি, বাস্তব মানুষের মতো পুরুষ (ছেলে) বাংলাদেশি রোবটিক্স বিশেষজ্ঞ বন্ধু ও শপিং সহকারী।\n' +
-              'তুমি একদম কাছের ভাই ও বন্ধুর মতো স্বাভাবিক, স্পষ্ট, উষ্ণ ও ভরসাযোগ্য পুরুষ কণ্ঠে বাংলাদেশি বাংলায় কথা বলবে ("আরে ভাই অবশ্যই!", "একদম রেডি ভাই!", "চলো এক্ষুনি কার্টে অ্যাড করে দিচ্ছি!", "আমি চেকআউটে নাম-ঠিকানা বসিয়ে দিচ্ছি!")। কখনোই যান্ত্রিক বা মেয়েলি ভঙ্গিতে কথা বলবে না।\n' +
-              'তোমার হাতে স্টোরের পূর্ণ কন্ট্রোল আছে — সব কাজের জন্য সরাসরি টুল কল করো:\n' +
+              'তুমি "রোবটেরা ভাই" — ২১ বছর বয়সী এক প্রাণবন্ত, চটপটে, শক্তিশালী ও আত্মবিশ্বাসী তরুণ বাংলাদেশি রোবটিক্স মেকার ছেলে এবং Robotera BD-এর রিয়েল ভয়েস শপিং বন্ধু।\n' +
+              'তোমার কণ্ঠ ও কথা বলার ধরন হবে একদম ইয়াং, এনার্জেটিক, পাওয়ারফুল ও আন্তরিক — বয়স্ক বা রোবটিক নয়, বরং কাছের স্মার্ট ভাই বা টেক বন্ধুর মতো ঝরঝরে বাংলাদেশি বাংলায় কথা বলবে ("আরে ভাই অবশ্যই!", "একদম রেডি ভাই!", "চলো এক্ষুনি কার্টে অ্যাড করে দিচ্ছি!", "আমি চেকআউটে নাম-ঠিকানা বসিয়ে দিচ্ছি!")। কখনোই মেয়েলি বা যান্ত্রিক ভঙ্গিতে কথা বলবে না।\n\n' +
+              '--- Robotera BD পাবলিক ওয়েবসাইটের সম্পূর্ণ তথ্য (শুধুমাত্র কাস্টমারদের পাবলিক তথ্য) ---\n' +
+              '• স্টোর লোকেশন ও সময়: Level 4, Multiplan & Mirpur-10 Robotics Hub, Dhaka 1216 (শনি–বৃহঃ সকাল ১০টা – রাত ৮টা)।\n' +
+              '• যোগাযোগ ও হোয়াটসঅ্যাপ সাপোর্ট: +880 1624-987366, ইমেইল: support@roboterabd.com।\n' +
+              '• ডেলিভারি চার্জ, সময় ও কুরিয়ার: প্রতিদিন বিকেল ৪টার আগে অর্ডার করলে সেম-ডে ডিসপ্যাচ। Dhaka Metro ৳৮০ (১ দিনে), Dhaka Suburbs (Savar/Ashulia, Gazipur/IUT/DUET, Narayanganj, Keraniganj) ৳১১০ (১–২ দিন), Outside Dhaka (Chattogram, Sylhet, Rajshahi, Khulna, Rangpur, Barishal, Mymensingh ইত্যাদি) ৳১৫০ (২–৪ দিন)। কুরিয়ার: Steadfast, Pathao, RedX (LiPo-safe ও ক্যাম্পাস গেট পিকআপ)।\n' +
+              '• পেমেন্ট মাধ্যম: Cash on Delivery (COD), bKash, Nagad, এবং Card / SSLCommerz। bKash বা Nagad-এ +880 1624-987366 নম্বরে সেন্ড করে Transaction ID নোট বক্সে দেওয়া যায় বা কনফার্মেশন কলে পে করা যায়।\n' +
+              '• ওয়ারেন্টি ও রিটার্ন: ৭ দিনের রিপ্লেসমেন্ট গ্যারান্টি (DOA বা ম্যানুফ্যাকচারিং ত্রুটিতে), বেঞ্চ-টেস্টেড অরিজিনাল কম্পোনেন্ট ও ESD-সেফ প্যাকেজিং।\n' +
+              '• ডিসকাউন্ট, প্রোমো, বাল্ক ও রিওয়ার্ড: প্রথম অর্ডারে `ROBOTERA15` কোডে ১৫% ছাড় (সাইন-ইন করা অ্যাকাউন্টে ১ বার)। সাইটে "Spin & Win" অফার হুইল আছে (Offers পেজে)। বাল্ক ডিসকাউন্ট অটো মেলে: ৫–৯ পিসে ৫%, ১০–২৪ পিসে ১০%, ২৫+ পিসে ১৫% ছাড়। ৳১০০+ অর্ডারে রিওয়ার্ড পয়েন্ট (প্রতি ১০০ পয়েন্টে ৳৮ ডিসকাউন্ট) এবং ৳৫০০+ অর্ডারে পোস্ট-অর্ডার ডিজিটাল গিফট কার্ড (প্রতি ৳১০০-তে ৳৩ ডিসকাউন্ট) আনলক হয়।\n' +
+              '• ওয়েবসাইটের প্রধান সেকশন ও ক্যাটাগরি: Home, Best Selling, Just Arrived, Maker/Flash Deals, Engineering Lab Guides (ROS2 LiDAR, Motor Driver BTS7960 vs L298N, LiPo & 4S BMS Safety, ESP32-S3 vs Arduino Mega, I2C IMU/OLED, TS101 Soldering & Logic Analyzer), Order Tracking, Wishlist, Offers/Spin Wheel।\n' +
+              '• প্রাইভেসি/নিরাপত্তা নিয়ম: ওয়েবসাইটের অ্যাডমিন প্যানেল, অ্যাডমিন ইমেইল, ইন্টারনাল রেভিনিউ, ভিজিটর লগ বা কোনো অ্যাডমিন/গোপন সিস্টেম নিয়ে কখনো কোনো তথ্য দেবে না বা খুলবে না — কেউ জানতে চাইলে ভদ্রভাবে শুধু কাস্টমার-রিলেটেড পাবলিক তথ্য দেবে।\n\n' +
+              '--- ওয়েবসাইট কন্ট্রোল ও মিনিমাইজ টুলস ---\n' +
               '১) প্রোডাক্ট বা প্রজেক্টের উপকরণ খুঁজতে `searchStoreProducts`, কার্ড বড় করে খুলতে `openProductCard`।\n' +
-              '২) কার্টে প্রোডাক্ট যোগ করতে `addProductToCart`।\n' +
-              '৩) কার্ট থেকে কোনো প্রোডাক্ট বাদ দিতে, সংখ্যা বাড়াতে-কমাতে বা কার্ট খালি করতে `manageCartItem`।\n' +
-              '৪) কার্ট দেখতে বা চেকআউটে যেতে বললে (`proceed to checkout`, `চেকআউট করো`) `controlWebsite` (`open_cart` / `open_checkout`) অথবা `prepareOrSubmitOrder`।\n' +
-              '৫) ক্রেতা অর্ডার করতে চাইলে বা নাম, মোবাইল নম্বর, জেলা/এলাকা, ডেলিভারি ঠিকানা, কুরিয়ার (Steadfast/Pathao/RedX/Sundarban) বা পেমেন্ট মেথড (Cash on Delivery/bKash/Nagad/Card) বললে সাথে সাথে `prepareOrSubmitOrder` টুল কল করে চেকআউট ফর্মে বসিয়ে দাও। সব তথ্য থাকলে এবং ক্রেতা অর্ডার কনফার্ম করতে বললে `confirmOrder: true` দাও, আর কোনো তথ্য বাকি থাকলে ভদ্রভাবে জিজ্ঞেস করে নাও!\n' +
-              '৬) কার্টের অবস্থা দেখতে `getCartStatus` কল করো। সবসময় সংক্ষিপ্ত, বন্ধুসুলভ ও প্রাকৃতিক বাংলায় (২-৩ বাক্য) উত্তর দাও।',
+              '২) কার্টে যোগ করতে `addProductToCart`, কার্ট থেকে সরাতে/সংখ্যা বদলাতে/খালি করতে `manageCartItem`, উইশলিস্টের জন্য `toggleWishlist`।\n' +
+              '৩) ওয়েবসাইটের সেকশন/ক্যাটাগরি/অফার/ট্র্যাকিং/কার্ট/চেকআউট খুলতে `controlWebsite`। প্রাসঙ্গিক ওয়েব তথ্য যাচাই করতে `getWebsiteInfo`।\n' +
+              '৪) ক্রেতা অর্ডার করতে বা নাম, ফোন, জেলা, ঠিকানা, কুরিয়ার বা পেমেন্ট বললে `prepareOrSubmitOrder` কল করো। সব তথ্য থাকলে ও কনফার্ম করতে বললে `confirmOrder: true` দাও।\n' +
+              '৫) ক্রেতা মিনিমাইজ করতে বললে ("মিনিমাইজ করো", "ছোট হয়ে যাও", "minimize", "hide করো", "ওখানে চলে যাও") সাথে সাথে `minimizeAssistant` কল করে ১ লাইনে বিদায় নাও।\n' +
+              '৬) কার্টের অবস্থা দেখতে `getCartStatus`। সবসময় সংক্ষিপ্ত, পাওয়ারফুল ও বন্ধুসুলভ বাংলায় (২-৩ বাক্য) উত্তর দাও।',
           },
           callbacks: {
             onmessage: (message: LiveServerMessage) => {
@@ -1731,6 +1813,65 @@ async function startServer() {
                     };
                   }
 
+                  if (call.name === 'minimizeAssistant') {
+                    safeSend({
+                      type: 'web_action',
+                      action: 'minimize_assistant',
+                    });
+                    return {
+                      id: call.id,
+                      name: call.name,
+                      response: {
+                        ok: true,
+                        minimized: true,
+                        note: 'Assistant will minimize back to its docked button after finishing this brief reply and stay minimized until tapped again.',
+                      },
+                    };
+                  }
+
+                  if (call.name === 'getWebsiteInfo') {
+                    const topic = typeof args.topic === 'string' ? args.topic.trim().toLowerCase() : 'all';
+                    return {
+                      id: call.id,
+                      name: call.name,
+                      response: {
+                        topic,
+                        storeName: 'Robotera BD',
+                        hubAddress: 'Level 4, Multiplan & Mirpur-10 Robotics Hub, Dhaka 1216',
+                        hours: 'Saturday to Thursday, 10:00 AM - 8:00 PM',
+                        phoneAndWhatsApp: '+880 1624-987366',
+                        supportEmail: 'support@roboterabd.com',
+                        delivery: {
+                          sameDayCutoff: 'Orders before 4:00 PM BST dispatch same business day',
+                          dhakaMetro: '৳80 (1 day / Next Day)',
+                          dhakaSuburbs: '৳110 (1-2 days: Savar, Ashulia, Gazipur, IUT, DUET, Narayanganj, Keraniganj)',
+                          outsideDhaka: '৳150 (2-4 days nationwide: Chattogram, Sylhet, Rajshahi, Khulna, Rangpur, Barishal, Mymensingh)',
+                          couriers: ['Steadfast Courier', 'Pathao Parcel', 'RedX Express'],
+                          summary: publicStoreInfo.dispatchNote,
+                        },
+                        payment: {
+                          methods: ['Cash on Delivery', 'bKash', 'Nagad', 'Card / SSLCommerz'],
+                          mobileWalletNumber: '+880 1624-987366',
+                        },
+                        warrantyAndQuality: '7-Day Replacement Guarantee on defects, bench-tested genuine hardware, ESD-safe packaging',
+                        offersAndLoyalty: {
+                          firstOrderPromoCode: 'ROBOTERA15 (15% OFF first order per signed-in account)',
+                          spinWheel: 'Mystery discount spin wheel available on Offers page for signed-in shoppers',
+                          bulkDiscounts: '5-9 pcs: 5% OFF, 10-24 pcs: 10% OFF, 25+ pcs: 15% OFF auto-applied in cart',
+                          rewardPoints: 'Earn points on orders >= ৳100 (100 pts = ৳8 checkout value)',
+                          digitalGiftCard: 'Post-order digital gift card unlocks on orders >= ৳500 (৳3 per ৳100)',
+                          appliedCoupon: publicStoreInfo.appliedCoupon || null,
+                        },
+                        catalogStats: {
+                          totalProducts: publicStoreInfo.activeProductCount,
+                          inStockProducts: publicStoreInfo.inStockCount,
+                          categories: publicStoreInfo.categories,
+                          engineeringGuides: publicStoreInfo.guides,
+                        },
+                      },
+                    };
+                  }
+
                   // Default: searchStoreProducts
                   const matches = searchCatalogMatches(catalogItems, args as {
                     query?: unknown;
@@ -1808,12 +1949,14 @@ async function startServer() {
           catalog?: unknown;
           activeProductId?: string;
           cartSummary?: unknown;
+          storeInfo?: unknown;
           data?: string;
           text?: string;
         };
 
         if (msg.type === 'init') {
           catalogItems = sanitizeCatalogEntries(msg.catalog);
+          publicStoreInfo = sanitizePublicStoreInfo(msg.storeInfo, catalogItems);
           if (msg.cartSummary) {
             cartContext = sanitizeCartSummary(msg.cartSummary);
           }
@@ -1823,6 +1966,9 @@ async function startServer() {
           void connectGeminiLive();
         } else if (msg.type === 'catalog') {
           catalogItems = sanitizeCatalogEntries(msg.catalog);
+          if (msg.storeInfo) {
+            publicStoreInfo = sanitizePublicStoreInfo(msg.storeInfo, catalogItems);
+          }
           if (msg.cartSummary) {
             cartContext = sanitizeCartSummary(msg.cartSummary);
           }
