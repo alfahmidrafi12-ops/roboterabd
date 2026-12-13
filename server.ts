@@ -66,7 +66,7 @@ const PRODUCTION_CSP = [
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "font-src 'self' data: https://fonts.gstatic.com",
   "img-src 'self' data: blob: https:",
-  "media-src 'self' blob: https:",
+  "media-src 'self' data: blob: https:",
   "connect-src 'self' ws: wss: https://*.googleapis.com https://*.firebaseio.com https://*.firebaseapp.com wss://*.firebaseio.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com https://www.google.com https://www.recaptcha.net https://api.ipify.org https://ipinfo.io https://www.cloudflare.com https://ipwho.is https://free.freeipapi.com https://get.geojs.io https://ipapi.co https://photon.komoot.io",
   "frame-src 'self' https://*.firebaseapp.com https://accounts.google.com https://www.google.com https://www.recaptcha.net https://www.youtube-nocookie.com https://www.youtube.com https://player.vimeo.com https://drive.google.com https://www.loom.com https://streamable.com",
   "worker-src 'self' blob:",
@@ -411,7 +411,7 @@ async function startServer() {
   });
 
   app.post('/api/search-by-image', async (req, res) => {
-    const apiKey = process.env.GEMINI_API_KEY?.trim();
+    const apiKey = (process.env.GEMINI_API_KEY || process.env.API_KEY)?.trim();
     if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
       res.status(503).json({
         error: 'Photo search is not configured yet. Please set GEMINI_API_KEY in Settings > Secrets.',
@@ -588,7 +588,7 @@ async function startServer() {
   });
 
   app.post('/api/ai-assistant', async (req, res) => {
-    const apiKey = process.env.GEMINI_API_KEY?.trim();
+    const apiKey = (process.env.GEMINI_API_KEY || process.env.API_KEY)?.trim();
     if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
       res.status(503).json({
         error: 'AI অ্যাসিস্ট্যান্ট এখন কনফিগার করা নেই। দয়া করে Settings > Secrets-এ GEMINI_API_KEY যোগ করুন।',
@@ -855,7 +855,7 @@ async function startServer() {
   });
 
   app.post('/api/ai-voice-transcribe', async (req, res) => {
-    const apiKey = process.env.GEMINI_API_KEY?.trim();
+    const apiKey = (process.env.GEMINI_API_KEY || process.env.API_KEY)?.trim();
     if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
       res.status(503).json({
         error: 'ভয়েস সার্চের জন্য Settings > Secrets-এ GEMINI_API_KEY প্রয়োজন।',
@@ -945,7 +945,7 @@ async function startServer() {
   });
 
   app.post('/api/ai-tts', async (req, res) => {
-    const apiKey = process.env.GEMINI_API_KEY?.trim();
+    const apiKey = (process.env.GEMINI_API_KEY || process.env.API_KEY)?.trim();
     if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
       res.status(503).json({
         error: 'ভয়েস আউটপুটের জন্য Settings > Secrets-এ GEMINI_API_KEY প্রয়োজন।',
@@ -1131,7 +1131,7 @@ async function startServer() {
   });
 
   liveWss.on('connection', (clientWs: WebSocket) => {
-    const apiKey = process.env.GEMINI_API_KEY?.trim();
+    const apiKey = (process.env.GEMINI_API_KEY || process.env.API_KEY)?.trim();
     if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
       clientWs.send(
         JSON.stringify({

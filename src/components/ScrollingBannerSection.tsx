@@ -253,7 +253,7 @@ export const ScrollingBannerSection: React.FC<ScrollingBannerSectionProps> = ({
                   type="button"
                   onClick={handleBannerActivate}
                   aria-label={`${activeBanner.title} — ${activeBanner.ctaLabel}`}
-                  className="relative z-10 w-full min-h-[154px] px-4 pb-9 pt-3.5 flex items-center justify-between gap-2.5 text-left focus:outline-none"
+                  className="relative z-10 w-full min-h-[154px] px-4 py-3.5 flex items-center justify-between gap-2.5 text-left focus:outline-none"
                 >
                   <div
                     key={`mob-ban-txt-${cycleKey}-${activeBanner.id}`}
@@ -288,29 +288,6 @@ export const ScrollingBannerSection: React.FC<ScrollingBannerSectionProps> = ({
               </>
             )}
 
-            {count > 1 && (
-              <div className="absolute bottom-2 left-1/2 -translate-x-1/2 z-20 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#050E20]/75 backdrop-blur-sm border border-white/10">
-                {activeBanners.map((banner, idx) => {
-                  const isActive = idx === activeIndex;
-                  return (
-                    <button
-                      key={banner.id}
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        playStepTickSound(idx > activeIndex);
-                        advanceTo(idx);
-                      }}
-                      aria-label={`View campaign ${idx + 1}: ${banner.title}`}
-                      aria-current={isActive ? 'true' : undefined}
-                      className={`h-1.5 rounded-full transition-all duration-200 ${
-                        isActive ? 'w-5 bg-white' : 'w-1.5 bg-white/40'
-                      }`}
-                    />
-                  );
-                })}
-              </div>
-            )}
           </div>
         )}
       </div>
@@ -385,7 +362,7 @@ export const ScrollingBannerSection: React.FC<ScrollingBannerSectionProps> = ({
                     type="button"
                     onClick={handleBannerActivate}
                     aria-label={`${activeBanner.title} — ${activeBanner.ctaLabel}`}
-                    className="relative z-10 w-full px-8 lg:px-11 py-8 pb-12 flex items-center justify-between gap-8 text-left focus:outline-none cursor-pointer"
+                    className="relative z-10 w-full px-8 lg:px-11 py-8 flex items-center justify-between gap-8 text-left focus:outline-none cursor-pointer"
                   >
                     <div
                       key={`desk-ban-txt-${cycleKey}-${activeBanner.id}`}
@@ -452,29 +429,6 @@ export const ScrollingBannerSection: React.FC<ScrollingBannerSectionProps> = ({
                 >
                   <ChevronRight className="w-4 h-4" />
                 </button>
-
-                {/* Bottom Centered Floating Dots Pill */}
-                <div className="absolute bottom-3.5 left-1/2 -translate-x-1/2 z-20 inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-[#050E20]/75 backdrop-blur-md border border-white/10">
-                  {activeBanners.map((banner, idx) => {
-                    const isActive = idx === activeIndex;
-                    return (
-                      <button
-                        key={banner.id}
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          playStepTickSound(idx > activeIndex);
-                          advanceTo(idx);
-                        }}
-                        aria-label={`View campaign ${idx + 1}: ${banner.title}`}
-                        aria-current={isActive ? 'true' : undefined}
-                        className={`h-1.5 rounded-full transition-all duration-200 cursor-pointer ${
-                          isActive ? 'w-6 bg-white' : 'w-1.5 bg-white/40 hover:bg-white/70'
-                        }`}
-                      />
-                    );
-                  })}
-                </div>
               </>
             )}
           </div>

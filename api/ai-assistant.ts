@@ -33,7 +33,7 @@ export default async function handler(req: VercelReq, res: VercelRes): Promise<v
     return;
   }
 
-  const apiKey = process.env.GEMINI_API_KEY?.trim();
+  const apiKey = (process.env.GEMINI_API_KEY || process.env.API_KEY)?.trim();
   if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
     res.status(503).json({
       error: 'AI অ্যাসিস্ট্যান্ট এখন কনফিগার করা নেই। GEMINI_API_KEY সেট করুন।',

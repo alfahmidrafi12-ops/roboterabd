@@ -34,7 +34,7 @@ export default async function handler(req: VercelReq, res: VercelRes): Promise<v
     return;
   }
 
-  const apiKey = process.env.GEMINI_API_KEY?.trim();
+  const apiKey = (process.env.GEMINI_API_KEY || process.env.API_KEY)?.trim();
   if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
     res.status(503).json({
       error: 'Photo search is not configured yet. Please set GEMINI_API_KEY.',
