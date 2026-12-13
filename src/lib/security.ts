@@ -150,6 +150,7 @@ export function reconcileCartItemsWithCatalog(
   }
 
   const sanitized: CartItem[] = [];
+  const usedQtyByProdId = new Map<string, number>();
   for (const entry of rawItems.slice(0, 50)) {
     if (!entry || typeof entry !== 'object') continue;
     const rawItem = entry as Partial<CartItem>;
@@ -168,7 +169,15 @@ export function reconcileCartItemsWithCatalog(
     const live = productMap.get(prodId);
     if (!live) continue;
 
-    const clampedQty = live.stock > 0 ? Math.min(boundedQty, live.stock) : boundedQty;
+    let clampedQty = boundedQty;
+    if (live.stock > 0) {
+      const alreadyUsed = usedQtyByProdId.get(prodId) ?? 0;
+      const remaining = Math.max(0, live.stock - alreadyUsed);
+      if (remaining <= 0) continue;
+      clampedQty = Math.min(boundedQty, remaining);
+      usedQtyByProdId.set(prodId, alreadyUsed + clampedQty);
+    }
+
     const resolved = resolveCanonicalCartItemPrice(
       live,
       typeof rawItem.product?.price === 'number' ? rawItem.product.price : undefined,

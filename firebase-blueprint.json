@@ -46,6 +46,7 @@
         "shortDesc": { "type": "string", "minLength": 1, "maxLength": 600 },
         "specs": { "type": "array" },
         "variants": { "type": "array" },
+        "lastStockOrderId": { "type": "string", "minLength": 1, "maxLength": 40, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["id", "sku", "name", "category", "categoryLabel", "price", "rating", "reviews", "stock", "artwork", "shortDesc", "specs", "updatedAt"]

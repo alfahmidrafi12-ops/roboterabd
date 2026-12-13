@@ -27,6 +27,7 @@ interface CategoryPageViewProps {
   onToggleWishlist: (productId: string) => void;
   onToggleCompare?: (productId: string) => void;
   onAddToCart: (product: Product, quantity: number, variant?: string) => AddToCartResult | void;
+  onBuyNow?: (product: Product, quantity: number, variant?: string) => void;
   onOpenDetail: (product: Product) => void;
   onRequestRestockAlert?: (product: Product) => void;
 }
@@ -45,6 +46,7 @@ export const CategoryPageView: React.FC<CategoryPageViewProps> = ({
   onToggleWishlist,
   onToggleCompare,
   onAddToCart,
+  onBuyNow,
   onOpenDetail,
   onRequestRestockAlert,
 }) => {
@@ -210,6 +212,7 @@ export const CategoryPageView: React.FC<CategoryPageViewProps> = ({
                 onToggleWishlist={onToggleWishlist}
                 onToggleCompare={onToggleCompare}
                 onAddToCart={onAddToCart}
+                onBuyNow={onBuyNow}
                 onOpenDetail={onOpenDetail}
                 onRequestRestockAlert={onRequestRestockAlert}
               />

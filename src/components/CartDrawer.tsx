@@ -30,23 +30,19 @@ import {
 } from '../lib/makerTools';
 import { trackVisitorVisit } from '../lib/visitorTracker';
 import {
-  calculateOrderRewardPoints,
-  calculateRewardValueBdt,
   checkSpinVoucherOwnershipStatus,
   checkUserPromoRedemption,
   createOrderInFirestore,
+  extractReadableOrderError,
   formatPhoneForCheckoutInput,
-  MIN_ORDER_FOR_REWARD_BDT,
   MIN_REWARD_REDEEM_POINTS,
   normalizePromoCodeString,
   REWARD_BDT_PER_100_POINTS,
 } from '../lib/firebase';
 import {
-  calculateGiftCardDiscount,
   downloadGiftCardPng,
   generateGiftCardReward,
   markGiftCardRedeemed,
-  MIN_GIFT_CARD_SPEND,
   saveGiftCard,
 } from '../lib/giftCard';
 import {
@@ -118,7 +114,10 @@ interface CartDrawerProps {
   onSelectProduct?: (product: Product) => void;
   onApplyCoupon: (code: string | null) => void;
   onClearCart: () => void;
-  onOrderCreated?: (orderId: string) => void;
+  onOrderCreated?: (
+    orderId: string,
+    orderedItems?: Array<{ productId: string; quantity: number }>
+  ) => void;
   onGiftCardIssued?: (
     card: GiftCardReward | null,
     redeemedCode?: string,
@@ -133,9 +132,9 @@ function isValidBdPhone(raw: string): boolean {
 }
 
 const DISPATCH_STAGES = [
-  'Verifying Dhaka inventory & stock count',
-  'Assigning ESD packaging & lab QC slot',
-  'Generating live Firestore tracking waybill',
+  'Checking inventory',
+  'Confirming order',
+  'Preparing tracking',
 ];
 
 export const CartDrawer: React.FC<CartDrawerProps> = ({
@@ -521,26 +520,28 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
     bulkDiscount + kitBundleDiscount + cappedPromoOrGiftDiscount + rewardDiscount
   );
   const discountedSubtotal = Math.max(0, subtotal - discount);
-  const giftCardPreview = calculateGiftCardDiscount(discountedSubtotal);
-  const earnedPointsPreview = calculateOrderRewardPoints({
-    items: items.map((item) => ({
-      productId: item.product.id,
-      sku: item.product.sku,
-      name: item.product.name,
-      price: item.product.price,
-      quantity: item.quantity,
-      variant: item.variant,
-    })),
-    subtotal,
-    discount,
-  });
-  const remainingForReward = Math.max(0, MIN_ORDER_FOR_REWARD_BDT - discountedSubtotal);
   const deliveryQuote = getZoneDeliveryQuote(district, courierPartner);
-  const estimatedDeliveryWindow = deliveryQuote.etaWindowLabel;
   const deliveryFee = items.length > 0 ? deliveryQuote.fee : 0;
   const total = discountedSubtotal + deliveryFee;
 
+  const cartQtyByProductId = new Map<string, number>();
+  for (const item of items) {
+    cartQtyByProductId.set(
+      item.product.id,
+      (cartQtyByProductId.get(item.product.id) ?? 0) + item.quantity
+    );
+  }
+  const overStockProductIds = new Set<string>();
+  for (const item of items) {
+    if (
+      item.product.stock > 0 &&
+      (cartQtyByProductId.get(item.product.id) ?? 0) > item.product.stock
+    ) {
+      overStockProductIds.add(item.product.id);
+    }
+  }
   const hasOutOfStockInCart = items.some((item) => item.product.stock <= 0);
+  const hasStockConflictInCart = hasOutOfStockInCart || overStockProductIds.size > 0;
 
   const stepIndex = step === 'cart' ? 0 : step === 'checkout' ? 1 : 2;
   const stepBarPct = step === 'cart' ? 33 : step === 'checkout' ? 68 : 100;
@@ -713,9 +714,13 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
       setCheckoutError('Please provide your full street / campus delivery address.');
       return;
     }
-    if (hasOutOfStockInCart) {
+    if (hasStockConflictInCart) {
       playErrorSound();
-      setCheckoutError('Please remove out-of-stock items before placing your order.');
+      setCheckoutError(
+        hasOutOfStockInCart
+          ? 'Please remove out-of-stock items before placing your order.'
+          : 'Some items in your cart exceed available stock.'
+      );
       return;
     }
 
@@ -825,7 +830,10 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
       if (effectiveCoupon) {
         onApplyCoupon(null);
       }
-      onOrderCreated?.(orderNumber);
+      onOrderCreated?.(
+        orderNumber,
+        items.map((item) => ({ productId: item.product.id, quantity: item.quantity }))
+      );
       onClearCart();
 
       // Auto-prepare A4 PDF receipt + scannable QR immediately and trigger automatic download
@@ -854,11 +862,23 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
     } catch (err) {
       console.error('Order submission error:', err);
       playErrorSound();
-      const errMsg = err instanceof Error ? err.message : String(err);
-      if (effectiveCoupon && errMsg.toLowerCase().includes('permission')) {
+      const readableMsg = extractReadableOrderError(err);
+      const lowerMsg = readableMsg.toLowerCase();
+      if (effectiveCoupon && lowerMsg.includes('permission')) {
         setCheckoutError(
-          `Promo code ${effectiveCoupon} has already been used by this account or Gmail address (1 use limit). Please remove the promo code or switch accounts.`
+          `Promo code ${effectiveCoupon} has already been used by this account or Gmail address (1 use limit). Please remove it or switch accounts.`
         );
+      } else if (
+        lowerMsg.includes('out of stock') ||
+        lowerMsg.includes('available in stock') ||
+        lowerMsg.includes('longer available') ||
+        lowerMsg.includes('promo code') ||
+        lowerMsg.includes('gift card') ||
+        lowerMsg.includes('reward') ||
+        lowerMsg.includes('authentication') ||
+        lowerMsg.includes('cart is empty')
+      ) {
+        setCheckoutError(readableMsg);
       } else {
         setCheckoutError('Could not submit order. Please check your details and try again.');
       }
@@ -1152,8 +1172,8 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
               </div>
             </div>
 
-            {/* Post-Order Holographic Digital Gift Card (Orders >= ৳500 · ৳3 per ৳100) */}
-            {issuedGiftCard ? (
+            {/* Earned Digital Gift Card (when unlocked) */}
+            {issuedGiftCard && (
               <DigitalGiftCard
                 card={issuedGiftCard}
                 copied={copiedGiftCode}
@@ -1161,19 +1181,6 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                 onDownload={downloadGiftCardPng}
                 variant="receipt"
               />
-            ) : (
-              <div
-                className="animate-cart-enter rounded-xl border border-slate-200 bg-[#F8FAFC] px-4 py-3 flex items-center gap-3 text-xs text-[#475569]"
-                style={{ animationDelay: '200ms' }}
-              >
-                <div className="w-8 h-8 rounded-lg bg-white border border-slate-200 flex items-center justify-center text-[#0866F5] shrink-0">
-                  <Gift className="w-4 h-4" />
-                </div>
-                <p className="leading-snug">
-                  Digital Gift Cards (<strong className="text-[#071A3B]">৳3 discount per ৳100</strong>) unlock on orders of{' '}
-                  <strong className="font-mono text-[#071A3B]">৳{MIN_GIFT_CARD_SPEND}+</strong> eligible hardware spend.
-                </p>
-              </div>
             )}
 
             <div
@@ -1300,15 +1307,6 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                 Continue Shopping
               </button>
             </div>
-
-            <button
-              type="button"
-              onClick={handlePrintA4Sheet}
-              className="w-full h-9 rounded-xl border border-slate-200 hover:bg-[#F5F8FC] text-xs font-semibold text-[#64748B] inline-flex items-center justify-center gap-1.5 transition-colors"
-            >
-              <Printer className="w-3.5 h-3.5" />
-              <span>Print A4 Receipt Sheet</span>
-            </button>
           </div>
         ) : items.length === 0 ? (
           <div className="flex-1 flex flex-col items-center justify-center text-center px-6 py-10 bg-white">
@@ -1354,7 +1352,9 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
               <div className="space-y-3">
                 {items.map((item, idx) => {
                   const outOfStock = item.product.stock <= 0;
-                  const atStockLimit = item.quantity >= item.product.stock;
+                  const totalForProd = cartQtyByProductId.get(item.product.id) ?? item.quantity;
+                  const overStock = !outOfStock && totalForProd > item.product.stock;
+                  const atStockLimit = outOfStock || totalForProd >= item.product.stock;
                   return (
                     <div
                       key={`${item.product.id}-${item.variant ?? ''}`}
@@ -1394,7 +1394,12 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                         )}
                         {outOfStock && (
                           <p className="text-[11px] text-red-600 font-semibold mt-0.5">
-                            Currently out of stock — remove to checkout
+                            Out of Stock — remove to checkout
+                          </p>
+                        )}
+                        {overStock && (
+                          <p className="text-[11px] text-red-600 font-semibold mt-0.5">
+                            Only {item.product.stock} in stock — reduce quantity
                           </p>
                         )}
 
@@ -1650,7 +1655,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
 
               <button
                 type="button"
-                disabled={hasOutOfStockInCart}
+                disabled={hasStockConflictInCart}
                 onClick={() => {
                   playTapSound();
                   setStep('checkout');
@@ -1659,28 +1664,29 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
               >
                 <span>
                   {hasOutOfStockInCart
-                    ? 'Remove Unavailable Items'
+                    ? 'Remove Out-of-Stock Items'
+                    : hasStockConflictInCart
+                    ? 'Adjust Exceeding Quantities'
                     : 'Proceed to Checkout'}
                 </span>
-                {!hasOutOfStockInCart && (
+                {!hasStockConflictInCart && (
                   <ArrowRight className="w-4 h-4 transition-transform duration-200 group-hover:translate-x-0.5" />
                 )}
               </button>
             </div>
           </>
         ) : !user ? (
-          /* Mandatory Account Sign-In Gate Before Ordering */
+          /* Sign-In Gate Before Ordering */
           <div className="animate-pop-in flex-1 flex flex-col items-center justify-center p-7 text-center space-y-4">
             <div className="w-16 h-16 rounded-2xl bg-[#EFF6FF] border border-blue-200 text-[#0866F5] flex items-center justify-center">
               <Lock className="w-7 h-7" />
             </div>
-            <div className="space-y-2 max-w-xs">
+            <div className="space-y-1.5 max-w-xs">
               <h3 className="font-display text-lg font-bold text-[#071A3B]">
-                Sign In Required to Order
+                Sign In to Place Order
               </h3>
               <p className="text-xs sm:text-sm text-[#64748B] leading-relaxed">
-                Please sign in or create an account first so your order receipt, shipment
-                updates, and 1st-order discount are securely tied to your profile.
+                Sign in to save your order receipt and track delivery.
               </p>
             </div>
             <div className="w-full max-w-xs space-y-2.5 pt-2">
@@ -1712,42 +1718,44 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
               />
             )}
 
-            <div className="animate-slide-down flex-1 overflow-y-auto p-5 space-y-4">
-              <div>
-                <label htmlFor="chk-name" className="block text-xs font-semibold text-[#101828] mb-1">
-                  Full Name
-                </label>
-                <input
-                  id="chk-name"
-                  type="text"
-                  required
-                  maxLength={120}
-                  value={customerName}
-                  onChange={(e) => setCustomerName(e.target.value)}
-                  placeholder="Md. Fahim Chowdhury"
-                  className="w-full h-10 px-3.5 rounded-lg border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-[#0866F5] transition-colors"
-                />
-              </div>
+            <div className="animate-slide-down flex-1 overflow-y-auto p-5 space-y-4 bg-[#FAFBFD]">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label htmlFor="chk-name" className="block text-xs font-semibold text-[#101828] mb-1">
+                    Full Name
+                  </label>
+                  <input
+                    id="chk-name"
+                    type="text"
+                    required
+                    maxLength={120}
+                    value={customerName}
+                    onChange={(e) => setCustomerName(e.target.value)}
+                    placeholder="Md. Fahim Chowdhury"
+                    className="w-full h-10 px-3.5 rounded-lg border border-slate-200 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-[#0866F5] transition-colors"
+                  />
+                </div>
 
-              <div>
-                <label htmlFor="chk-phone" className="block text-xs font-semibold text-[#101828] mb-1">
-                  Mobile Number (Bangladesh)
-                </label>
-                <input
-                  id="chk-phone"
-                  type="tel"
-                  required
-                  maxLength={30}
-                  value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
-                  placeholder="017XXXXXXXX"
-                  className="w-full h-10 px-3.5 rounded-lg border border-slate-200 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-[#0866F5] transition-colors"
-                />
+                <div>
+                  <label htmlFor="chk-phone" className="block text-xs font-semibold text-[#101828] mb-1">
+                    Mobile Number
+                  </label>
+                  <input
+                    id="chk-phone"
+                    type="tel"
+                    required
+                    maxLength={30}
+                    value={phone}
+                    onChange={(e) => setPhone(e.target.value)}
+                    placeholder="017XXXXXXXX"
+                    className="w-full h-10 px-3.5 rounded-lg border border-slate-200 bg-white text-sm font-mono focus:outline-none focus:ring-2 focus:ring-[#0866F5] transition-colors"
+                  />
+                </div>
               </div>
 
               <div>
                 <label htmlFor="chk-district" className="block text-xs font-semibold text-[#101828] mb-1">
-                  Delivery Zone &amp; Courier Partner
+                  Zone &amp; Courier
                 </label>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   <select
@@ -1775,16 +1783,12 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                     ))}
                   </select>
                 </div>
-                <p className="mt-1.5 text-[11px] text-[#64748B]">
-                  ETA via {courierPartner}: <strong className="text-[#101828]">{estimatedDeliveryWindow}</strong> · Charge:{' '}
-                  <strong className="font-mono text-[#101828]">৳{deliveryFee}</strong>
-                </p>
               </div>
 
               <div>
                 <div className="flex items-center justify-between gap-2 mb-1">
                   <label htmlFor="chk-address" className="block text-xs font-semibold text-[#101828]">
-                    Full Delivery Address
+                    Delivery Address
                   </label>
                   <button
                     type="button"
@@ -1829,24 +1833,12 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                           } else if (lower.includes('gazipur') || lower.includes('savar')) {
                             setDistrict('Gazipur / Savar');
                           }
-                          setLocationNote(
-                            res.accuracy === 'GPS'
-                              ? `Exact GPS area granted: ${res.area}${
-                                  typeof res.gpsAccuracyMeters === 'number'
-                                    ? ` (±${res.gpsAccuracyMeters}m)`
-                                    : ''
-                                }`
-                              : res.blockedByPolicy || res.isEmbeddedIframe
-                              ? `Operator area: ${res.area} · Embedded frame blocks browser GPS (open direct link for exact GPS).`
-                              : res.gpsReason
-                              ? `Operator area: ${res.area} · (${res.gpsReason})`
-                              : `Detected area: ${res.area} (type house/road if needed)`
-                          );
+                          setLocationNote(`Detected: ${res.area}`);
                         } else {
-                          setLocationNote('Could not auto-detect area. Please type your address.');
+                          setLocationNote('Enter your address manually.');
                         }
                       } catch {
-                        setLocationNote('Could not auto-detect area. Please type your address.');
+                        setLocationNote('Enter your address manually.');
                       } finally {
                         setDetectingLocation(false);
                       }
@@ -1854,7 +1846,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                     className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#0866F5] hover:underline disabled:opacity-60 whitespace-nowrap"
                   >
                     <LocateFixed className={`w-3 h-3 ${detectingLocation ? 'animate-spin' : ''}`} />
-                    <span>{detectingLocation ? 'Detecting...' : 'Detect My Area (GPS)'}</span>
+                    <span>{detectingLocation ? 'Detecting...' : 'Detect Area'}</span>
                   </button>
                 </div>
                 <textarea
@@ -1864,8 +1856,8 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                   maxLength={300}
                   value={address}
                   onChange={(e) => setAddress(e.target.value)}
-                  placeholder="House, Road, Block / Campus Hall"
-                  className="w-full p-3 rounded-lg border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-[#0866F5] transition-colors"
+                  placeholder="House, Road, Area / Campus Hall"
+                  className="w-full p-3 rounded-lg border border-slate-200 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-[#0866F5] transition-colors"
                 />
                 {locationNote && (
                   <p className="mt-1 text-[11px] text-[#0F766E]">{locationNote}</p>
@@ -1902,23 +1894,17 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
               </div>
 
               {(paymentMethod === 'bKash' || paymentMethod === 'Nagad') && (
-                <div className="animate-pop-in rounded-xl bg-[#EFF6FF] border border-blue-200 p-3.5 text-xs text-[#64748B] space-y-1">
-                  <p className="font-semibold text-[#071A3B]">
-                    {paymentMethod} Payment Instructions
-                  </p>
-                  <p>
-                    Send <strong className="font-mono text-[#101828]">৳{total.toLocaleString('en-IN')}</strong> to{' '}
-                    <strong className="font-mono text-[#0866F5]">+880 1624-987366</strong> and
-                    paste your Transaction ID below (or pay on confirmation call).
-                  </p>
+                <div className="animate-pop-in rounded-xl bg-[#EFF6FF] border border-blue-200 px-3.5 py-2.5 text-xs text-[#475569]">
+                  Send <strong className="font-mono text-[#071A3B]">৳{total.toLocaleString('en-IN')}</strong> to{' '}
+                  <strong className="font-mono text-[#0866F5]">+880 1624-987366</strong> and enter TxID below.
                 </div>
               )}
 
               <div>
                 <label htmlFor="chk-notes" className="block text-xs font-semibold text-[#101828] mb-1">
                   {paymentMethod === 'bKash' || paymentMethod === 'Nagad'
-                    ? `${paymentMethod} TxID or Delivery Note (Optional)`
-                    : 'Delivery Note / Campus Gate Info (Optional)'}
+                    ? `${paymentMethod} TxID / Note (Optional)`
+                    : 'Order Note (Optional)'}
                 </label>
                 <input
                   id="chk-notes"
@@ -1928,62 +1914,53 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                   onChange={(e) => setOrderNotes(e.target.value)}
                   placeholder={
                     paymentMethod === 'bKash' || paymentMethod === 'Nagad'
-                      ? 'e.g. TrxID: 9AB4K21M · Call before arrival'
-                      : 'e.g. Deliver after 3:00 PM at BUET Main Gate'
+                      ? 'TxID (e.g. 9AB4K21M)'
+                      : 'Delivery time or landmark'
                   }
-                  className="w-full h-10 px-3.5 rounded-lg border border-slate-200 text-xs focus:outline-none focus:ring-2 focus:ring-[#0866F5]"
+                  className="w-full h-10 px-3.5 rounded-lg border border-slate-200 bg-white text-xs focus:outline-none focus:ring-2 focus:ring-[#0866F5]"
                 />
               </div>
             </div>
 
-            <div className="p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] border-t border-slate-200 bg-[#F1F5F9] space-y-3 shrink-0">
+            <div className="p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] border-t border-slate-200 bg-white space-y-3 shrink-0">
               {checkoutError && (
                 <p className="animate-pop-in text-xs text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
                   {checkoutError}
                 </p>
               )}
               <div className="space-y-1 text-xs">
-                {rewardDiscount > 0 && (
-                  <div className="flex justify-between text-[#0866F5] font-semibold">
-                    <span>Reward Redeemed (-{appliedRewardPoints} pts)</span>
-                    <span className="font-mono tabular-nums">-৳{rewardDiscount}</span>
+                <div className="flex justify-between text-[#64748B]">
+                  <span>Items ({totalUnitCount})</span>
+                  <span className="font-mono tabular-nums text-[#101828]">
+                    ৳{subtotal.toLocaleString('en-IN')}
+                  </span>
+                </div>
+                {discount > 0 && (
+                  <div className="flex justify-between text-emerald-700 font-medium">
+                    <span>Discount</span>
+                    <span className="font-mono tabular-nums">
+                      -৳{discount.toLocaleString('en-IN')}
+                    </span>
                   </div>
                 )}
                 <div className="flex justify-between text-[#64748B]">
-                  <span>Delivery ({deliveryQuote.zone.areaType} · {courierPartner} · {estimatedDeliveryWindow})</span>
+                  <span>Delivery ({courierPartner})</span>
                   <span className="font-mono tabular-nums text-[#101828]">৳{deliveryFee}</span>
                 </div>
-                <div className="flex justify-between text-[11px] text-[#475569]">
-                  <span>Order Reward Points (min ৳{MIN_ORDER_FOR_REWARD_BDT.toLocaleString('en-IN')})</span>
-                  <span className="font-mono tabular-nums font-semibold text-[#0866F5]">
-                    {earnedPointsPreview > 0
-                      ? `+${earnedPointsPreview} pts (৳${calculateRewardValueBdt(earnedPointsPreview).toFixed(0)})`
-                      : `Need ৳${remainingForReward.toLocaleString('en-IN')} more`}
-                  </span>
-                </div>
-                <div className="flex justify-between text-[11px] text-[#475569]">
-                  <span>Post-Order Gift Card (৳3 / ৳100 · min ৳{MIN_GIFT_CARD_SPEND})</span>
-                  <span className="font-mono tabular-nums font-semibold text-[#0F766E]">
-                    {giftCardPreview.eligible
-                      ? `Unlocks ৳${giftCardPreview.value}`
-                      : `Need ৳${giftCardPreview.remainingToUnlock} more`}
-                  </span>
-                </div>
-                <div className="flex justify-between text-sm font-bold text-[#071A3B] pt-1">
-                  <span>Total Payable</span>
+                <div className="flex justify-between text-sm font-bold text-[#071A3B] pt-1.5 border-t border-slate-200">
+                  <span>Total</span>
                   <span className="font-mono tabular-nums">৳{total.toLocaleString('en-IN')}</span>
                 </div>
               </div>
               <button
                 type="submit"
-                disabled={submitting}
-                className="cta-sheen active:scale-[0.98] group w-full h-11 rounded-xl bg-[#0866F5] hover:bg-[#0866F5]/90 border border-[#0866F5] hover:border-[#1685FF] text-white transition-all disabled:opacity-60 text-sm font-semibold inline-flex items-center justify-center gap-2"
+                disabled={submitting || hasStockConflictInCart}
+                className="cta-sheen active:scale-[0.98] group w-full h-11 rounded-xl bg-[#0866F5] hover:bg-[#0866F5]/90 border border-[#0866F5] hover:border-[#1685FF] text-white transition-all disabled:opacity-60 disabled:cursor-not-allowed text-sm font-semibold inline-flex items-center justify-center gap-2"
               >
-                <span className="w-1.5 h-1.5 rounded-full bg-[#FB923C]" aria-hidden="true" />
                 <span>
                   {submitting
                     ? 'Confirming Order...'
-                    : `Confirm Order (৳${total.toLocaleString('en-IN')})`}
+                    : `Confirm Order · ৳${total.toLocaleString('en-IN')}`}
                 </span>
                 {!submitting && (
                   <ArrowRight className="w-4 h-4 transition-transform duration-200 group-hover:translate-x-0.5" />

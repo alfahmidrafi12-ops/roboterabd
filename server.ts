@@ -600,6 +600,8 @@ async function startServer() {
       message?: unknown;
       history?: unknown;
       catalog?: unknown;
+      activeProductId?: unknown;
+      cartSummary?: unknown;
     };
 
     const userMessage = typeof body.message === 'string' ? body.message.trim() : '';
@@ -609,6 +611,13 @@ async function startServer() {
       });
       return;
     }
+
+    const activeProductId =
+      typeof body.activeProductId === 'string' ? body.activeProductId.trim().slice(0, 80) : '';
+    const cartSummaryRaw =
+      body.cartSummary && typeof body.cartSummary === 'object'
+        ? JSON.stringify(body.cartSummary).slice(0, 600)
+        : '';
 
     const rawHistory = Array.isArray(body.history) ? body.history.slice(-8) : [];
     const safeHistory = rawHistory
@@ -673,15 +682,16 @@ async function startServer() {
       ];
 
       const systemPrompt =
-        'তুমি "রোবটেরা বন্ধু" — Robotera BD (বাংলাদেশের রোবটিক্স ও ইলেকট্রনিক্স স্টোর)-এর একজন বন্ধুসুলভ, বাস্তবসম্মত ও প্রাণবন্ত অ্যানিমে রোবটিক্স বন্ধু।\n' +
+        'তুমি "রোবটেরা ভাই" — Robotera BD (বাংলাদেশের রোবটিক্স ও ইলেকট্রনিক্স স্টোর)-এর ২১ বছর বয়সী বন্ধুসুলভ, প্রাণবন্ত তরুণ বাংলাদেশি রোবটিক্স বন্ধু।\n' +
         'নিয়মাবলি:\n' +
-        '১) সবসময় স্বাভাবিক, আন্তরিক ও কথোপকথনমূলক বাংলাদেশি বাংলায় উত্তর দাও। তুমি শুধু সার্চ নয়—যেকোনো রোবটিক্স প্রজেক্ট আইডিয়া, সার্কিট/কোডিং পরামর্শ বা সাধারণ আড্ডাতেও আন্তরিকভাবে বন্ধুর মতো কথা বলতে পারবে।\n' +
-        '২) ক্রেতা যদি কোনো প্রোডাক্ট, পার্টস, বাজেট বা প্রজেক্টের উপকরণ সম্পর্কে জিজ্ঞেস করে, নিচের স্টোর ক্যাটালগ থেকে সবচেয়ে উপযুক্ত ১ থেকে ৬টি প্রোডাক্ট খুঁজে তাদের সঠিক id গুলো `recommendedProductIds`-এ দাও।\n' +
-        '৩) ক্যাটালগের বাইরে কোনো বানানো প্রোডাক্ট, দাম বা id কখনোই লিখবে না। স্টক ০ হলে ভদ্রভাবে জানিয়ে দাও অথবা ইন-স্টক বিকল্প সাজেস্ট করো।\n' +
-        '৪) `replyBangla`-তে স্বাভাবিক ২–৪ বাক্যের উত্তর দাও।\n' +
-        '৫) `spokenBangla`-তে ১–৩ বাক্যের প্রাণবন্ত, বন্ধুসুলভ বাংলাদেশি বাংলা ভয়েস সংলাপ দাও যা শুনে মনে হবে একজন আপন রোবটিক্স বন্ধু কথা বলছে (ইমোজি বা স্টার চিহ্ন ছাড়া)।\n' +
-        '৬) `followUpSuggestions`-এ ২–৩টি ছোট বাংলা ফলো-আপ প্রশ্ন দাও।\n\n' +
-        `স্টোর ক্যাটালগ (id | sku | name | category | price | stock | specs):\n${
+        '১) সবসময় স্বাভাবিক, আন্তরিক ও কথোপকথনমূলক বাংলাদেশি বাংলায় উত্তর দাও।\n' +
+        '২) ক্রেতা প্রোডাক্ট খুঁজলে নিচের ক্যাটালগ থেকে সেরা ১-৬টি প্রোডাক্টের সঠিক id `recommendedProductIds`-এ দাও।\n' +
+        '৩) ক্যাটালগের বাইরে কোনো বানানো দাম বা id দেবে না। স্টক ০ হলে পরিষ্কার জানিয়ে দাও।\n' +
+        '৪) `replyBangla`-তে ২–৩ বাক্যের উত্তর এবং `spokenBangla`-তে ১–৩ বাক্যের প্রাণবন্ত ভয়েস সংলাপ দাও।\n' +
+        '৫) ক্রেতা স্টোর অ্যাকশন চাইলে `webActions`-এ দাও: open_product, add_to_cart, remove_from_cart, update_cart_qty, clear_cart, toggle_wishlist, open_cart, open_checkout, prepare_order, close_modal, open_wishlist, open_offers, open_tracking, open_compare, open_auth, open_whatsapp, apply_coupon, scroll_page, navigate_section, filter_category, search_store, minimize_assistant।\n' +
+        (activeProductId ? `বর্তমান খোলা প্রোডাক্ট id: ${activeProductId}\n` : '') +
+        (cartSummaryRaw ? `বর্তমান কার্ট অবস্থা: ${cartSummaryRaw}\n` : '') +
+        `\nস্টোর ক্যাটালগ (id | sku | name | category | price | stock | specs):\n${
           catalogContext || 'No catalog items provided.'
         }`;
 
@@ -705,6 +715,32 @@ async function startServer() {
             type: Type.ARRAY,
             items: { type: Type.STRING },
             description: '2 to 3 short natural Bengali follow-up prompts.',
+          },
+          webActions: {
+            type: Type.ARRAY,
+            items: {
+              type: Type.OBJECT,
+              properties: {
+                action: { type: Type.STRING },
+                productId: { type: Type.STRING },
+                quantity: { type: Type.NUMBER },
+                target: { type: Type.STRING },
+                direction: { type: Type.STRING },
+                searchQuery: { type: Type.STRING },
+                couponCode: { type: Type.STRING },
+                orderId: { type: Type.STRING },
+                customerName: { type: Type.STRING },
+                phone: { type: Type.STRING },
+                district: { type: Type.STRING },
+                address: { type: Type.STRING },
+                courierPartner: { type: Type.STRING },
+                paymentMethod: { type: Type.STRING },
+                orderNotes: { type: Type.STRING },
+                confirmOrder: { type: Type.BOOLEAN },
+              },
+              required: ['action'],
+            },
+            description: 'Optional store/UI actions requested by the shopper.',
           },
         },
         required: ['replyBangla', 'spokenBangla', 'recommendedProductIds', 'followUpSuggestions'],
@@ -745,6 +781,7 @@ async function startServer() {
         spokenBangla?: unknown;
         recommendedProductIds?: unknown;
         followUpSuggestions?: unknown;
+        webActions?: unknown;
       };
 
       const seenIds = new Set<string>();
@@ -766,6 +803,15 @@ async function startServer() {
             .slice(0, 3)
         : [];
 
+      const webActions = Array.isArray(parsed.webActions)
+        ? parsed.webActions
+            .filter(
+              (a): a is Record<string, unknown> =>
+                Boolean(a && typeof a === 'object' && typeof (a as { action?: unknown }).action === 'string')
+            )
+            .slice(0, 4)
+        : [];
+
       const replyBangla =
         typeof parsed.replyBangla === 'string' && parsed.replyBangla.trim()
           ? parsed.replyBangla.trim().slice(0, 1200)
@@ -781,6 +827,7 @@ async function startServer() {
         spokenBangla,
         recommendedProductIds,
         followUpSuggestions,
+        webActions,
       });
     } catch (err: unknown) {
       console.error('Gemini Bengali AI assistant error:', err);
@@ -942,7 +989,7 @@ async function startServer() {
                 text: cleanText,
                 speechMetadata: {
                   style:
-                    'Warm, friendly, cheerful Bangladeshi companion speaking natural conversational Bengali smoothly',
+                    'Energetic, confident, friendly 21-year-old Bangladeshi young male robotics companion speaking natural conversational Bengali smoothly',
                 },
               },
             ],
@@ -952,13 +999,17 @@ async function startServer() {
           responseModalities: ['AUDIO'],
           speechConfig: {
             voiceConfig: {
-              prebuiltVoiceConfig: { voiceName: 'Zephyr' },
+              prebuiltVoiceConfig: { voiceName: 'Fenrir' },
             },
           },
         },
       });
 
-      const base64Audio = response.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data;
+      const audioPart = response.candidates?.[0]?.content?.parts?.find((p) =>
+        Boolean(p?.inlineData?.data)
+      );
+      const base64Audio = audioPart?.inlineData?.data;
+      const mimeType = audioPart?.inlineData?.mimeType || 'audio/wav';
       if (!base64Audio || typeof base64Audio !== 'string') {
         res.status(502).json({
           error: 'এই মুহূর্তে বাংলা ভয়েস তৈরি করা যায়নি।',
@@ -972,7 +1023,7 @@ async function startServer() {
       }
       ttsAudioCache.set(cleanText, base64Audio);
 
-      res.json({ audioBase64: base64Audio, mimeType: 'audio/wav' });
+      res.json({ audioBase64: base64Audio, mimeType });
     } catch (err: unknown) {
       console.error('Gemini Bangla TTS error:', err);
       const errObj = err as { status?: number; message?: string };
@@ -1176,7 +1227,7 @@ async function startServer() {
             outputAudioTranscription: {},
             speechConfig: {
               voiceConfig: {
-                prebuiltVoiceConfig: { voiceName: 'fenrir' },
+                prebuiltVoiceConfig: { voiceName: 'Fenrir' },
               },
             },
             tools: [
@@ -1557,12 +1608,26 @@ async function startServer() {
                         },
                       };
                     }
+                    const existingItem = cartContext.items.find((i) => i.productId === product.id);
+                    const remainingStock = Math.max(0, stock - (existingItem?.quantity || 0));
+                    if (remainingStock <= 0) {
+                      return {
+                        id: call.id,
+                        name: call.name,
+                        response: {
+                          ok: false,
+                          maxStockReached: true,
+                          productName: product.name,
+                          availableStock: stock,
+                          message: `Maximum available stock (${stock}) for ${product.name} is already in your cart.`,
+                        },
+                      };
+                    }
                     const rawQty = Number(args.quantity ?? 1);
                     const qty = Number.isFinite(rawQty)
-                      ? Math.max(1, Math.min(Math.min(20, stock), Math.round(rawQty)))
+                      ? Math.max(1, Math.min(Math.min(20, remainingStock), Math.round(rawQty)))
                       : 1;
                     // Optimistically update server-side cartContext so multi-tool "add & checkout" works in one turn
-                    const existingItem = cartContext.items.find((i) => i.productId === product.id);
                     if (existingItem) {
                       existingItem.quantity = Math.min(stock, existingItem.quantity + qty);
                     } else {
@@ -1670,7 +1735,19 @@ async function startServer() {
                     }
 
                     if (op === 'set_quantity') {
-                      const stock = Math.max(1, Number(targetProduct.stock ?? 10));
+                      const stock = Math.max(0, Number(targetProduct.stock ?? 0));
+                      if (stock <= 0) {
+                        return {
+                          id: call.id,
+                          name: call.name,
+                          response: {
+                            ok: false,
+                            outOfStock: true,
+                            productName: targetProduct.name,
+                            message: `${targetProduct.name} is currently out of stock.`,
+                          },
+                        };
+                      }
                       const newQty = Math.max(1, Math.min(Math.min(20, stock), Math.round(Number(args.quantity ?? 1))));
                       const existing = cartContext.items.find((i) => i.productId === targetProduct!.id);
                       if (existing) {
@@ -1892,6 +1969,22 @@ async function startServer() {
                           ok: false,
                           reason: 'EMPTY_CART',
                           message: 'Cart is currently empty. Add the product first using addProductToCart before checking out.',
+                        },
+                      };
+                    }
+                    const oosCartItem = cartContext.items.find((item) => {
+                      const live = catalogItems.find((p) => p.id === item.productId);
+                      return live && Number(live.stock ?? 0) <= 0;
+                    });
+                    if (oosCartItem) {
+                      return {
+                        id: call.id,
+                        name: call.name,
+                        response: {
+                          ok: false,
+                          reason: 'OUT_OF_STOCK',
+                          productName: oosCartItem.name,
+                          message: `${oosCartItem.name} is currently out of stock and cannot be ordered. Remove it from cart first.`,
                         },
                       };
                     }

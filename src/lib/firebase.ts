@@ -65,6 +65,7 @@ import {
   FabQuoteStatus,
   FabQuoteType,
   GiftCardReward,
+  OrderLineItem,
   OrderTrackingInfo,
   PriceAlert,
   Product,
@@ -132,11 +133,34 @@ export interface FirestoreErrorInfo {
   };
 }
 
+export class OrderValidationError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'OrderValidationError';
+  }
+}
+
+export function extractReadableOrderError(err: unknown): string {
+  const raw = err instanceof Error ? err.message : String(err ?? '');
+  try {
+    const parsed = JSON.parse(raw) as { error?: string };
+    if (parsed && typeof parsed.error === 'string' && parsed.error.trim()) {
+      return parsed.error.trim();
+    }
+  } catch {
+    // plain string error
+  }
+  return raw.trim();
+}
+
 export function handleFirestoreError(
   error: unknown,
   operationType: OperationType,
   path: string | null
 ): never {
+  if (error instanceof OrderValidationError) {
+    throw error;
+  }
   const errInfo: FirestoreErrorInfo = {
     error: error instanceof Error ? error.message : String(error),
     authInfo: {
@@ -1522,50 +1546,103 @@ export async function createOrderInFirestore(
   try {
     const currentUid = auth.currentUser?.uid;
     if (!currentUid) {
-      throw new Error('Authentication required to place an order.');
+      throw new OrderValidationError('Authentication required to place an order.');
     }
 
     const batch = writeBatch(db);
     const rawItems = Array.isArray(order.items) ? order.items.slice(0, 50) : [];
     if (rawItems.length === 0) {
-      throw new Error('Your cart is empty.');
+      throw new OrderValidationError('Your cart is empty.');
     }
 
-    // Re-verify product prices & categories against canonical Firestore / catalog docs
-    const liveProductEntries = await Promise.all(
-      rawItems.map(async (rawItem) => {
-        const safeProductId = String(rawItem.productId || '')
-          .replace(/[^a-zA-Z0-9_-]/g, '-')
-          .slice(0, 64);
-        if (!safeProductId) {
-          throw new Error('Invalid product reference in cart.');
-        }
+    // Load unique Firestore product docs once and aggregate total requested qty per productId
+    const uniqueProductIds = Array.from(
+      new Set(
+        rawItems
+          .map((rawItem) =>
+            String(rawItem.productId || '')
+              .replace(/[^a-zA-Z0-9_-]/g, '-')
+              .slice(0, 64)
+          )
+          .filter(Boolean)
+      )
+    );
+    if (uniqueProductIds.length === 0) {
+      throw new OrderValidationError('Invalid product reference in cart.');
+    }
+
+    const productRecordMap = new Map<
+      string,
+      { snapExists: boolean; product: Product; availableStock: number }
+    >();
+
+    await Promise.all(
+      uniqueProductIds.map(async (safeProductId) => {
         const prodSnap = await getDoc(doc(db, 'products', safeProductId));
         const liveProduct = prodSnap.exists()
           ? (prodSnap.data() as Product)
           : PRODUCTS.find((p) => p.id === safeProductId) ?? null;
         if (!liveProduct) {
-          throw new Error(`Product "${rawItem.name || safeProductId}" is no longer available.`);
+          throw new OrderValidationError(`Product "${safeProductId}" is no longer available.`);
         }
-        const safeQty = clampNum(Math.round(Number(rawItem.quantity) || 1), 1, 500);
-        if (liveProduct.stock > 0 && safeQty > liveProduct.stock) {
-          throw new Error(
-            `Requested quantity for ${liveProduct.name} exceeds available stock (${liveProduct.stock}).`
+        const availableStock = Math.max(0, Math.floor(Number(liveProduct.stock) || 0));
+        if (availableStock <= 0) {
+          throw new OrderValidationError(
+            `"${liveProduct.name}" is Out of Stock and cannot be ordered.`
           );
         }
-        const canonical = resolveCanonicalCartItemPrice(
-          liveProduct,
-          Number(rawItem.price),
-          rawItem.variant
-        );
-        return {
-          rawItem,
-          liveProduct,
-          safeQty,
-          canonicalPrice: clampNum(canonical.price, 0, 5000000),
-        };
+        productRecordMap.set(safeProductId, {
+          snapExists: prodSnap.exists(),
+          product: liveProduct,
+          availableStock,
+        });
       })
     );
+
+    const requestedQtyByProductId = new Map<string, number>();
+    const liveProductEntries = rawItems.map((rawItem) => {
+      const safeProductId = String(rawItem.productId || '')
+        .replace(/[^a-zA-Z0-9_-]/g, '-')
+        .slice(0, 64);
+      const record = safeProductId ? productRecordMap.get(safeProductId) : undefined;
+      if (!safeProductId || !record) {
+        throw new OrderValidationError(
+          `Product "${rawItem.name || safeProductId}" is no longer available.`
+        );
+      }
+      const safeQty = clampNum(Math.round(Number(rawItem.quantity) || 1), 1, 500);
+      const accumulated = (requestedQtyByProductId.get(safeProductId) ?? 0) + safeQty;
+      requestedQtyByProductId.set(safeProductId, accumulated);
+      if (accumulated > record.availableStock) {
+        throw new OrderValidationError(
+          `Only ${record.availableStock} unit(s) of "${record.product.name}" available in stock.`
+        );
+      }
+      const canonical = resolveCanonicalCartItemPrice(
+        record.product,
+        Number(rawItem.price),
+        rawItem.variant
+      );
+      return {
+        rawItem,
+        liveProduct: record.product,
+        safeQty,
+        canonicalPrice: clampNum(canonical.price, 0, 5000000),
+      };
+    });
+
+    // Atomically deduct ordered quantities from Firestore product inventory
+    for (const [safeProductId, totalOrderedQty] of requestedQtyByProductId.entries()) {
+      const record = productRecordMap.get(safeProductId);
+      if (record && record.snapExists && totalOrderedQty > 0) {
+        const nextStock = clampNum(Math.round(record.availableStock - totalOrderedQty), 0, 100000);
+        batch.update(doc(db, 'products', safeProductId), {
+          stock: nextStock,
+          lastStockOrderId: safeOrderId,
+          updatedAt: serverTimestamp(),
+        });
+      }
+    }
 
     const safeItems = liveProductEntries.map(({ rawItem, liveProduct, safeQty, canonicalPrice }) =>
       stripUndefined({
@@ -1954,6 +2031,21 @@ export function calculateOrderRewardPoints(
   return Math.max(0, Math.floor((eligibleSubtotal * REWARD_POINTS_PER_1000_BDT) / 1000));
 }
 
+function sumOrderQtyByProductId(items: OrderLineItem[] | undefined): Map<string, number> {
+  const qtyMap = new Map<string, number>();
+  if (!Array.isArray(items)) return qtyMap;
+  for (const item of items) {
+    const safeProductId = String(item?.productId || '')
+      .replace(/[^a-zA-Z0-9_-]/g, '-')
+      .slice(0, 64);
+    if (!safeProductId) continue;
+    const qty = Math.max(0, Math.round(Number(item.quantity) || 0));
+    if (qty <= 0) continue;
+    qtyMap.set(safeProductId, (qtyMap.get(safeProductId) ?? 0) + qty);
+  }
+  return qtyMap;
+}
+
 export async function updateOrderInFirestore(order: StoredOrder): Promise<void> {
   const path = `orders/${order.orderId}`;
   try {
@@ -1964,6 +2056,59 @@ export async function updateOrderInFirestore(order: StoredOrder): Promise<void> 
     const safeDistrict = truncateStr(order.district, 80) || order.district;
     const safePayment = truncateStr(order.paymentMethod, 60) || order.paymentMethod;
     const safeNotes = truncateStr(order.notes, 300);
+
+    const [prevOrderSnap, trackingSnap] = await Promise.all([
+      getDoc(orderRef),
+      getDoc(trackingRef),
+    ]);
+    const prevOrder = prevOrderSnap.exists() ? (prevOrderSnap.data() as StoredOrder) : null;
+    const prevStatus = prevOrder?.status;
+    const nextStatus = order.status;
+
+    // Calculate net inventory delta (positive = deduct from stock, negative = restore to stock)
+    const stockDeltaByProductId = new Map<string, number>();
+    if (prevOrder) {
+      const prevQtyMap = sumOrderQtyByProductId(prevOrder.items);
+      const nextQtyMap = sumOrderQtyByProductId(order.items);
+      if (prevStatus !== 'Cancelled' && nextStatus === 'Cancelled') {
+        for (const [pid, prevQty] of prevQtyMap.entries()) {
+          stockDeltaByProductId.set(pid, -prevQty);
+        }
+      } else if (prevStatus === 'Cancelled' && nextStatus !== 'Cancelled') {
+        for (const [pid, nextQty] of nextQtyMap.entries()) {
+          stockDeltaByProductId.set(pid, nextQty);
+        }
+      } else if (prevStatus !== 'Cancelled' && nextStatus !== 'Cancelled') {
+        const allIds = new Set([...prevQtyMap.keys(), ...nextQtyMap.keys()]);
+        for (const pid of allIds) {
+          const delta = (nextQtyMap.get(pid) ?? 0) - (prevQtyMap.get(pid) ?? 0);
+          if (delta !== 0) stockDeltaByProductId.set(pid, delta);
+        }
+      }
+    }
+
+    if (stockDeltaByProductId.size > 0) {
+      await Promise.all(
+        Array.from(stockDeltaByProductId.entries()).map(async ([pid, delta]) => {
+          const prodRef = doc(db, 'products', pid);
+          const prodSnap = await getDoc(prodRef);
+          if (!prodSnap.exists()) return;
+          const liveProd = prodSnap.data() as Product;
+          const currentStock = Math.max(0, Math.round(Number(liveProd.stock) || 0));
+          if (delta > 0 && delta > currentStock) {
+            throw new OrderValidationError(
+              `Insufficient stock for "${liveProd.name}": ${currentStock} available, need ${delta}.`
+            );
+          }
+          const nextStock = clampNum(currentStock - delta, 0, 100000);
+          batch.update(prodRef, {
+            stock: nextStock,
+            lastStockOrderId: order.orderId,
+            updatedAt: serverTimestamp(),
+          });
+        })
+      );
+    }
 
     const orderPayload = stripUndefined({
       customerName: truncateStr(order.customerName, 120) || order.customerName,
@@ -1983,7 +2128,6 @@ export async function updateOrderInFirestore(order: StoredOrder): Promise<void> 
     });
 
     const itemCount = order.items.reduce((sum, item) => sum + item.quantity, 0);
-    const trackingSnap = await getDoc(trackingRef);
 
     batch.update(orderRef, orderPayload);
     if (trackingSnap.exists()) {
@@ -2149,11 +2293,105 @@ export async function updateOrderInFirestore(order: StoredOrder): Promise<void> 
   }
 }
 
+export async function cancelCustomerOrderInFirestore(orderId: string): Promise<void> {
+  const safeOrderId = orderId.replace(/[^a-zA-Z0-9_-]/g, '-').slice(0, 40);
+  const path = `orders/${safeOrderId}`;
+  try {
+    const currentUid = auth.currentUser?.uid;
+    if (!currentUid) {
+      throw new OrderValidationError('Sign in required to cancel this order.');
+    }
+
+    const orderRef = doc(db, 'orders', safeOrderId);
+    const trackingRef = doc(db, 'order_tracking', safeOrderId);
+    const [orderSnap, trackingSnap] = await Promise.all([
+      getDoc(orderRef),
+      getDoc(trackingRef),
+    ]);
+
+    if (!orderSnap.exists()) {
+      throw new OrderValidationError('Order was not found.');
+    }
+    const existingOrder = orderSnap.data() as StoredOrder;
+    if (existingOrder.userId !== currentUid) {
+      throw new OrderValidationError('You can only cancel your own orders.');
+    }
+    if (existingOrder.status === 'Cancelled') {
+      throw new OrderValidationError('This order is already cancelled.');
+    }
+    if (existingOrder.status !== 'Pending') {
+      throw new OrderValidationError(
+        `Order is already ${existingOrder.status} and cannot be cancelled online.`
+      );
+    }
+
+    const batch = writeBatch(db);
+    batch.update(orderRef, {
+      status: 'Cancelled',
+      updatedAt: serverTimestamp(),
+    });
+    if (trackingSnap.exists()) {
+      batch.update(trackingRef, {
+        status: 'Cancelled',
+        updatedAt: serverTimestamp(),
+      });
+    }
+
+    const restoreQtyMap = sumOrderQtyByProductId(existingOrder.items);
+    if (restoreQtyMap.size > 0) {
+      await Promise.all(
+        Array.from(restoreQtyMap.entries()).map(async ([pid, restoreQty]) => {
+          const prodRef = doc(db, 'products', pid);
+          const prodSnap = await getDoc(prodRef);
+          if (!prodSnap.exists()) return;
+          const curStock = Math.max(0, Math.round(Number((prodSnap.data() as Product).stock) || 0));
+          const nextStock = clampNum(curStock + restoreQty, 0, 100000);
+          batch.update(prodRef, {
+            stock: nextStock,
+            lastStockOrderId: safeOrderId,
+            updatedAt: serverTimestamp(),
+          });
+        })
+      );
+    }
+
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
 export async function deleteOrderInFirestore(orderId: string): Promise<void> {
   const path = `orders/${orderId}`;
   try {
+    const orderRef = doc(db, 'orders', orderId);
+    const orderSnap = await getDoc(orderRef);
     const batch = writeBatch(db);
-    batch.delete(doc(db, 'orders', orderId));
+
+    if (orderSnap.exists()) {
+      const prevOrder = orderSnap.data() as StoredOrder;
+      if (prevOrder.status === 'Pending' || prevOrder.status === 'Confirmed') {
+        const restoreQtyMap = sumOrderQtyByProductId(prevOrder.items);
+        await Promise.all(
+          Array.from(restoreQtyMap.entries()).map(async ([pid, restoreQty]) => {
+            const prodRef = doc(db, 'products', pid);
+            const prodSnap = await getDoc(prodRef);
+            if (!prodSnap.exists()) return;
+            const curStock = Math.max(
+              0,
+              Math.round(Number((prodSnap.data() as Product).stock) || 0)
+            );
+            batch.update(prodRef, {
+              stock: clampNum(curStock + restoreQty, 0, 100000),
+              lastStockOrderId: orderId,
+              updatedAt: serverTimestamp(),
+            });
+          })
+        );
+      }
+    }
+
+    batch.delete(orderRef);
     batch.delete(doc(db, 'order_tracking', orderId));
     await batch.commit();
   } catch (error) {

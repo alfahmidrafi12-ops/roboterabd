@@ -84,6 +84,7 @@ export interface Product {
   shortDesc: string;
   specs: ProductSpec[];
   variants?: string[];
+  lastStockOrderId?: string;
 }
 
 export interface BannerItem {

@@ -1223,8 +1223,8 @@ export const ProductModal: React.FC<ProductModalProps> = ({
                   </button>
                 )}
 
-                {/* Row 3: 2 Clean Bordered Action Buttons (Save to Wishlist + Order on WhatsApp) */}
-                <div className="grid grid-cols-2 gap-2.5">
+                {/* Row 3: Save to Wishlist + Order on WhatsApp (WhatsApp order disabled when Out of Stock) */}
+                <div className={isOutOfStock ? 'grid grid-cols-1 gap-2.5' : 'grid grid-cols-2 gap-2.5'}>
                   <button
                     type="button"
                     onClick={() => {
@@ -1250,15 +1250,17 @@ export const ProductModal: React.FC<ProductModalProps> = ({
                     <span className="truncate">{isWishlisted ? 'Saved' : 'Save item'}</span>
                   </button>
 
-                  <a
-                    href={whatsAppOrderUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="motion-press h-10 px-3 rounded-xl border border-slate-300 bg-white hover:border-[#16A34A] hover:text-[#15803D] text-xs font-semibold text-[#071A3D] inline-flex items-center justify-center gap-1.5 transition-colors"
-                  >
-                    <MessageSquare className="w-3.5 h-3.5 text-[#16A34A] shrink-0" />
-                    <span className="truncate">Order on WhatsApp</span>
-                  </a>
+                  {!isOutOfStock && (
+                    <a
+                      href={whatsAppOrderUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="motion-press h-10 px-3 rounded-xl border border-slate-300 bg-white hover:border-[#16A34A] hover:text-[#15803D] text-xs font-semibold text-[#071A3D] inline-flex items-center justify-center gap-1.5 transition-colors"
+                    >
+                      <MessageSquare className="w-3.5 h-3.5 text-[#16A34A] shrink-0" />
+                      <span className="truncate">Order on WhatsApp</span>
+                    </a>
+                  )}
                 </div>
 
                 {/* Out of Stock Alerts */}
@@ -1927,6 +1929,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
                         inCartQty={modalCartQtyByProductId[item.id] ?? 0}
                         onToggleWishlist={onToggleWishlist}
                         onAddToCart={onAddToCart}
+                        onBuyNow={onBuyNow}
                         onOpenDetail={(nextProd) => onSelectProduct?.(nextProd)}
                         onRequestRestockAlert={(nextProd) => onSelectProduct?.(nextProd)}
                       />
@@ -1960,6 +1963,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
                         inCartQty={modalCartQtyByProductId[item.id] ?? 0}
                         onToggleWishlist={onToggleWishlist}
                         onAddToCart={onAddToCart}
+                        onBuyNow={onBuyNow}
                         onOpenDetail={(nextProd) => onSelectProduct?.(nextProd)}
                         onRequestRestockAlert={(nextProd) => onSelectProduct?.(nextProd)}
                       />

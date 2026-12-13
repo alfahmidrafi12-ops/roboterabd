@@ -7,7 +7,7 @@
   "trailingSlash": false,
   "rewrites": [
     {
-      "source": "/((?!sitemap\\.xml|robots\\.txt|google[a-z0-9]+\\.html).*)",
+      "source": "/((?!api/|sitemap\\.xml|robots\\.txt|google[a-z0-9]+\\.html).*)",
       "destination": "/index.html"
     }
   ],

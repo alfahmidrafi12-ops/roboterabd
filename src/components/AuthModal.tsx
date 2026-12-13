@@ -34,6 +34,8 @@ import {
   MIN_REWARD_REDEEM_POINTS,
   REWARD_BDT_PER_100_POINTS,
   calculateRewardValueBdt,
+  cancelCustomerOrderInFirestore,
+  extractReadableOrderError,
   getRewardTierName,
   isPrimaryAdminUser,
   resendVerificationEmail,
@@ -200,6 +202,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const [ordersError, setOrdersError] = useState('');
   const [ordersReloadKey, setOrdersReloadKey] = useState(0);
   const [downloadingReceiptId, setDownloadingReceiptId] = useState<string | null>(null);
+  const [confirmCancelOrderId, setConfirmCancelOrderId] = useState<string | null>(null);
+  const [cancellingOrderId, setCancellingOrderId] = useState<string | null>(null);
   const [myAdminRecord, setMyAdminRecord] = useState<AdminUser | null>(null);
 
   useEffect(() => {
@@ -1295,6 +1299,61 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                                   -{order.rewardPointsRedeemed} pts (-৳{order.rewardDiscount ?? 0})
                                 </span>
                               )}
+                              {order.status === 'Pending' &&
+                                (confirmCancelOrderId === order.orderId ? (
+                                  <div className="inline-flex items-center gap-1.5">
+                                    <button
+                                      type="button"
+                                      disabled={cancellingOrderId === order.orderId}
+                                      onClick={async () => {
+                                        playTapSound();
+                                        setOrdersError('');
+                                        setCancellingOrderId(order.orderId);
+                                        try {
+                                          await cancelCustomerOrderInFirestore(order.orderId);
+                                          setConfirmCancelOrderId(null);
+                                        } catch (cancelErr) {
+                                          playErrorSound();
+                                          setOrdersError(
+                                            extractReadableOrderError(cancelErr) ||
+                                              'Could not cancel order right now.'
+                                          );
+                                        } finally {
+                                          setCancellingOrderId(null);
+                                        }
+                                      }}
+                                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-red-600 hover:bg-red-700 text-[11px] font-semibold text-white disabled:opacity-60 transition-colors whitespace-nowrap"
+                                    >
+                                      {cancellingOrderId === order.orderId ? (
+                                        <Loader2 className="w-3 h-3 animate-spin" />
+                                      ) : null}
+                                      <span>Confirm Cancel</span>
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled={cancellingOrderId === order.orderId}
+                                      onClick={() => {
+                                        playTapSound();
+                                        setConfirmCancelOrderId(null);
+                                      }}
+                                      className="px-2 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-[11px] font-semibold text-[#475569] transition-colors"
+                                    >
+                                      Keep
+                                    </button>
+                                  </div>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      playTapSound();
+                                      setOrdersError('');
+                                      setConfirmCancelOrderId(order.orderId);
+                                    }}
+                                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-red-200 bg-red-50 hover:bg-red-100 text-[11px] font-semibold text-red-700 transition-colors whitespace-nowrap"
+                                  >
+                                    <span>Cancel Order</span>
+                                  </button>
+                                ))}
                               <button
                                 type="button"
                                 onClick={() => handleDownloadOrderPdf(order)}

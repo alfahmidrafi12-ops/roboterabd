@@ -10,6 +10,7 @@ export interface AiAssistantResponse {
   spokenBangla: string;
   recommendedProductIds: string[];
   followUpSuggestions: string[];
+  webActions?: Array<Record<string, unknown>>;
 }
 
 export interface CompactCatalogEntry {
@@ -210,6 +211,8 @@ export async function askBengaliAiAssistant(params: {
   message: string;
   history: AiChatHistoryTurn[];
   products: Product[];
+  activeProductId?: string;
+  cartSummary?: unknown;
 }): Promise<AiAssistantResponse> {
   const trimmed = params.message.trim();
   if (!trimmed) {
@@ -225,6 +228,8 @@ export async function askBengaliAiAssistant(params: {
       message: trimmed,
       history: params.history.slice(-8),
       catalog: compactCatalog,
+      activeProductId: params.activeProductId,
+      cartSummary: params.cartSummary,
     }),
   });
 
@@ -253,6 +258,9 @@ export async function askBengaliAiAssistant(params: {
       : [],
     followUpSuggestions: Array.isArray(payload.followUpSuggestions)
       ? payload.followUpSuggestions.filter((s: unknown): s is string => typeof s === 'string')
+      : [],
+    webActions: Array.isArray(payload.webActions)
+      ? payload.webActions.filter((a: unknown): a is Record<string, unknown> => Boolean(a && typeof a === 'object'))
       : [],
   };
 }

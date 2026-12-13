@@ -1577,28 +1577,37 @@ export default function App() {
       const existingIndex = currentCart.findIndex(
         (item) => item.product.id === product.id && item.variant === chosenVariant
       );
-      const existingQty = existingIndex >= 0 ? currentCart[existingIndex].quantity : 0;
+      const existingVariantQty = existingIndex >= 0 ? currentCart[existingIndex].quantity : 0;
+      const totalInCartForProduct = currentCart.reduce(
+        (sum, item) => (item.product.id === product.id ? sum + item.quantity : sum),
+        0
+      );
 
       if (product.stock <= 0 || quantity <= 0) {
+        if (!silentToast && product.stock <= 0) {
+          playErrorSound();
+          showAddedToast(product.name, 0, 'max-stock', 0);
+        }
         return {
           addedQty: 0,
           maxReached: true,
           capped: false,
-          cartQty: existingQty,
+          cartQty: totalInCartForProduct,
         };
       }
 
-      const remainingStock = Math.max(0, product.stock - existingQty);
+      const remainingStock = Math.max(0, product.stock - totalInCartForProduct);
       const addedQty = Math.min(quantity, remainingStock);
-      const nextQty = existingQty + addedQty;
+      const nextVariantQty = existingVariantQty + addedQty;
+      const nextTotalQty = totalInCartForProduct + addedQty;
 
       if (addedQty > 0) {
         const nextCart =
           existingIndex >= 0
             ? currentCart.map((item, idx) =>
-                idx === existingIndex ? { ...item, product, quantity: nextQty } : item
+                idx === existingIndex ? { ...item, product, quantity: nextVariantQty } : item
               )
-            : [...currentCart, { product, quantity: nextQty, variant: chosenVariant }];
+            : [...currentCart, { product, quantity: nextVariantQty, variant: chosenVariant }];
         cartItemsRef.current = nextCart;
         setCartItems(nextCart);
         if (!silentToast) {
@@ -1620,9 +1629,9 @@ export default function App() {
 
       return {
         addedQty,
-        maxReached: nextQty >= product.stock,
+        maxReached: nextTotalQty >= product.stock,
         capped: addedQty > 0 && addedQty < quantity,
-        cartQty: nextQty,
+        cartQty: nextTotalQty,
       };
     },
     [showAddedToast]
@@ -1634,33 +1643,59 @@ export default function App() {
   );
 
   const handleBuyNow = (product: Product, quantity: number, variant?: string) => {
-    if (product.stock <= 0) return;
-    handleAddToCart(product, quantity, variant, true);
+    if (product.stock <= 0) {
+      playErrorSound();
+      showAddedToast(product.name, 0, 'max-stock', 0);
+      return;
+    }
+    const res = handleAddToCart(product, quantity, variant, true);
+    if (res.addedQty <= 0 && res.cartQty <= 0) {
+      playErrorSound();
+      return;
+    }
     playTapSound();
     closeProductDetail();
     setCompareModalOpen(false);
     setStartInCheckout(true);
+    setCartEverOpened(true);
     setCartOpen(true);
   };
 
   const handleUpdateCartQty = (productId: string, variant: string | undefined, delta: number) => {
-    playStepTickSound(delta > 0);
     const currentCart = cartItemsRef.current;
+    const target = currentCart.find(
+      (item) => item.product.id === productId && item.variant === variant
+    );
+    if (!target) return;
+
+    const totalOtherVariantsQty = currentCart.reduce(
+      (sum, item) =>
+        item.product.id === productId && item.variant !== variant ? sum + item.quantity : sum,
+      0
+    );
+
     if (delta > 0) {
-      const target = currentCart.find(
-        (item) => item.product.id === productId && item.variant === variant
-      );
-      if (target && target.quantity < Math.max(1, target.product.stock)) {
-        setCartPulseTick((prev) => prev + 1);
+      if (target.product.stock <= 0) {
+        playErrorSound();
+        return;
       }
+      const maxForThisLine = Math.max(0, target.product.stock - totalOtherVariantsQty);
+      if (target.quantity >= maxForThisLine) {
+        playErrorSound();
+        return;
+      }
+      setCartPulseTick((prev) => prev + 1);
     }
+
+    playStepTickSound(delta > 0);
     const nextCart = currentCart
       .map((item) => {
         if (item.product.id === productId && item.variant === variant) {
           const nextQty = item.quantity + delta;
           if (nextQty <= 0) return null;
-          const maxCap = Math.max(1, item.product.stock);
-          return { ...item, quantity: Math.min(maxCap, nextQty) };
+          if (item.product.stock <= 0) return item;
+          const maxForThisLine = Math.max(1, item.product.stock - totalOtherVariantsQty);
+          return { ...item, quantity: Math.min(maxForThisLine, nextQty) };
         }
         return item;
       })
@@ -2245,6 +2280,7 @@ export default function App() {
                 onToggleWishlist={handleToggleWishlist}
                 onToggleCompare={handleToggleCompare}
                 onAddToCart={handleAddToCart}
+                onBuyNow={handleBuyNow}
                 onOpenDetail={openProductDetail}
                 onRequestRestockAlert={openProductDetail}
               />
@@ -2382,6 +2418,7 @@ export default function App() {
                 onToggleWishlist={handleToggleWishlist}
                 onToggleCompare={handleToggleCompare}
                 onAddToCart={handleAddToCart}
+                onBuyNow={handleBuyNow}
                 onOpenDetail={openProductDetail}
                 onRequestRestockAlert={openProductDetail}
               />
@@ -2412,6 +2449,7 @@ export default function App() {
                     onToggleWishlist={handleToggleWishlist}
                     onToggleCompare={handleToggleCompare}
                     onAddToCart={handleAddToCart}
+                    onBuyNow={handleBuyNow}
                     onOpenDetail={openProductDetail}
                     onRequestRestockAlert={openProductDetail}
                   />
@@ -2657,12 +2695,28 @@ export default function App() {
               cartItemsRef.current = [];
               setCartItems([]);
             }}
-            onOrderCreated={(orderId) => {
+            onOrderCreated={(orderId, orderedItems) => {
               setRecentOrderIds((prev) => [orderId, ...prev.filter((id) => id !== orderId)].slice(0, 5));
               try {
                 localStorage.setItem(STORAGE_LAST_ORDER_KEY, orderId);
               } catch {
                 // Ignore storage errors
+              }
+              if (Array.isArray(orderedItems) && orderedItems.length > 0) {
+                const orderedByProdId = new Map<string, number>();
+                for (const entry of orderedItems) {
+                  orderedByProdId.set(
+                    entry.productId,
+                    (orderedByProdId.get(entry.productId) ?? 0) + entry.quantity
+                  );
+                }
+                setProducts((prev) =>
+                  prev.map((prod) => {
+                    const deducted = orderedByProdId.get(prod.id);
+                    if (!deducted) return prod;
+                    return { ...prod, stock: Math.max(0, prod.stock - deducted) };
+                  })
+                );
               }
             }}
             onGiftCardIssued={(newCard, redeemedCode, orderId) => {
@@ -3070,15 +3124,16 @@ export default function App() {
             cartItemsRef.current = nextCart;
             setCartItems(nextCart);
           } else if (cmd.action === 'update_cart_qty') {
-            playStepTickSound(true);
             const nextCart = cartItemsRef.current.map((item) => {
               if (item.product.id !== cmd.productId) return item;
+              if (item.product.stock <= 0) return item;
               const maxCap = Math.max(1, item.product.stock);
               return {
                 ...item,
                 quantity: Math.max(1, Math.min(maxCap, Math.round(cmd.quantity || 1))),
               };
             });
+            playStepTickSound(true);
             cartItemsRef.current = nextCart;
             setCartItems(nextCart);
           } else if (cmd.action === 'clear_cart') {
@@ -3098,13 +3153,29 @@ export default function App() {
             setCartEverOpened(true);
             setCartOpen(true);
           } else if (cmd.action === 'open_checkout') {
-            playTapSound();
+            const cartBlocked = cartItemsRef.current.some((item) => item.product.stock <= 0);
+            if (cartBlocked) {
+              playErrorSound();
+            } else {
+              playTapSound();
+            }
             closeProductDetail();
             setWishlistOpen(false);
-            setStartInCheckout(true);
+            setStartInCheckout(!cartBlocked);
             setCartEverOpened(true);
             setCartOpen(true);
           } else if (cmd.action === 'prepare_order') {
+            const cartBlocked = cartItemsRef.current.some((item) => item.product.stock <= 0);
+            if (cartBlocked) {
+              playErrorSound();
+              closeProductDetail();
+              setWishlistOpen(false);
+              setCompareModalOpen(false);
+              setStartInCheckout(false);
+              setCartEverOpened(true);
+              setCartOpen(true);
+              return;
+            }
             playTapSound();
             closeProductDetail();
             setWishlistOpen(false);

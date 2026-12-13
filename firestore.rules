@@ -90,7 +90,7 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'id', 'sku', 'name', 'category', 'categoryLabel', 'price', 'originalPrice',
           'rating', 'reviews', 'stock', 'displayOrder', 'tag', 'isBestSeller', 'isJustArrived',
-          'artwork', 'imageUrl', 'galleryImages', 'imageSelectionEnabled', 'videoUrl', 'shortDesc', 'specs', 'variants', 'updatedAt'
+          'artwork', 'imageUrl', 'galleryImages', 'imageSelectionEnabled', 'videoUrl', 'shortDesc', 'specs', 'variants', 'lastStockOrderId', 'updatedAt'
         ])
         && isValidId(data.id)
         && data.sku is string && data.sku.size() >= 1 && data.sku.size() <= 40
@@ -131,6 +131,7 @@ service cloud.firestore {
         && data.specs is list && data.specs.size() <= 12
         && (data.specs.size() == 0 || data.specs[0] is map)
         && (!('variants' in data) || (data.variants is list && data.variants.size() <= 10 && (data.variants.size() == 0 || data.variants[0] is string)))
+        && (!('lastStockOrderId' in data) || (isValidId(data.lastStockOrderId) && data.lastStockOrderId.size() <= 40))
         && data.updatedAt == request.time;
     }
 
@@ -439,20 +440,53 @@ service cloud.firestore {
       allow delete: if isAdmin() && isValidId(categoryId);
     }
 
-    // Public catalog products; Admin-only mutations
+    // Public catalog products; Admin full mutations + atomic checkout deduction / cancel restoration bound to orders
     match /products/{productId} {
       allow list: if true;
       allow get: if isValidId(productId);
       allow create: if isAdmin() && isValidId(productId) && isValidProduct(incoming()) && incoming().id == productId;
-      allow update: if isAdmin()
-        && isValidId(productId)
+      allow update: if isValidId(productId)
         && isValidProduct(incoming())
         && incoming().id == existing().id
-        && incoming().diff(existing()).affectedKeys().hasOnly([
-          'sku', 'name', 'category', 'categoryLabel', 'price', 'originalPrice',
-          'rating', 'reviews', 'stock', 'displayOrder', 'tag', 'isBestSeller', 'isJustArrived',
-          'artwork', 'imageUrl', 'galleryImages', 'imageSelectionEnabled', 'videoUrl', 'shortDesc', 'specs', 'variants', 'updatedAt'
-        ]);
+        && (
+          (
+            isAdmin()
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'sku', 'name', 'category', 'categoryLabel', 'price', 'originalPrice',
+              'rating', 'reviews', 'stock', 'displayOrder', 'tag', 'isBestSeller', 'isJustArrived',
+              'artwork', 'imageUrl', 'galleryImages', 'imageSelectionEnabled', 'videoUrl', 'shortDesc', 'specs', 'variants',
+              'lastStockOrderId', 'updatedAt'
+            ])
+          ) || (
+            isSignedIn()
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'stock', 'lastStockOrderId', 'updatedAt'
+            ])
+            && ('lastStockOrderId' in incoming())
+            && isValidId(incoming().lastStockOrderId)
+            && incoming().lastStockOrderId.size() <= 40
+            && incoming().stock is int
+            && existing().stock is number
+            && (
+              (
+                incoming().stock >= 0
+                && incoming().stock < existing().stock
+                && (existing().stock - incoming().stock) <= 500
+                && !exists(/databases/$(database)/documents/orders/$(incoming().lastStockOrderId))
+                && existsAfter(/databases/$(database)/documents/orders/$(incoming().lastStockOrderId))
+                && getAfter(/databases/$(database)/documents/orders/$(incoming().lastStockOrderId)).data.userId == request.auth.uid
+                && getAfter(/databases/$(database)/documents/orders/$(incoming().lastStockOrderId)).data.status == 'Pending'
+              ) || (
+                incoming().stock > existing().stock
+                && (incoming().stock - existing().stock) <= 500
+                && exists(/databases/$(database)/documents/orders/$(incoming().lastStockOrderId))
+                && get(/databases/$(database)/documents/orders/$(incoming().lastStockOrderId)).data.userId == request.auth.uid
+                && get(/databases/$(database)/documents/orders/$(incoming().lastStockOrderId)).data.status == 'Pending'
+                && getAfter(/databases/$(database)/documents/orders/$(incoming().lastStockOrderId)).data.status == 'Cancelled'
+              )
+            )
+          )
+        );
       allow delete: if isAdmin() && isValidId(productId);
     }
 
@@ -549,18 +583,35 @@ service cloud.firestore {
                == get(/databases/$(database)/documents/customer_reward_balances/$(request.auth.uid)).data.availablePoints - incoming().rewardPointsRedeemed
           )
         );
-      allow update: if isAdmin()
-        && isValidId(orderId)
+      allow update: if isValidId(orderId)
         && isValidOrder(incoming())
         && incoming().orderId == existing().orderId
         && incoming().createdAt == existing().createdAt
         && (('userId' in incoming()) == ('userId' in existing()))
         && (!('userId' in existing()) || incoming().userId == existing().userId)
-        && incoming().diff(existing()).affectedKeys().hasOnly([
-          'customerName', 'phone', 'address', 'district', 'paymentMethod',
-          'status', 'items', 'subtotal', 'discount', 'deliveryFee', 'total',
-          'couponCode', 'notes', 'updatedAt'
-        ]);
+        && (
+          (
+            isAdmin()
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'customerName', 'phone', 'address', 'district', 'paymentMethod',
+              'status', 'items', 'subtotal', 'discount', 'deliveryFee', 'total',
+              'couponCode', 'notes', 'updatedAt'
+            ])
+          ) || (
+            isSignedIn()
+            && ('userId' in existing())
+            && existing().userId == request.auth.uid
+            && existing().status == 'Pending'
+            && incoming().status == 'Cancelled'
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'updatedAt'
+            ])
+            && (
+              !exists(/databases/$(database)/documents/order_tracking/$(orderId))
+              || getAfter(/databases/$(database)/documents/order_tracking/$(orderId)).data.status == 'Cancelled'
+            )
+          )
+        );
       allow delete: if isAdmin() && isValidId(orderId);
     }
 
@@ -576,14 +627,29 @@ service cloud.firestore {
         && incoming().createdAt == request.time
         && existsAfter(/databases/$(database)/documents/orders/$(orderId))
         && getAfter(/databases/$(database)/documents/orders/$(orderId)).data.userId == request.auth.uid;
-      allow update: if isAdmin()
-        && isValidId(orderId)
+      allow update: if isValidId(orderId)
         && isValidOrderTracking(incoming())
         && incoming().orderId == existing().orderId
         && incoming().createdAt == existing().createdAt
-        && incoming().diff(existing()).affectedKeys().hasOnly([
-          'status', 'district', 'paymentMethod', 'itemCount', 'total', 'courierNote', 'updatedAt'
-        ]);
+        && (
+          (
+            isAdmin()
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'district', 'paymentMethod', 'itemCount', 'total', 'courierNote', 'updatedAt'
+            ])
+          ) || (
+            isSignedIn()
+            && existing().status == 'Pending'
+            && incoming().status == 'Cancelled'
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'updatedAt'
+            ])
+            && exists(/databases/$(database)/documents/orders/$(orderId))
+            && get(/databases/$(database)/documents/orders/$(orderId)).data.userId == request.auth.uid
+            && get(/databases/$(database)/documents/orders/$(orderId)).data.status == 'Pending'
+            && getAfter(/databases/$(database)/documents/orders/$(orderId)).data.status == 'Cancelled'
+          )
+        );
       allow delete: if isAdmin() && isValidId(orderId);
     }
 

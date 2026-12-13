@@ -16,6 +16,7 @@ interface FeaturedCarouselProps {
   onToggleWishlist: (productId: string) => void;
   onToggleCompare?: (productId: string) => void;
   onAddToCart: (product: Product, quantity: number, variant?: string) => AddToCartResult | void;
+  onBuyNow?: (product: Product, quantity: number, variant?: string) => void;
   onOpenDetail: (product: Product) => void;
   onRequestRestockAlert?: (product: Product) => void;
 }
@@ -34,6 +35,7 @@ export const FeaturedCarousel: React.FC<FeaturedCarouselProps> = ({
   onToggleWishlist,
   onToggleCompare,
   onAddToCart,
+  onBuyNow,
   onOpenDetail,
   onRequestRestockAlert,
 }) => {
@@ -149,6 +151,7 @@ export const FeaturedCarousel: React.FC<FeaturedCarouselProps> = ({
                   onToggleWishlist={onToggleWishlist}
                   onToggleCompare={onToggleCompare}
                   onAddToCart={onAddToCart}
+                  onBuyNow={onBuyNow}
                   onOpenDetail={onOpenDetail}
                   onRequestRestockAlert={onRequestRestockAlert}
                 />

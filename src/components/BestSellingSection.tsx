@@ -58,6 +58,7 @@ interface BestSellingSectionProps {
   onToggleWishlist: (productId: string) => void;
   onToggleCompare?: (productId: string) => void;
   onAddToCart: (product: Product, quantity: number, variant?: string) => AddToCartResult | void;
+  onBuyNow?: (product: Product, quantity: number, variant?: string) => void;
   onOpenDetail: (product: Product) => void;
   onRequestRestockAlert?: (product: Product) => void;
   photoSearchState?: {
@@ -131,6 +132,7 @@ export const BestSellingSection: React.FC<BestSellingSectionProps> = ({
   onToggleWishlist,
   onToggleCompare,
   onAddToCart,
+  onBuyNow,
   onOpenDetail,
   onRequestRestockAlert,
   photoSearchState,
@@ -1184,6 +1186,7 @@ export const BestSellingSection: React.FC<BestSellingSectionProps> = ({
                       onToggleWishlist={onToggleWishlist}
                       onToggleCompare={onToggleCompare}
                       onAddToCart={onAddToCart}
+                      onBuyNow={onBuyNow}
                       onOpenDetail={onOpenDetail}
                       onRequestRestockAlert={onRequestRestockAlert}
                     />
@@ -1216,6 +1219,7 @@ export const BestSellingSection: React.FC<BestSellingSectionProps> = ({
                       onToggleWishlist={onToggleWishlist}
                       onToggleCompare={onToggleCompare}
                       onAddToCart={onAddToCart}
+                      onBuyNow={onBuyNow}
                       onOpenDetail={onOpenDetail}
                       onRequestRestockAlert={onRequestRestockAlert}
                     />
