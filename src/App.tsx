@@ -3011,22 +3011,22 @@ export default function App() {
         isSignedIn={Boolean(authUser)}
         isWhatsAppOpen={floatingWidget === 'whatsapp'}
         onGoHome={() => {
-          setFloatingWidget('none');
+          setFloatingWidget((prev) => (prev === 'whatsapp' ? 'none' : prev));
           scrollToSection();
         }}
         onOpenDepartments={() => {
-          setFloatingWidget('none');
+          setFloatingWidget((prev) => (prev === 'whatsapp' ? 'none' : prev));
           setSidebarOpen(true);
         }}
         onTrackOrder={() => {
-          setFloatingWidget('none');
+          setFloatingWidget((prev) => (prev === 'whatsapp' ? 'none' : prev));
           openTrackingPage();
         }}
         onOpenWhatsApp={() =>
           setFloatingWidget((prev) => (prev === 'whatsapp' ? 'none' : 'whatsapp'))
         }
         onOpenAuth={() => {
-          setFloatingWidget('none');
+          setFloatingWidget((prev) => (prev === 'whatsapp' ? 'none' : prev));
           setAuthModalOpen(true);
         }}
       />
@@ -3125,6 +3125,7 @@ export default function App() {
               address: cmd.address,
               courierPartner: validCourier,
               paymentMethod: cmd.paymentMethod,
+              couponCode: cmd.couponCode,
               orderNotes: cmd.orderNotes,
               confirmOrder: Boolean(cmd.confirmOrder),
             });
@@ -3137,35 +3138,111 @@ export default function App() {
             setCartOpen(false);
             setWishlistOpen(false);
             setCompareModalOpen(false);
+            setAuthModalOpen(false);
+            setSidebarOpen(false);
           } else if (cmd.action === 'open_wishlist') {
             playTapSound();
             closeProductDetail();
             setCartOpen(false);
+            setCompareModalOpen(false);
             setWishlistOpen(true);
           } else if (cmd.action === 'open_offers') {
+            closeProductDetail();
             setCartOpen(false);
             setWishlistOpen(false);
+            setCompareModalOpen(false);
             openOffersPage();
           } else if (cmd.action === 'open_tracking') {
             closeProductDetail();
             setCartOpen(false);
             setWishlistOpen(false);
-            openTrackingPage();
-          } else if (cmd.action === 'navigate_section') {
+            setCompareModalOpen(false);
+            openTrackingPage(cmd.orderId);
+          } else if (cmd.action === 'open_compare') {
             playTapSound();
             closeProductDetail();
             setCartOpen(false);
             setWishlistOpen(false);
-            scrollToSection(!cmd.target || cmd.target === 'home' ? undefined : cmd.target);
+            setCompareModalOpen(true);
+          } else if (cmd.action === 'open_auth') {
+            playTapSound();
+            closeProductDetail();
+            setCartOpen(false);
+            setWishlistOpen(false);
+            setCompareModalOpen(false);
+            setAuthModalOpen(true);
+          } else if (cmd.action === 'open_whatsapp') {
+            playTapSound();
+            setFloatingWidget('whatsapp');
+          } else if (cmd.action === 'apply_coupon') {
+            playTapSound();
+            if (cmd.couponCode?.trim()) {
+              setAppliedCoupon(cmd.couponCode.trim().toUpperCase());
+              setStartInCheckout(false);
+              setCartEverOpened(true);
+              setCartOpen(true);
+            }
+          } else if (cmd.action === 'scroll_page') {
+            playTapSound();
+            const dir = (cmd.direction || 'down').toLowerCase();
+            const target = (cmd.target || '').toLowerCase();
+            if (target.includes('admin')) return;
+
+            if (dir === 'top' || target === 'top' || target === 'home') {
+              if (activePage !== 'shop') {
+                scrollToSection();
+              } else {
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }
+            } else if (dir === 'bottom' || target === 'bottom' || target === 'footer') {
+              window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'smooth' });
+            } else if (dir === 'up') {
+              const step =
+                cmd.amount === 'small'
+                  ? Math.round(window.innerHeight * 0.45)
+                  : cmd.amount === 'large'
+                  ? Math.round(window.innerHeight * 1.15)
+                  : Math.round(window.innerHeight * 0.78);
+              window.scrollBy({ top: -step, behavior: 'smooth' });
+            } else if (dir === 'section' && target) {
+              closeProductDetail();
+              setCartOpen(false);
+              setWishlistOpen(false);
+              setCompareModalOpen(false);
+              scrollToSection(target);
+            } else {
+              const step =
+                cmd.amount === 'small'
+                  ? Math.round(window.innerHeight * 0.45)
+                  : cmd.amount === 'large'
+                  ? Math.round(window.innerHeight * 1.15)
+                  : Math.round(window.innerHeight * 0.78);
+              window.scrollBy({ top: step, behavior: 'smooth' });
+            }
+          } else if (cmd.action === 'navigate_section') {
+            const safeTarget = (cmd.target || '').trim().toLowerCase();
+            if (safeTarget.includes('admin')) return;
+            playTapSound();
+            closeProductDetail();
+            setCartOpen(false);
+            setWishlistOpen(false);
+            setCompareModalOpen(false);
+            if (safeTarget === 'bottom' || safeTarget === 'footer') {
+              window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'smooth' });
+            } else {
+              scrollToSection(!safeTarget || safeTarget === 'home' || safeTarget === 'top' ? undefined : safeTarget);
+            }
           } else if (cmd.action === 'filter_category') {
             closeProductDetail();
             setCartOpen(false);
             setWishlistOpen(false);
+            setCompareModalOpen(false);
             handleSelectCategory(cmd.target || 'all');
           } else if (cmd.action === 'search_store') {
             closeProductDetail();
             setCartOpen(false);
             setWishlistOpen(false);
+            setCompareModalOpen(false);
             if (cmd.searchQuery) {
               handleQuickSearch(cmd.searchQuery);
             }

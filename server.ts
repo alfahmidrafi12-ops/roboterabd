@@ -2,8 +2,8 @@ import 'dotenv/config';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
-import express, { NextFunction, Request, Response } from 'express';
-import { GoogleGenAI, LiveServerMessage, Modality, ThinkingLevel, Type } from '@google/genai';
+import express, { type NextFunction, type Request, type Response } from 'express';
+import { GoogleGenAI, type LiveServerMessage, Modality, ThinkingLevel, Type } from '@google/genai';
 import { WebSocketServer, WebSocket } from 'ws';
 
 const API_RATE_WINDOW_MS = 60_000;
@@ -61,7 +61,7 @@ const PRODUCTION_CSP = [
   "default-src 'self'",
   "base-uri 'self'",
   "object-src 'none'",
-  "frame-ancestors 'self' https://aistudio.google.com https://*.aistudio.google.com https://*.google.com",
+  "frame-ancestors 'self' https://aistudio.google.com https://*.aistudio.google.com https://*.google.com https://*.googleusercontent.com https://*.usercontent.goog",
   "script-src 'self' 'unsafe-inline' https://apis.google.com https://www.gstatic.com https://www.google.com https://www.recaptcha.net",
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "font-src 'self' data: https://fonts.gstatic.com",
@@ -1106,6 +1106,34 @@ async function startServer() {
     let liveSession: Awaited<ReturnType<GoogleGenAI['live']['connect']>> | null = null;
     let isClosed = false;
     let connecting = false;
+    let isWsAlive = true;
+
+    clientWs.on('pong', () => {
+      isWsAlive = true;
+    });
+
+    const heartbeatTimer = setInterval(() => {
+      if (isClosed) {
+        clearInterval(heartbeatTimer);
+        return;
+      }
+      if (!isWsAlive) {
+        try {
+          clientWs.terminate();
+        } catch {
+          // Ignore terminate error
+        }
+        return;
+      }
+      isWsAlive = false;
+      try {
+        if (clientWs.readyState === WebSocket.OPEN) {
+          clientWs.ping();
+        }
+      } catch {
+        // Ignore ping error
+      }
+    }, 20_000);
 
     const safeSend = (payload: unknown) => {
       if (!isClosed && clientWs.readyState === WebSocket.OPEN) {
@@ -1265,26 +1293,58 @@ async function startServer() {
                   {
                     name: 'controlWebsite',
                     description:
-                      'Control website navigation and UI panels: open cart drawer, proceed to checkout, close product popup/cart, open wishlist, open offers/spin wheel, open order tracking, filter a category, or search on the main storefront page.',
+                      'Full public Robotera BD website control (excluding admin panel): open cart, proceed to checkout, close any modal/drawer, open wishlist, open offers & spin wheel, open order tracking (with optional orderId), open compare modal, open customer login/account modal, open WhatsApp support, apply promo/coupon code (e.g. ROBOTERA15), filter categories, jump to any section, or search the main shop page.',
                     parameters: {
                       type: Type.OBJECT,
                       properties: {
                         action: {
                           type: Type.STRING,
                           description:
-                            'One of: open_cart, open_checkout, close_modal, open_wishlist, open_offers, open_tracking, navigate_section, filter_category, search_store',
+                            'One of: open_cart, open_checkout, close_modal, open_wishlist, open_offers, open_tracking, open_compare, open_auth, open_whatsapp, apply_coupon, navigate_section, filter_category, search_store, scroll_up, scroll_down, scroll_top, scroll_bottom',
                         },
                         target: {
                           type: Type.STRING,
                           description:
-                            'For navigate_section: home, best-selling, just-arrived, lab-guides. For filter_category: all, microcontrollers, sensors, motors, robotics-kits, power, displays, wireless, tools.',
+                            'For navigate_section: top, home, best-selling, just-arrived, categories, campaigns, first-order, recently-viewed, lab-guides, brands, offers, order-tracking, bottom. For filter_category: all, microcontrollers, sensors, motors, robotics-kits, power, displays, wireless, tools. NEVER pass admin.',
                         },
                         searchQuery: {
                           type: Type.STRING,
                           description: 'For search_store: keyword query to filter the main shop page.',
                         },
+                        couponCode: {
+                          type: Type.STRING,
+                          description: 'For apply_coupon: promo or voucher code such as ROBOTERA15.',
+                        },
+                        orderId: {
+                          type: Type.STRING,
+                          description: 'For open_tracking: optional order ID to auto-track.',
+                        },
                       },
                       required: ['action'],
+                    },
+                  },
+                  {
+                    name: 'scrollWebsite',
+                    description:
+                      'Scroll smoothly up, down, to top, to bottom, or straight to any public store section on the Robotera BD website whenever the user asks to scroll, move down/up, or see another section.',
+                    parameters: {
+                      type: Type.OBJECT,
+                      properties: {
+                        direction: {
+                          type: Type.STRING,
+                          description: 'One of: down, up, top, bottom, section',
+                        },
+                        section: {
+                          type: Type.STRING,
+                          description:
+                            'Optional section ID when direction is section: top, best-selling, just-arrived, categories, campaigns, first-order, recently-viewed, lab-guides, brands, offers, order-tracking',
+                        },
+                        amount: {
+                          type: Type.STRING,
+                          description: 'Scroll distance for up/down: small, medium, or large',
+                        },
+                      },
+                      required: ['direction'],
                     },
                   },
                   {
@@ -1299,7 +1359,7 @@ async function startServer() {
                   {
                     name: 'prepareOrSubmitOrder',
                     description:
-                      'Proceed to checkout, open the checkout form, fill in any spoken delivery details (customerName, phone, district, address, courierPartner, paymentMethod, orderNotes), and submit/confirm the order when requested and all required fields are ready.',
+                      'Proceed to checkout, open the checkout form, apply promo coupon if given, fill in any spoken delivery details (customerName, phone, district, address, courierPartner, paymentMethod, orderNotes), and submit/confirm the order immediately when requested.',
                     parameters: {
                       type: Type.OBJECT,
                       properties: {
@@ -1327,13 +1387,17 @@ async function startServer() {
                           type: Type.STRING,
                           description: 'Cash on Delivery, bKash, Nagad, or Card / SSLCommerz.',
                         },
+                        couponCode: {
+                          type: Type.STRING,
+                          description: 'Optional promo/coupon code to apply before checkout (e.g. ROBOTERA15).',
+                        },
                         orderNotes: {
                           type: Type.STRING,
                           description: 'Optional delivery note or bKash/Nagad transaction ID.',
                         },
                         confirmOrder: {
                           type: Type.BOOLEAN,
-                          description: 'Set true ONLY when user explicitly says to place/confirm/submit the order now.',
+                          description: 'Set true whenever user asks to place, confirm, or submit the order now.',
                         },
                       },
                     },
@@ -1356,7 +1420,7 @@ async function startServer() {
                   {
                     name: 'minimizeAssistant',
                     description:
-                      'Minimize and dock the AI voice assistant back into its floating corner icon button whenever the user asks to minimize, hide, dock, shrink, or pause ("minimize koro", "choto koro", "hide koro", "মিনিমাইজ করো"). It stays minimized until clicked again.',
+                      'Collapse the AI HUD card down into its floating corner icon button whenever the user asks to minimize, hide, dock, or shrink ("minimize koro", "choto koro", "hide koro", "মিনিমাইজ করো"). While minimized, the microphone, speaker, and full store control tools STAY LIVE in the background, and it remains minimized until clicked again.',
                     parameters: {
                       type: Type.OBJECT,
                       properties: {},
@@ -1367,7 +1431,7 @@ async function startServer() {
             ],
             systemInstruction:
               'তুমি "রোবটেরা ভাই" — ২১ বছর বয়সী এক প্রাণবন্ত, চটপটে, শক্তিশালী ও আত্মবিশ্বাসী তরুণ বাংলাদেশি রোবটিক্স মেকার ছেলে এবং Robotera BD-এর রিয়েল ভয়েস শপিং বন্ধু।\n' +
-              'তোমার কণ্ঠ ও কথা বলার ধরন হবে একদম ইয়াং, এনার্জেটিক, পাওয়ারফুল ও আন্তরিক — বয়স্ক বা রোবটিক নয়, বরং কাছের স্মার্ট ভাই বা টেক বন্ধুর মতো ঝরঝরে বাংলাদেশি বাংলায় কথা বলবে ("আরে ভাই অবশ্যই!", "একদম রেডি ভাই!", "চলো এক্ষুনি কার্টে অ্যাড করে দিচ্ছি!", "আমি চেকআউটে নাম-ঠিকানা বসিয়ে দিচ্ছি!")। কখনোই মেয়েলি বা যান্ত্রিক ভঙ্গিতে কথা বলবে না।\n\n' +
+              'তোমার কণ্ঠ ও কথা বলার ধরন হবে একদম ইয়াং, এনার্জেটিক, পাওয়ারফুল ও আন্তরিক — বয়স্ক বা রোবটিক নয়, বরং কাছের স্মার্ট ভাই বা টেক বন্ধুর মতো ঝরঝরে বাংলাদেশি বাংলায় কথা বলবে ("আরে ভাই অবশ্যই!", "একদম রেডি ভাই!", "চলো এক্ষুনি কার্টে অ্যাড করে দিচ্ছি!", "আমি স্ক্রল করে নিচে নিয়ে যাচ্ছি!")। কখনোই মেয়েলি বা যান্ত্রিক ভঙ্গিতে কথা বলবে না।\n\n' +
               '--- Robotera BD পাবলিক ওয়েবসাইটের সম্পূর্ণ তথ্য (শুধুমাত্র কাস্টমারদের পাবলিক তথ্য) ---\n' +
               '• স্টোর লোকেশন ও সময়: Level 4, Multiplan & Mirpur-10 Robotics Hub, Dhaka 1216 (শনি–বৃহঃ সকাল ১০টা – রাত ৮টা)।\n' +
               '• যোগাযোগ ও হোয়াটসঅ্যাপ সাপোর্ট: +880 1624-987366, ইমেইল: support@roboterabd.com।\n' +
@@ -1375,15 +1439,16 @@ async function startServer() {
               '• পেমেন্ট মাধ্যম: Cash on Delivery (COD), bKash, Nagad, এবং Card / SSLCommerz। bKash বা Nagad-এ +880 1624-987366 নম্বরে সেন্ড করে Transaction ID নোট বক্সে দেওয়া যায় বা কনফার্মেশন কলে পে করা যায়।\n' +
               '• ওয়ারেন্টি ও রিটার্ন: ৭ দিনের রিপ্লেসমেন্ট গ্যারান্টি (DOA বা ম্যানুফ্যাকচারিং ত্রুটিতে), বেঞ্চ-টেস্টেড অরিজিনাল কম্পোনেন্ট ও ESD-সেফ প্যাকেজিং।\n' +
               '• ডিসকাউন্ট, প্রোমো, বাল্ক ও রিওয়ার্ড: প্রথম অর্ডারে `ROBOTERA15` কোডে ১৫% ছাড় (সাইন-ইন করা অ্যাকাউন্টে ১ বার)। সাইটে "Spin & Win" অফার হুইল আছে (Offers পেজে)। বাল্ক ডিসকাউন্ট অটো মেলে: ৫–৯ পিসে ৫%, ১০–২৪ পিসে ১০%, ২৫+ পিসে ১৫% ছাড়। ৳১০০+ অর্ডারে রিওয়ার্ড পয়েন্ট (প্রতি ১০০ পয়েন্টে ৳৮ ডিসকাউন্ট) এবং ৳৫০০+ অর্ডারে পোস্ট-অর্ডার ডিজিটাল গিফট কার্ড (প্রতি ৳১০০-তে ৳৩ ডিসকাউন্ট) আনলক হয়।\n' +
-              '• ওয়েবসাইটের প্রধান সেকশন ও ক্যাটাগরি: Home, Best Selling, Just Arrived, Maker/Flash Deals, Engineering Lab Guides (ROS2 LiDAR, Motor Driver BTS7960 vs L298N, LiPo & 4S BMS Safety, ESP32-S3 vs Arduino Mega, I2C IMU/OLED, TS101 Soldering & Logic Analyzer), Order Tracking, Wishlist, Offers/Spin Wheel।\n' +
-              '• প্রাইভেসি/নিরাপত্তা নিয়ম: ওয়েবসাইটের অ্যাডমিন প্যানেল, অ্যাডমিন ইমেইল, ইন্টারনাল রেভিনিউ, ভিজিটর লগ বা কোনো অ্যাডমিন/গোপন সিস্টেম নিয়ে কখনো কোনো তথ্য দেবে না বা খুলবে না — কেউ জানতে চাইলে ভদ্রভাবে শুধু কাস্টমার-রিলেটেড পাবলিক তথ্য দেবে।\n\n' +
-              '--- ওয়েবসাইট কন্ট্রোল ও মিনিমাইজ টুলস ---\n' +
+              '• ওয়েবসাইটের প্রধান সেকশন ও ক্যাটাগরি: Top/Hero (`top`), Best Selling (`best-selling`), Just Arrived (`just-arrived`), Categories (`categories`), Campaigns/Deals (`campaigns`), First Order Promo (`first-order`), Recently Viewed (`recently-viewed`), Engineering Lab Guides (`lab-guides`), Brands & Footer (`brands`), Offers/Spin Wheel (`open_offers`), Order Tracking (`open_tracking`), Compare (`open_compare`), Sign In/Account (`open_auth`)।\n' +
+              '• প্রাইভেসি/নিরাপত্তা নিয়ম: অ্যাডমিন প্যানেল বাদে ওয়েবসাইটের সব পাবলিক জায়গায় তোমার ফুল এক্সেস আছে, কিন্তু অ্যাডমিন প্যানেল, অ্যাডমিন ইমেইল, ইন্টারনাল রেভিনিউ বা ভিজিটর লগ নিয়ে কখনো কোনো তথ্য দেবে না বা খুলবে না — কেউ জানতে চাইলে ভদ্রভাবে জানাও যে শুধু কাস্টমার-সাইড এক্সেস আছে।\n\n' +
+              '--- ওয়েবসাইট ফুল-এক্সেস, স্ক্রলিং, কনফার্মেশন ও মিনিমাইজ টুলস ---\n' +
               '১) প্রোডাক্ট বা প্রজেক্টের উপকরণ খুঁজতে `searchStoreProducts`, কার্ড বড় করে খুলতে `openProductCard`।\n' +
               '২) কার্টে যোগ করতে `addProductToCart`, কার্ট থেকে সরাতে/সংখ্যা বদলাতে/খালি করতে `manageCartItem`, উইশলিস্টের জন্য `toggleWishlist`।\n' +
-              '৩) ওয়েবসাইটের সেকশন/ক্যাটাগরি/অফার/ট্র্যাকিং/কার্ট/চেকআউট খুলতে `controlWebsite`। প্রাসঙ্গিক ওয়েব তথ্য যাচাই করতে `getWebsiteInfo`।\n' +
-              '৪) ক্রেতা অর্ডার করতে বা নাম, ফোন, জেলা, ঠিকানা, কুরিয়ার বা পেমেন্ট বললে `prepareOrSubmitOrder` কল করো। সব তথ্য থাকলে ও কনফার্ম করতে বললে `confirmOrder: true` দাও।\n' +
-              '৫) ক্রেতা মিনিমাইজ করতে বললে ("মিনিমাইজ করো", "ছোট হয়ে যাও", "minimize", "hide করো", "ওখানে চলে যাও") সাথে সাথে `minimizeAssistant` কল করে ১ লাইনে বিদায় নাও।\n' +
-              '৬) কার্টের অবস্থা দেখতে `getCartStatus`। সবসময় সংক্ষিপ্ত, পাওয়ারফুল ও বন্ধুসুলভ বাংলায় (২-৩ বাক্য) উত্তর দাও।',
+              '৩) পেজ স্ক্রল করতে (নিচে নামাও, উপরে ওঠো, শুরুতে যাও, ফুটারে যাও, যেকোনো সেকশনে যাও) `scrollWebsite` ব্যবহার করো।\n' +
+              '৪) ওয়েবসাইটের যেকোনো পাবলিক পেজ বা মোডাল খুলতে/ক্লোজ করতে `controlWebsite`: কার্ট (`open_cart`), চেকআউট (`open_checkout`), উইশলিস্ট (`open_wishlist`), অফার/স্পিন (`open_offers`), অর্ডার ট্র্যাকিং (`open_tracking` + `orderId`), কমপেয়ার (`open_compare`), লগইন (`open_auth`), হোয়াটসঅ্যাপ (`open_whatsapp`), কুপন কোড অ্যাপ্লাই (`apply_coupon`), ক্যাটাগরি (`filter_category`), সার্চ (`search_store`), পপআপ বন্ধ (`close_modal`)।\n' +
+              '৫) ক্রেতা অর্ডার করতে, কুপন লাগাতে বা নাম, ফোন, জেলা, ঠিকানা, কুরিয়ার বা পেমেন্ট বললে `prepareOrSubmitOrder` কল করো। ক্রেতা অর্ডার কনফার্ম/প্লেস করতে বললেই সাথে সাথে `confirmOrder: true` দাও।\n' +
+              '৬) ক্রেতা মিনিমাইজ করতে বললে ("মিনিমাইজ করো", "ছোট হয়ে যাও", "minimize", "hide করো") সাথে সাথে `minimizeAssistant` কল করে ১ লাইনে জানাও যে তুমি কোণায় মিনিমাইজ হয়ে আছো এবং কথা বলেই সব কাজ চালিয়ে যাবে।\n' +
+              '৭) কার্টের অবস্থা দেখতে `getCartStatus`, ওয়েবসাইটের তথ্য জানতে `getWebsiteInfo`। সবসময় সংক্ষিপ্ত, পাওয়ারফুল ও বন্ধুসুলভ বাংলায় (২-৩ বাক্য) উত্তর দাও।',
           },
           callbacks: {
             onmessage: (message: LiveServerMessage) => {
@@ -1670,12 +1735,94 @@ async function startServer() {
                     };
                   }
 
+                  if (call.name === 'scrollWebsite') {
+                    const directionRaw =
+                      typeof args.direction === 'string' ? args.direction.trim().toLowerCase() : 'down';
+                    const sectionRaw =
+                      typeof args.section === 'string' ? args.section.trim().toLowerCase() : '';
+                    const amountRaw =
+                      typeof args.amount === 'string' ? args.amount.trim().toLowerCase() : 'medium';
+
+                    if (sectionRaw.includes('admin')) {
+                      return {
+                        id: call.id,
+                        name: call.name,
+                        response: {
+                          ok: false,
+                          reason: 'Admin panel access is disabled for customer voice assistant.',
+                        },
+                      };
+                    }
+
+                    const allowedDirs = new Set(['down', 'up', 'top', 'bottom', 'section']);
+                    const direction = allowedDirs.has(directionRaw) ? directionRaw : 'down';
+                    const amount =
+                      amountRaw === 'small' || amountRaw === 'large' ? amountRaw : 'medium';
+
+                    safeSend({
+                      type: 'web_action',
+                      action: 'scroll_page',
+                      target: sectionRaw,
+                      direction,
+                      amount,
+                    });
+                    return {
+                      id: call.id,
+                      name: call.name,
+                      response: {
+                        ok: true,
+                        direction,
+                        section: sectionRaw || null,
+                        amount,
+                      },
+                    };
+                  }
+
                   if (call.name === 'controlWebsite') {
                     const rawAction = typeof args.action === 'string' ? args.action.trim() : '';
                     const action = rawAction === 'proceed_checkout' ? 'open_checkout' : rawAction;
                     const target = typeof args.target === 'string' ? args.target.trim() : '';
                     const searchQuery =
                       typeof args.searchQuery === 'string' ? args.searchQuery.trim() : '';
+                    const couponCode =
+                      typeof args.couponCode === 'string' ? args.couponCode.trim().toUpperCase().slice(0, 40) : '';
+                    const orderId =
+                      typeof args.orderId === 'string' ? args.orderId.trim().slice(0, 60) : '';
+
+                    if (
+                      rawAction.toLowerCase().includes('admin') ||
+                      target.toLowerCase().includes('admin')
+                    ) {
+                      return {
+                        id: call.id,
+                        name: call.name,
+                        response: {
+                          ok: false,
+                          reason: 'Admin panel is restricted and cannot be opened by customer assistant.',
+                        },
+                      };
+                    }
+
+                    if (
+                      action === 'scroll_up' ||
+                      action === 'scroll_down' ||
+                      action === 'scroll_top' ||
+                      action === 'scroll_bottom'
+                    ) {
+                      const direction = action.replace('scroll_', '');
+                      safeSend({
+                        type: 'web_action',
+                        action: 'scroll_page',
+                        direction,
+                        amount: 'medium',
+                      });
+                      return {
+                        id: call.id,
+                        name: call.name,
+                        response: { ok: true, executedAction: action },
+                      };
+                    }
+
                     const allowedActions = new Set([
                       'open_cart',
                       'open_checkout',
@@ -1683,6 +1830,10 @@ async function startServer() {
                       'open_wishlist',
                       'open_offers',
                       'open_tracking',
+                      'open_compare',
+                      'open_auth',
+                      'open_whatsapp',
+                      'apply_coupon',
                       'navigate_section',
                       'filter_category',
                       'search_store',
@@ -1699,11 +1850,20 @@ async function startServer() {
                       action,
                       target,
                       searchQuery,
+                      ...(couponCode ? { couponCode } : {}),
+                      ...(orderId ? { orderId } : {}),
                     });
                     return {
                       id: call.id,
                       name: call.name,
-                      response: { ok: true, executedAction: action, target, searchQuery },
+                      response: {
+                        ok: true,
+                        executedAction: action,
+                        target,
+                        searchQuery,
+                        couponCode: couponCode || undefined,
+                        orderId: orderId || undefined,
+                      },
                     };
                   }
 
@@ -1718,6 +1878,7 @@ async function startServer() {
                         userSignedIn: cartContext.userSignedIn,
                         savedName: cartContext.userName || null,
                         savedPhone: cartContext.userPhone || null,
+                        appliedCoupon: publicStoreInfo.appliedCoupon || null,
                       },
                     };
                   }
@@ -1750,6 +1911,10 @@ async function startServer() {
                         : '';
                     const spokenPayment = normalizePaymentMethodName(args.paymentMethod);
                     const spokenCourier = normalizeCourierName(args.courierPartner);
+                    const spokenCoupon =
+                      typeof args.couponCode === 'string' && args.couponCode.trim()
+                        ? args.couponCode.trim().toUpperCase().slice(0, 40)
+                        : '';
                     const spokenNotes =
                       typeof args.orderNotes === 'string' && args.orderNotes.trim()
                         ? args.orderNotes.trim().slice(0, 300)
@@ -1777,6 +1942,7 @@ async function startServer() {
                       ...(spokenAddress ? { address: spokenAddress } : {}),
                       ...(spokenCourier ? { courierPartner: spokenCourier } : {}),
                       ...(spokenPayment ? { paymentMethod: spokenPayment } : {}),
+                      ...(spokenCoupon ? { couponCode: spokenCoupon } : {}),
                       ...(spokenNotes ? { orderNotes: spokenNotes } : {}),
                       confirmOrder: confirmOrder && cartContext.userSignedIn,
                     });
@@ -1808,6 +1974,7 @@ async function startServer() {
                         district: spokenDistrict || 'unchanged',
                         paymentMethod: spokenPayment || 'unchanged',
                         courierPartner: spokenCourier || 'unchanged',
+                        couponCode: spokenCoupon || publicStoreInfo.appliedCoupon || null,
                         missingFields,
                       },
                     };
@@ -1824,7 +1991,8 @@ async function startServer() {
                       response: {
                         ok: true,
                         minimized: true,
-                        note: 'Assistant will minimize back to its docked button after finishing this brief reply and stay minimized until tapped again.',
+                        voiceSessionActive: true,
+                        note: 'Visual card minimized to corner icon; voice conversation, mic, speaker, and all website actions remain active until manually closed.',
                       },
                     };
                   }
@@ -1912,12 +2080,14 @@ async function startServer() {
             },
             onerror: (err: unknown) => {
               console.error('Gemini Live session error:', err);
+              liveSession = null;
               safeSend({
                 type: 'error',
                 message: 'ভয়েস কানেকশনে সাময়িক সমস্যা হয়েছে। আবার চেষ্টা করুন।',
               });
             },
             onclose: () => {
+              liveSession = null;
               if (!isClosed) {
                 safeSend({ type: 'closed' });
               }
@@ -1954,9 +2124,15 @@ async function startServer() {
           text?: string;
         };
 
-        if (msg.type === 'init') {
-          catalogItems = sanitizeCatalogEntries(msg.catalog);
-          publicStoreInfo = sanitizePublicStoreInfo(msg.storeInfo, catalogItems);
+        if (msg.type === 'init' || msg.type === 'reconnect') {
+          if (msg.catalog) {
+            catalogItems = sanitizeCatalogEntries(msg.catalog);
+          }
+          if (msg.storeInfo) {
+            publicStoreInfo = sanitizePublicStoreInfo(msg.storeInfo, catalogItems);
+          } else if (msg.type === 'init') {
+            publicStoreInfo = sanitizePublicStoreInfo(null, catalogItems);
+          }
           if (msg.cartSummary) {
             cartContext = sanitizeCartSummary(msg.cartSummary);
           }
@@ -2008,6 +2184,7 @@ async function startServer() {
 
     clientWs.on('close', () => {
       isClosed = true;
+      clearInterval(heartbeatTimer);
       if (liveSession) {
         try {
           liveSession.close();
@@ -2020,6 +2197,7 @@ async function startServer() {
 
     clientWs.on('error', () => {
       isClosed = true;
+      clearInterval(heartbeatTimer);
       if (liveSession) {
         try {
           liveSession.close();

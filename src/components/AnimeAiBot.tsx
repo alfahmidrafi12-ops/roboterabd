@@ -71,13 +71,19 @@ export type VoiceWebAction =
       address?: string;
       courierPartner?: string;
       paymentMethod?: string;
+      couponCode?: string;
       orderNotes?: string;
       confirmOrder?: boolean;
     }
   | { action: 'close_modal' }
   | { action: 'open_wishlist' }
   | { action: 'open_offers' }
-  | { action: 'open_tracking' }
+  | { action: 'open_tracking'; orderId?: string }
+  | { action: 'open_compare' }
+  | { action: 'open_auth' }
+  | { action: 'open_whatsapp' }
+  | { action: 'apply_coupon'; couponCode?: string }
+  | { action: 'scroll_page'; direction?: string; target?: string; amount?: string }
   | { action: 'navigate_section'; target?: string }
   | { action: 'filter_category'; target?: string }
   | { action: 'search_store'; searchQuery?: string }
@@ -160,6 +166,7 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
 
   const rootRef = useRef<HTMLDivElement>(null);
   const micPulseRingRef = useRef<HTMLSpanElement>(null);
+  const minimizedPulseRingRef = useRef<HTMLSpanElement>(null);
   const addTimersRef = useRef<Record<string, number>>({});
   const minimizeTimerRef = useRef<number | null>(null);
   const micStallTimerRef = useRef<number | null>(null);
@@ -173,10 +180,15 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
   const micStreamRef = useRef<MediaStream | null>(null);
   const processorRef = useRef<ScriptProcessorNode | null>(null);
   const micSourceRef = useRef<MediaStreamAudioSourceNode | null>(null);
+  const silentGainRef = useRef<GainNode | null>(null);
   const activeOutputSourcesRef = useRef<Set<AudioBufferSourceNode>>(new Set());
   const nextPlaybackTimeRef = useRef(0);
   const sessionNonceRef = useRef(0);
   const sessionActiveRef = useRef(false);
+  const intentionalCloseRef = useRef(false);
+  const reconnectAttemptsRef = useRef(0);
+  const reconnectTimerRef = useRef<number | null>(null);
+  const lastAudioProcAtRef = useRef(0);
   const micMutedRef = useRef(false);
   const speakerMutedRef = useRef(false);
   const productsRef = useRef<Product[]>(products);
@@ -266,10 +278,25 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
     setAiSpeaking(false);
   };
 
-  const cleanupVoiceSession = () => {
-    sessionActiveRef.current = false;
+  const hasLiveMicStream = (): boolean => {
+    const stream = micStreamRef.current;
+    if (!stream) return false;
+    return stream.getAudioTracks().some((t) => t.readyState === 'live' && t.enabled);
+  };
+
+  const cleanupVoiceSession = (options?: { preserveMic?: boolean }) => {
+    const preserveMic = Boolean(options?.preserveMic);
+    intentionalCloseRef.current = !preserveMic;
+    if (!preserveMic) {
+      sessionActiveRef.current = false;
+      reconnectAttemptsRef.current = 0;
+    }
     sessionNonceRef.current += 1;
     pendingMinimizeRef.current = false;
+    if (reconnectTimerRef.current) {
+      window.clearTimeout(reconnectTimerRef.current);
+      reconnectTimerRef.current = null;
+    }
     if (minimizeTimerRef.current) {
       window.clearTimeout(minimizeTimerRef.current);
       minimizeTimerRef.current = null;
@@ -281,37 +308,59 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
     setMicPromptStalled(false);
     stopQueuedPlayback();
 
-    if (micPulseRingRef.current) {
-      micPulseRingRef.current.style.transform = 'scale(1)';
-      micPulseRingRef.current.style.opacity = '0.2';
-    }
-
-    if (processorRef.current) {
-      try {
-        processorRef.current.disconnect();
-      } catch {
-        // Ignore
+    if (!preserveMic) {
+      if (micPulseRingRef.current) {
+        micPulseRingRef.current.style.transform = 'scale(1)';
+        micPulseRingRef.current.style.opacity = '0.2';
       }
-      processorRef.current.onaudioprocess = null;
-      processorRef.current = null;
-    }
-
-    if (micSourceRef.current) {
-      try {
-        micSourceRef.current.disconnect();
-      } catch {
-        // Ignore
+      if (minimizedPulseRingRef.current) {
+        minimizedPulseRingRef.current.style.transform = 'scale(1)';
+        minimizedPulseRingRef.current.style.opacity = '0.2';
       }
-      micSourceRef.current = null;
-    }
 
-    if (micStreamRef.current) {
-      micStreamRef.current.getTracks().forEach((track) => track.stop());
-      micStreamRef.current = null;
+      if (processorRef.current) {
+        try {
+          processorRef.current.disconnect();
+        } catch {
+          // Ignore
+        }
+        processorRef.current.onaudioprocess = null;
+        processorRef.current = null;
+      }
+
+      if (micSourceRef.current) {
+        try {
+          micSourceRef.current.disconnect();
+        } catch {
+          // Ignore
+        }
+        micSourceRef.current = null;
+      }
+
+      if (silentGainRef.current) {
+        try {
+          silentGainRef.current.disconnect();
+        } catch {
+          // Ignore
+        }
+        silentGainRef.current = null;
+      }
+
+      if (micStreamRef.current) {
+        micStreamRef.current.getTracks().forEach((track) => {
+          track.onended = null;
+          track.stop();
+        });
+        micStreamRef.current = null;
+      }
     }
 
     if (wsRef.current) {
       try {
+        wsRef.current.onopen = null;
+        wsRef.current.onmessage = null;
+        wsRef.current.onerror = null;
+        wsRef.current.onclose = null;
         wsRef.current.close();
       } catch {
         // Ignore
@@ -325,9 +374,12 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
   };
 
   const performMinimize = () => {
+    pendingMinimizeRef.current = false;
+    if (minimizeTimerRef.current) {
+      window.clearTimeout(minimizeTimerRef.current);
+      minimizeTimerRef.current = null;
+    }
     setIsMinimized(true);
-    cleanupVoiceSession();
-    onCloseRef.current();
   };
 
   const ensureInputAudioContext = () => {
@@ -490,16 +542,19 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
       processorRef.current.onaudioprocess = null;
       processorRef.current = null;
     }
-    if (micSourceRef.current) {
+    if (silentGainRef.current) {
       try {
-        micSourceRef.current.disconnect();
+        silentGainRef.current.disconnect();
       } catch {
         // Ignore
       }
-      micSourceRef.current = null;
+      silentGainRef.current = null;
     }
-    if (micStreamRef.current) {
-      micStreamRef.current.getTracks().forEach((t) => t.stop());
+    if (micStreamRef.current && micStreamRef.current !== micStream) {
+      micStreamRef.current.getTracks().forEach((t) => {
+        t.onended = null;
+        t.stop();
+      });
     }
 
     const inputCtx = ensureInputAudioContext();
@@ -514,22 +569,43 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
       await inputCtx.resume().catch(() => {});
     }
 
+    const audioTrack = micStream.getAudioTracks()[0];
+    if (audioTrack) {
+      audioTrack.enabled = true;
+      audioTrack.onended = () => {
+        if (!sessionActiveRef.current || intentionalCloseRef.current) return;
+        // Track was ended by OS/hardware; re-acquire automatically if permission remains active
+        void requestMicrophoneAccess()
+          .then((freshStream) => attachMicStreamToSession(freshStream, sessionNonceRef.current))
+          .catch((err) => {
+            void handleMicFailureDiagnostics(err);
+          });
+      };
+    }
+
     const source = inputCtx.createMediaStreamSource(micStream);
     const processor = inputCtx.createScriptProcessor(4096, 1, 1);
-    micSourceRef.current = source;
-    processorRef.current = processor;
-
     const silentGain = inputCtx.createGain();
     silentGain.gain.value = 0;
 
+    micSourceRef.current = source;
+    processorRef.current = processor;
+    silentGainRef.current = silentGain;
+    lastAudioProcAtRef.current = Date.now();
+
     processor.onaudioprocess = (e) => {
       if (sessionNonceRef.current !== targetNonce) return;
+      lastAudioProcAtRef.current = Date.now();
       const samples = e.inputBuffer.getChannelData(0);
 
       if (micMutedRef.current) {
         if (micPulseRingRef.current) {
           micPulseRingRef.current.style.transform = 'scale(1)';
           micPulseRingRef.current.style.opacity = '0.14';
+        }
+        if (minimizedPulseRingRef.current) {
+          minimizedPulseRingRef.current.style.transform = 'scale(1)';
+          minimizedPulseRingRef.current.style.opacity = '0.14';
         }
         return;
       }
@@ -539,11 +615,15 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
         sumSq += samples[i] * samples[i];
       }
       const rms = Math.sqrt(sumSq / Math.max(1, samples.length / 4));
+      const scale = 1 + Math.min(0.45, rms * 3.1);
+      const opacity = Math.min(0.85, 0.2 + rms * 2.6);
       if (micPulseRingRef.current) {
-        const scale = 1 + Math.min(0.45, rms * 3.1);
-        const opacity = Math.min(0.85, 0.2 + rms * 2.6);
         micPulseRingRef.current.style.transform = `scale(${scale.toFixed(3)})`;
         micPulseRingRef.current.style.opacity = opacity.toFixed(2);
+      }
+      if (minimizedPulseRingRef.current) {
+        minimizedPulseRingRef.current.style.transform = `scale(${scale.toFixed(3)})`;
+        minimizedPulseRingRef.current.style.opacity = opacity.toFixed(2);
       }
 
       const activeWs = wsRef.current;
@@ -598,40 +678,53 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
     };
   }, [isOpen]);
 
-  const startLiveVoiceSession = (preRequestedMicPromise?: Promise<MediaStream>) => {
-    cleanupVoiceSession();
+  const startLiveVoiceSession = (
+    preRequestedMicPromise?: Promise<MediaStream>,
+    options?: { skipGreet?: boolean }
+  ) => {
+    const canKeepExistingMic = hasLiveMicStream() && Boolean(processorRef.current);
+    cleanupVoiceSession({ preserveMic: canKeepExistingMic });
+    intentionalCloseRef.current = false;
     sessionActiveRef.current = true;
-    greetSentRef.current = false;
+    greetSentRef.current = Boolean(options?.skipGreet);
     const myNonce = sessionNonceRef.current;
     setMicDeniedInFrame(false);
     setSearchingUi(false);
     setMicMuted(false);
     micMutedRef.current = false;
-    setMicPromptStalled(false);
-    setMicStatus('requesting');
     setConnState('connecting');
 
-    micStallTimerRef.current = window.setTimeout(() => {
-      if (sessionNonceRef.current === myNonce) {
-        setMicPromptStalled(true);
-        if (typeof window !== 'undefined' && window.self !== window.top) {
-          setMicDeniedInFrame(true);
-        }
-      }
-    }, 1500);
+    if (canKeepExistingMic) {
+      setMicPromptStalled(false);
+      setMicStatus('active');
+      ensureInputAudioContext();
+      ensureOutputAudioContext();
+    } else {
+      setMicPromptStalled(false);
+      setMicStatus('requesting');
 
-    // Request mic FIRST; unlock both AudioContexts cleanly when pre-requested from user tap
-    const micPromise = preRequestedMicPromise || requestMicrophoneAccess();
-    void micPromise
-      .then((micStream) => {
-        ensureOutputAudioContext();
-        return attachMicStreamToSession(micStream, myNonce);
-      })
-      .catch((err) => {
-        if (sessionNonceRef.current !== myNonce) return;
-        ensureOutputAudioContext();
-        void handleMicFailureDiagnostics(err);
-      });
+      micStallTimerRef.current = window.setTimeout(() => {
+        if (sessionNonceRef.current === myNonce) {
+          setMicPromptStalled(true);
+          if (typeof window !== 'undefined' && window.self !== window.top) {
+            setMicDeniedInFrame(true);
+          }
+        }
+      }, 1800);
+
+      // Request mic FIRST; unlock both AudioContexts cleanly when pre-requested from user tap
+      const micPromise = preRequestedMicPromise || requestMicrophoneAccess();
+      void micPromise
+        .then((micStream) => {
+          ensureOutputAudioContext();
+          return attachMicStreamToSession(micStream, myNonce);
+        })
+        .catch((err) => {
+          if (sessionNonceRef.current !== myNonce) return;
+          ensureOutputAudioContext();
+          void handleMicFailureDiagnostics(err);
+        });
+    }
 
     const wsProtocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
     const ws = new WebSocket(`${wsProtocol}//${window.location.host}/api/live-voice`);
@@ -667,7 +760,11 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
           productName?: string;
           quantity?: number;
           target?: string;
+          direction?: string;
+          amount?: string;
           searchQuery?: string;
+          couponCode?: string;
+          orderId?: string;
           customerName?: string;
           phone?: string;
           district?: string;
@@ -680,6 +777,7 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
 
         if (msg.type === 'ready') {
           sessionReady = true;
+          reconnectAttemptsRef.current = 0;
           setConnState('live');
           if (!greetSentRef.current && ws.readyState === WebSocket.OPEN) {
             greetSentRef.current = true;
@@ -750,8 +848,26 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
               address: msg.address,
               courierPartner: msg.courierPartner,
               paymentMethod: msg.paymentMethod,
+              couponCode: msg.couponCode,
               orderNotes: msg.orderNotes,
               confirmOrder: Boolean(msg.confirmOrder),
+            });
+          } else if (msg.action === 'open_tracking') {
+            onWebActionRef.current?.({
+              action: 'open_tracking',
+              orderId: msg.orderId,
+            });
+          } else if (msg.action === 'apply_coupon') {
+            onWebActionRef.current?.({
+              action: 'apply_coupon',
+              couponCode: msg.couponCode,
+            });
+          } else if (msg.action === 'scroll_page') {
+            onWebActionRef.current?.({
+              action: 'scroll_page',
+              direction: msg.direction,
+              target: msg.target,
+              amount: msg.amount,
             });
           } else if (
             msg.action === 'open_cart' ||
@@ -759,7 +875,9 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
             msg.action === 'close_modal' ||
             msg.action === 'open_wishlist' ||
             msg.action === 'open_offers' ||
-            msg.action === 'open_tracking'
+            msg.action === 'open_compare' ||
+            msg.action === 'open_auth' ||
+            msg.action === 'open_whatsapp'
           ) {
             onWebActionRef.current?.({ action: msg.action });
           } else if (msg.action === 'navigate_section' || msg.action === 'filter_category') {
@@ -778,7 +896,27 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
         } else if (msg.type === 'error') {
           setConnState('error');
         } else if (msg.type === 'closed') {
-          if (sessionNonceRef.current === myNonce) {
+          if (sessionNonceRef.current !== myNonce) return;
+          if (sessionActiveRef.current && !intentionalCloseRef.current && ws.readyState === WebSocket.OPEN) {
+            // Live Gemini turn/session expired silently; re-attach live session without interrupting mic
+            setConnState('connecting');
+            if (reconnectTimerRef.current) {
+              window.clearTimeout(reconnectTimerRef.current);
+            }
+            reconnectTimerRef.current = window.setTimeout(() => {
+              if (sessionNonceRef.current === myNonce && ws.readyState === WebSocket.OPEN) {
+                ws.send(
+                  JSON.stringify({
+                    type: 'reconnect',
+                    catalog: buildLiveCatalogPayload(productsRef.current),
+                    activeProductId: activeProductIdRef.current || '',
+                    cartSummary: cartSummaryRef.current,
+                    storeInfo: storeInfoRef.current,
+                  })
+                );
+              }
+            }, 350);
+          } else {
             setConnState((prev) => (prev === 'live' ? 'idle' : prev));
           }
         }
@@ -794,6 +932,20 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
 
     ws.onclose = () => {
       if (sessionNonceRef.current !== myNonce) return;
+      if (sessionActiveRef.current && !intentionalCloseRef.current && reconnectAttemptsRef.current < 4) {
+        reconnectAttemptsRef.current += 1;
+        setConnState('connecting');
+        const delayMs = 600 * reconnectAttemptsRef.current;
+        if (reconnectTimerRef.current) {
+          window.clearTimeout(reconnectTimerRef.current);
+        }
+        reconnectTimerRef.current = window.setTimeout(() => {
+          if (sessionNonceRef.current === myNonce && sessionActiveRef.current && !intentionalCloseRef.current) {
+            startLiveVoiceSession(undefined, { skipGreet: sessionReady });
+          }
+        }, delayMs);
+        return;
+      }
       if (!sessionReady || sessionActiveRef.current) {
         setConnState('error');
       }
@@ -803,13 +955,63 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
   // Cleanup when closed; auto-start if opened externally
   useEffect(() => {
     if (!isOpen) {
-      cleanupVoiceSession();
+      setIsMinimized(false);
+      cleanupVoiceSession({ preserveMic: false });
       setShownProductIds([]);
       return;
     }
     if (!sessionActiveRef.current) {
       startLiveVoiceSession();
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen]);
+
+  // Keep input/output AudioContexts awake across mobile/PWA background switches & UI taps
+  useEffect(() => {
+    if (!isOpen) return;
+    const resumeAudioIfNeeded = () => {
+      if (!sessionActiveRef.current) return;
+      if (inputAudioCtxRef.current && inputAudioCtxRef.current.state === 'suspended') {
+        inputAudioCtxRef.current.resume().catch(() => {});
+      }
+      if (outputAudioCtxRef.current && outputAudioCtxRef.current.state === 'suspended') {
+        outputAudioCtxRef.current.resume().catch(() => {});
+      }
+    };
+
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        resumeAudioIfNeeded();
+      }
+    };
+
+    const watchdogId = window.setInterval(() => {
+      if (!sessionActiveRef.current || micMutedRef.current) return;
+      resumeAudioIfNeeded();
+      // If processor hasn't fired for >3.5s while stream claims active, re-resume & check track
+      if (
+        micStreamRef.current &&
+        lastAudioProcAtRef.current > 0 &&
+        Date.now() - lastAudioProcAtRef.current > 3500
+      ) {
+        const liveTrack = micStreamRef.current
+          .getAudioTracks()
+          .find((t) => t.readyState === 'live');
+        if (!liveTrack) {
+          void requestMicrophoneAccess()
+            .then((freshStream) => attachMicStreamToSession(freshStream, sessionNonceRef.current))
+            .catch((err) => {
+              void handleMicFailureDiagnostics(err);
+            });
+        }
+      }
+    }, 2000);
+
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => {
+      window.clearInterval(watchdogId);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen]);
 
@@ -847,17 +1049,17 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
   );
 
   useEffect(() => {
-    if (!isOpen || hasOverlayOpen) return;
+    if (!isOpen || isMinimized || hasOverlayOpen) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        onClose();
+        performMinimize();
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => {
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [isOpen, hasOverlayOpen, onClose]);
+  }, [isOpen, isMinimized, hasOverlayOpen]);
 
   const handleLauncherPress = () => {
     if (!isOpen) {
@@ -869,6 +1071,12 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
       sessionActiveRef.current = true;
       onToggle();
       startLiveVoiceSession(micPromise);
+    } else if (isMinimized) {
+      // Restore HUD without interrupting active voice session
+      playTapSound();
+      ensureInputAudioContext();
+      ensureOutputAudioContext();
+      setIsMinimized(false);
     } else {
       playTapSound();
       performMinimize();
@@ -876,11 +1084,24 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
   };
 
   const handleAllowMicClick = () => {
-    // Request mic FIRST, then unlock input & output AudioContexts synchronously inside the user tap
-    const micPromise = requestMicrophoneAccess();
+    setMicMuted(false);
+    micMutedRef.current = false;
+    reconnectAttemptsRef.current = 0;
     ensureInputAudioContext();
     ensureOutputAudioContext();
+
     const ws = wsRef.current;
+    if (hasLiveMicStream() && processorRef.current) {
+      setMicStatus('active');
+      if (connState === 'live' && ws && ws.readyState === WebSocket.OPEN) {
+        return;
+      }
+      startLiveVoiceSession(undefined, { skipGreet: greetSentRef.current });
+      return;
+    }
+
+    // Request mic FIRST synchronously inside user tap
+    const micPromise = requestMicrophoneAccess();
     if (connState === 'live' && ws && ws.readyState === WebSocket.OPEN) {
       const targetNonce = sessionNonceRef.current;
       setMicPromptStalled(false);
@@ -892,7 +1113,7 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
             setMicDeniedInFrame(true);
           }
         }
-      }, 1500);
+      }, 1800);
       void micPromise
         .then((stream) => attachMicStreamToSession(stream, targetNonce))
         .catch((err) => {
@@ -955,8 +1176,8 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
         hasOverlayOpen ? 'z-[65]' : 'z-40'
       } flex flex-col items-end gap-2 font-sans pointer-events-none`}
     >
-      {/* Compact Voice-Only HUD when Open (Zero chat text log, never full-screen) */}
-      {isOpen && (
+      {/* Compact Voice-Only HUD when Open and NOT Minimized (keeps running in background when minimized) */}
+      {isOpen && !isMinimized && (
         <div
           role="dialog"
           aria-label="ভয়েস অ্যাসিস্ট্যান্ট"
@@ -1134,13 +1355,26 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
                 <button
                   type="button"
                   onClick={() => {
-                    if (micStatus !== 'active' || (connState !== 'live' && connState !== 'connecting')) {
+                    ensureInputAudioContext();
+                    ensureOutputAudioContext();
+                    if (micStatus !== 'active' || !hasLiveMicStream()) {
                       handleAllowMicClick();
                       return;
                     }
-                    playTapSound();
-                    ensureOutputAudioContext();
-                    setMicMuted((prev) => !prev);
+                    if (connState === 'error' || connState === 'idle') {
+                      handleAllowMicClick();
+                      return;
+                    }
+                    if (connState === 'connecting') {
+                      setMicMuted(false);
+                      micMutedRef.current = false;
+                      return;
+                    }
+                    setMicMuted((prev) => {
+                      const next = !prev;
+                      micMutedRef.current = next;
+                      return next;
+                    });
                   }}
                   aria-label={
                     micStatus !== 'active'
@@ -1276,7 +1510,7 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
         </div>
       )}
 
-      {/* Floating Launcher + Short Idle Bubble (hidden while explicitly minimized until clicked) */}
+      {/* Floating Launcher + Short Idle Bubble (docked active voice orb when minimized) */}
       <div className="relative flex items-center justify-end pointer-events-auto">
         {!isOpen && !isMinimized && bubbleVisible && (
           <button
@@ -1294,32 +1528,72 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
           </button>
         )}
 
-        <button
-          type="button"
-          onClick={handleLauncherPress}
-          aria-expanded={isOpen}
-          aria-label={isMinimized ? 'মিনিমাইজড ভয়েস AI আবার চালু করুন' : 'রোবটেরা ভাই ভয়েস AI চালু করুন'}
-          className={`group relative w-12 h-12 md:w-16 md:h-16 rounded-full p-[2.5px] bg-gradient-to-br from-[#38BDF8] via-[#087BFF] to-[#7C3AED] shadow-[0_10px_24px_-6px_rgba(8,123,255,0.52)] hover:brightness-105 md:hover:-translate-y-0.5 active:scale-95 transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087BFF] focus-visible:ring-offset-2 ${
-            isOpen ? 'ring-2 ring-[#087BFF]/40' : isMinimized ? 'ring-2 ring-[#38BDF8]/65' : ''
-          }`}
-        >
-          <span className="relative w-full h-full rounded-full overflow-hidden bg-[#071A3D] flex items-center justify-center ring-1 ring-white/80">
-            {isOpen ? (
-              <Minus className="w-5 h-5 md:w-6 md:h-6 text-white animate-spring-pop" />
-            ) : (
-              renderAvatar('w-full h-full')
-            )}
-          </span>
-          {!isOpen && (
+        <div className="relative">
+          {isOpen && isMinimized && (
             <span
-              className={`pointer-events-none absolute -top-1 -right-1 w-4 h-4 md:w-5 md:h-5 rounded-full bg-[#071A3D] border ${
-                isMinimized ? 'border-emerald-400 text-emerald-400' : 'border-[#38BDF8] text-[#38BDF8]'
-              } flex items-center justify-center shadow-xs`}
-            >
-              <Mic className="w-2.5 h-2.5 md:w-3 md:h-3" />
-            </span>
+              ref={minimizedPulseRingRef}
+              className={`pointer-events-none absolute -inset-1.5 rounded-full border-2 transition-transform duration-75 ${
+                aiSpeaking
+                  ? 'border-emerald-400 animate-ping'
+                  : connState === 'error'
+                  ? 'border-amber-400'
+                  : 'border-[#38BDF8]'
+              }`}
+              style={{ opacity: aiSpeaking ? 0.6 : 0.28 }}
+            />
           )}
-        </button>
+
+          <button
+            type="button"
+            onClick={handleLauncherPress}
+            aria-expanded={isOpen && !isMinimized}
+            aria-label={
+              isOpen && isMinimized
+                ? 'মিনিমাইজড ভয়েস AI প্যানেল খুলুন'
+                : isOpen
+                ? 'ভয়েস AI মিনিমাইজ করুন'
+                : 'রোবটেরা ভাই ভয়েস AI চালু করুন'
+            }
+            className={`group relative w-12 h-12 md:w-16 md:h-16 rounded-full p-[2.5px] bg-gradient-to-br ${
+              isOpen && isMinimized && aiSpeaking
+                ? 'from-[#34D399] via-[#087BFF] to-[#38BDF8]'
+                : 'from-[#38BDF8] via-[#087BFF] to-[#7C3AED]'
+            } shadow-[0_10px_24px_-6px_rgba(8,123,255,0.52)] hover:brightness-105 md:hover:-translate-y-0.5 active:scale-95 transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087BFF] focus-visible:ring-offset-2 ${
+              isOpen && !isMinimized
+                ? 'ring-2 ring-[#087BFF]/40'
+                : isOpen && isMinimized
+                ? 'ring-2 ring-emerald-400/70'
+                : ''
+            }`}
+          >
+            <span className="relative w-full h-full rounded-full overflow-hidden bg-[#071A3D] flex items-center justify-center ring-1 ring-white/80">
+              {isOpen && !isMinimized ? (
+                <Minus className="w-5 h-5 md:w-6 md:h-6 text-white animate-spring-pop" />
+              ) : (
+                renderAvatar('w-full h-full')
+              )}
+            </span>
+            {(!isOpen || isMinimized) && (
+              <span
+                className={`pointer-events-none absolute -top-1 -right-1 w-4 h-4 md:w-5 md:h-5 rounded-full bg-[#071A3D] border ${
+                  isOpen && isMinimized
+                    ? connState === 'error' || isMicUnavailable
+                      ? 'border-amber-400 text-amber-400'
+                      : micMuted
+                      ? 'border-slate-400 text-slate-400'
+                      : 'border-emerald-400 text-emerald-400 animate-pulse'
+                    : 'border-[#38BDF8] text-[#38BDF8]'
+                } flex items-center justify-center shadow-xs`}
+              >
+                {isOpen && isMinimized && (micMuted || isMicUnavailable) ? (
+                  <MicOff className="w-2.5 h-2.5 md:w-3 md:h-3" />
+                ) : (
+                  <Mic className="w-2.5 h-2.5 md:w-3 md:h-3" />
+                )}
+              </span>
+            )}
+          </button>
+        </div>
       </div>
     </div>
   );

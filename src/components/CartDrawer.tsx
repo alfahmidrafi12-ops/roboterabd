@@ -89,6 +89,7 @@ export interface VoiceCheckoutRequest {
   address?: string;
   courierPartner?: CourierPartner;
   paymentMethod?: string;
+  couponCode?: string;
   orderNotes?: string;
   confirmOrder?: boolean;
 }
@@ -352,6 +353,9 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
     if (voiceCheckoutRequest.address?.trim()) setAddress(nextAddress);
     if (voiceCheckoutRequest.courierPartner) setCourierPartner(nextCourier);
     if (voiceCheckoutRequest.paymentMethod?.trim()) setPaymentMethod(nextPayment);
+    if (voiceCheckoutRequest.couponCode?.trim()) {
+      onApplyCoupon(voiceCheckoutRequest.couponCode.trim().toUpperCase());
+    }
     if (voiceCheckoutRequest.orderNotes?.trim()) setOrderNotes(nextNotes);
 
     if (voiceCheckoutRequest.confirmOrder) {
