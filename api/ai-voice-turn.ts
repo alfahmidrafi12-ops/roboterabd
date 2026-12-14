@@ -62,6 +62,27 @@ function isBlockedAdminAction(act: Record<string, unknown>): boolean {
   return actionStr.includes('admin') || targetStr.includes('admin');
 }
 
+function measureWavRms(base64Audio: string): number {
+  try {
+    const buf = Buffer.from(base64Audio, 'base64');
+    if (buf.length < 100) return 0;
+    const offset = buf.toString('ascii', 0, 4) === 'RIFF' ? 44 : 0;
+    const samples = Math.floor((buf.length - offset) / 2);
+    if (samples <= 0) return 0;
+    let sumSq = 0;
+    let count = 0;
+    const step = Math.max(1, Math.floor(samples / 4000));
+    for (let i = 0; i < samples; i += step) {
+      const val = buf.readInt16LE(offset + i * 2) / 32768;
+      sumSq += val * val;
+      count += 1;
+    }
+    return Math.sqrt(sumSq / Math.max(1, count));
+  } catch {
+    return 0;
+  }
+}
+
 export default async function handler(req: VercelReq, res: VercelRes): Promise<void> {
   if (req.method !== 'POST') {
     res.status(405).json({ error: 'Method not allowed' });
@@ -278,18 +299,25 @@ export default async function handler(req: VercelReq, res: VercelRes): Promise<v
     if (userTranscript !== '__FALLBACK_AUDIO__') {
       const cleaned = userTranscript.replace(/[.\s\n\r_-]+/g, '');
       if (cleaned.length < 2) {
-        res.status(200).json({
-          userTranscript: '',
-          emptyAudio: true,
-          replyBangla: '',
-          spokenBangla: '',
-          recommendedProductIds: [],
-          followUpSuggestions: [],
-          webActions: [],
-        });
-        return;
+        const wavRms = cleanMime === 'audio/wav' ? measureWavRms(rawBase64) : 0;
+        if (wavRms >= 0.008) {
+          userTranscript = '__FALLBACK_AUDIO__';
+        } else {
+          res.status(200).json({
+            userTranscript: '',
+            emptyAudio: true,
+            replyBangla: '',
+            spokenBangla: '',
+            recommendedProductIds: [],
+            followUpSuggestions: [],
+            webActions: [],
+          });
+          return;
+        }
       }
+    }
 
+    if (userTranscript !== '__FALLBACK_AUDIO__') {
       const fastResp = await ai.models.generateContent({
         model: 'gemini-3.5-flash-lite',
         contents: [

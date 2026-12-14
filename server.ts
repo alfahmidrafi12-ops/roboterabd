@@ -1021,6 +1021,27 @@ async function startServer() {
     }
   });
 
+  function measureWavRms(base64Audio: string): number {
+    try {
+      const buf = Buffer.from(base64Audio, 'base64');
+      if (buf.length < 100) return 0;
+      const offset = buf.toString('ascii', 0, 4) === 'RIFF' ? 44 : 0;
+      const samples = Math.floor((buf.length - offset) / 2);
+      if (samples <= 0) return 0;
+      let sumSq = 0;
+      let count = 0;
+      const step = Math.max(1, Math.floor(samples / 4000));
+      for (let i = 0; i < samples; i += step) {
+        const val = buf.readInt16LE(offset + i * 2) / 32768;
+        sumSq += val * val;
+        count += 1;
+      }
+      return Math.sqrt(sumSq / Math.max(1, count));
+    } catch {
+      return 0;
+    }
+  }
+
   app.post('/api/ai-voice-turn', async (req, res) => {
     const apiKey = (process.env.GEMINI_API_KEY || process.env.API_KEY)?.trim();
     if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
@@ -1218,18 +1239,25 @@ async function startServer() {
       if (userTranscript !== '__FALLBACK_AUDIO__') {
         const cleaned = userTranscript.replace(/[.\s\n\r_-]+/g, '');
         if (cleaned.length < 2) {
-          res.json({
-            userTranscript: '',
-            emptyAudio: true,
-            replyBangla: '',
-            spokenBangla: '',
-            recommendedProductIds: [],
-            followUpSuggestions: [],
-            webActions: [],
-          });
-          return;
+          const wavRms = cleanMime === 'audio/wav' ? measureWavRms(rawBase64) : 0;
+          if (wavRms >= 0.008) {
+            userTranscript = '__FALLBACK_AUDIO__';
+          } else {
+            res.json({
+              userTranscript: '',
+              emptyAudio: true,
+              replyBangla: '',
+              spokenBangla: '',
+              recommendedProductIds: [],
+              followUpSuggestions: [],
+              webActions: [],
+            });
+            return;
+          }
         }
+      }
 
+      if (userTranscript !== '__FALLBACK_AUDIO__') {
         const fastResp = await ai.models.generateContent({
           model: 'gemini-3.5-flash-lite',
           contents: [...safeHistory, { role: 'user', parts: [{ text: userTranscript }] }],
@@ -1366,12 +1394,13 @@ async function startServer() {
     }
 
     const { ttsAi } = getGeminiClients(apiKey);
+    const ttsModels = ['gemini-3.8-flash-lite-tts', 'gemini-3.8-flash-tts'] as const;
 
     if (wantStream) {
       const cachedChunks = ttsPcmStreamCache.get(cleanText);
-      res.setHeader('Content-Type', 'application/x-ndjson; charset=utf-8');
-      res.setHeader('Cache-Control', 'no-store');
       if (cachedChunks && cachedChunks.length > 0) {
+        res.setHeader('Content-Type', 'application/x-ndjson; charset=utf-8');
+        res.setHeader('Cache-Control', 'no-store');
         for (const chunkB64 of cachedChunks) {
           res.write(JSON.stringify({ pcmBase64: chunkB64 }) + '\n');
         }
@@ -1380,16 +1409,101 @@ async function startServer() {
         return;
       }
 
+      let lastStreamErr: unknown = null;
+      for (const model of ttsModels) {
+        let headersWritten = false;
+        try {
+          const stream = await ttsAi.models.generateContentStream({
+            model,
+            contents: [
+              {
+                role: 'user',
+                parts: [
+                  {
+                    text: cleanText,
+                    speechMetadata: { style: VOICE_STYLE_PROMPT },
+                  },
+                ],
+              },
+            ],
+            config: {
+              responseModalities: ['AUDIO'],
+              speechConfig: {
+                voiceConfig: {
+                  prebuiltVoiceConfig: { voiceName: 'Puck' },
+                },
+              },
+            },
+          });
+
+          const collected: string[] = [];
+          for await (const chunk of stream) {
+            const parts = chunk.candidates?.[0]?.content?.parts ?? [];
+            for (const p of parts) {
+              const b64 = p?.inlineData?.data;
+              if (typeof b64 === 'string' && b64.length > 0) {
+                if (!headersWritten) {
+                  headersWritten = true;
+                  res.setHeader('Content-Type', 'application/x-ndjson; charset=utf-8');
+                  res.setHeader('Cache-Control', 'no-store');
+                }
+                collected.push(b64);
+                res.write(JSON.stringify({ pcmBase64: b64 }) + '\n');
+              }
+            }
+          }
+          if (collected.length > 0) {
+            if (ttsPcmStreamCache.size >= 50) {
+              const oldestKey = ttsPcmStreamCache.keys().next().value;
+              if (oldestKey) ttsPcmStreamCache.delete(oldestKey);
+            }
+            ttsPcmStreamCache.set(cleanText, collected);
+            res.write(JSON.stringify({ done: true }) + '\n');
+            res.end();
+            return;
+          }
+        } catch (err) {
+          lastStreamErr = err;
+          console.error(`Gemini streaming TTS error (${model}):`, err);
+          if (headersWritten) {
+            res.write(JSON.stringify({ error: 'বাংলা ভয়েস চালাতে সমস্যা হয়েছে।' }) + '\n');
+            res.end();
+            return;
+          }
+        }
+      }
+
+      const errObj = lastStreamErr as { status?: number; message?: string } | null;
+      const errStatus = Number(errObj?.status || 0);
+      const errMsg = String(errObj?.message || '');
+      if (errStatus === 429 || errMsg.includes('RESOURCE_EXHAUSTED')) {
+        res.status(429).json({ error: 'TTS_QUOTA_EXCEEDED' });
+        return;
+      }
+      res.status(502).json({ error: 'বাংলা ভয়েস চালাতে সমস্যা হয়েছে।' });
+      return;
+    }
+
+    const cached = ttsAudioCache.get(cleanText);
+    if (cached) {
+      res.json({ audioBase64: cached, mimeType: 'audio/wav' });
+      return;
+    }
+
+    let lastUnaryErr: unknown = null;
+    for (const model of ttsModels) {
       try {
-        const stream = await ttsAi.models.generateContentStream({
-          model: 'gemini-3.8-flash-lite-tts',
+        const response = await ttsAi.models.generateContent({
+          model,
           contents: [
             {
               role: 'user',
               parts: [
                 {
                   text: cleanText,
-                  speechMetadata: { style: VOICE_STYLE_PROMPT },
+                  speechMetadata: {
+                    style: VOICE_STYLE_PROMPT,
+                  },
                 },
               ],
             },
@@ -1404,114 +1518,47 @@ async function startServer() {
           },
         });
 
-        const collected: string[] = [];
-        for await (const chunk of stream) {
-          const parts = chunk.candidates?.[0]?.content?.parts ?? [];
-          for (const p of parts) {
-            const b64 = p?.inlineData?.data;
-            if (typeof b64 === 'string' && b64.length > 0) {
-              collected.push(b64);
-              res.write(JSON.stringify({ pcmBase64: b64 }) + '\n');
-            }
+        const audioPart = response.candidates?.[0]?.content?.parts?.find((p) =>
+          Boolean(p?.inlineData?.data)
+        );
+        const base64Audio = audioPart?.inlineData?.data;
+        const mimeType = audioPart?.inlineData?.mimeType || 'audio/wav';
+        if (base64Audio && typeof base64Audio === 'string') {
+          if (ttsAudioCache.size >= 40) {
+            const oldestKey = ttsAudioCache.keys().next().value;
+            if (oldestKey) ttsAudioCache.delete(oldestKey);
           }
+          ttsAudioCache.set(cleanText, base64Audio);
+
+          res.json({ audioBase64: base64Audio, mimeType });
+          return;
         }
-        if (collected.length > 0) {
-          if (ttsPcmStreamCache.size >= 50) {
-            const oldestKey = ttsPcmStreamCache.keys().next().value;
-            if (oldestKey) ttsPcmStreamCache.delete(oldestKey);
-          }
-          ttsPcmStreamCache.set(cleanText, collected);
-          res.write(JSON.stringify({ done: true }) + '\n');
-        } else {
-          res.write(JSON.stringify({ error: 'অডিও পাওয়া যায়নি' }) + '\n');
-        }
-        res.end();
-      } catch (err) {
-        console.error('Gemini streaming TTS error:', err);
-        if (!res.headersSent) {
-          res.status(502).json({ error: 'বাংলা ভয়েস চালাতে সমস্যা হয়েছে।' });
-        } else {
-          res.write(JSON.stringify({ error: 'বাংলা ভয়েস চালাতে সমস্যা হয়েছে।' }) + '\n');
-          res.end();
-        }
+      } catch (err: unknown) {
+        lastUnaryErr = err;
+        console.error(`Gemini Bangla TTS error (${model}):`, err);
       }
+    }
+
+    const errObj = lastUnaryErr as { status?: number; message?: string } | null;
+    const status = typeof errObj?.status === 'number' ? errObj.status : 500;
+    const msg = String(errObj?.message || '');
+
+    if (status === 400 || status === 403 || msg.includes('API_KEY_INVALID') || msg.includes('PERMISSION_DENIED')) {
+      res.status(status === 400 ? 400 : 403).json({
+        error: 'Gemini API Key সঠিক নয় বা পাওয়া যায়নি। Settings > Secrets চেক করুন।',
+      });
+      return;
+    }
+    if (status === 429 || msg.includes('RESOURCE_EXHAUSTED')) {
+      res.status(429).json({
+        error: 'TTS_QUOTA_EXCEEDED',
+      });
       return;
     }
 
-    const cached = ttsAudioCache.get(cleanText);
-    if (cached) {
-      res.json({ audioBase64: cached, mimeType: 'audio/wav' });
-      return;
-    }
-
-    try {
-      const response = await ttsAi.models.generateContent({
-        model: 'gemini-3.8-flash-lite-tts',
-        contents: [
-          {
-            role: 'user',
-            parts: [
-              {
-                text: cleanText,
-                speechMetadata: {
-                  style: VOICE_STYLE_PROMPT,
-                },
-              },
-            ],
-          },
-        ],
-        config: {
-          responseModalities: ['AUDIO'],
-          speechConfig: {
-            voiceConfig: {
-              prebuiltVoiceConfig: { voiceName: 'Puck' },
-            },
-          },
-        },
-      });
-
-      const audioPart = response.candidates?.[0]?.content?.parts?.find((p) =>
-        Boolean(p?.inlineData?.data)
-      );
-      const base64Audio = audioPart?.inlineData?.data;
-      const mimeType = audioPart?.inlineData?.mimeType || 'audio/wav';
-      if (!base64Audio || typeof base64Audio !== 'string') {
-        res.status(502).json({
-          error: 'এই মুহূর্তে বাংলা ভয়েস তৈরি করা যায়নি।',
-        });
-        return;
-      }
-
-      if (ttsAudioCache.size >= 40) {
-        const oldestKey = ttsAudioCache.keys().next().value;
-        if (oldestKey) ttsAudioCache.delete(oldestKey);
-      }
-      ttsAudioCache.set(cleanText, base64Audio);
-
-      res.json({ audioBase64: base64Audio, mimeType });
-    } catch (err: unknown) {
-      console.error('Gemini Bangla TTS error:', err);
-      const errObj = err as { status?: number; message?: string };
-      const status = typeof errObj?.status === 'number' ? errObj.status : 500;
-      const msg = String(errObj?.message || '');
-
-      if (status === 400 || status === 403 || msg.includes('API_KEY_INVALID') || msg.includes('PERMISSION_DENIED')) {
-        res.status(status === 400 ? 400 : 403).json({
-          error: 'Gemini API Key সঠিক নয় বা পাওয়া যায়নি। Settings > Secrets চেক করুন।',
-        });
-        return;
-      }
-      if (status === 429 || msg.includes('RESOURCE_EXHAUSTED')) {
-        res.status(429).json({
-          error: 'ভয়েস অনুরোধের সীমা পূর্ণ হয়েছে, একটু পর চেষ্টা করুন।',
-        });
-        return;
-      }
-
-      res.status(502).json({
-        error: 'বাংলা ভয়েস চালাতে সমস্যা হয়েছে, একটু পর আবার চেষ্টা করুন।',
-      });
-    }
+    res.status(502).json({
+      error: 'বাংলা ভয়েস চালাতে সমস্যা হয়েছে, একটু পর আবার চেষ্টা করুন।',
+    });
   });
 
   app.use('/api', (_req, res) => {

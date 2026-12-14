@@ -84,14 +84,14 @@ export default async function handler(req: VercelReq, res: VercelRes): Promise<v
   }
 
   const ttsAi = getTtsClient(apiKey);
+  const ttsModels = ['gemini-3.8-flash-lite-tts', 'gemini-3.8-flash-tts'] as const;
 
   if (wantStream) {
     const cachedChunks = pcmStreamCache.get(cleanText);
-    res.setHeader('Content-Type', 'application/x-ndjson; charset=utf-8');
-    res.setHeader('Cache-Control', 'no-store');
-    res.setHeader('X-Content-Type-Options', 'nosniff');
-
     if (cachedChunks && cachedChunks.length > 0) {
+      res.setHeader('Content-Type', 'application/x-ndjson; charset=utf-8');
+      res.setHeader('Cache-Control', 'no-store');
+      res.setHeader('X-Content-Type-Options', 'nosniff');
       for (const c of cachedChunks) {
         res.write!(JSON.stringify({ pcmBase64: c }) + '\n');
       }
@@ -100,9 +100,99 @@ export default async function handler(req: VercelReq, res: VercelRes): Promise<v
       return;
     }
 
+    let lastErr: unknown = null;
+    for (const model of ttsModels) {
+      let headersWritten = false;
+      try {
+        const stream = await ttsAi.models.generateContentStream({
+          model,
+          contents: [
+            {
+              role: 'user',
+              parts: [
+                {
+                  text: cleanText,
+                  speechMetadata: {
+                    style: VOICE_STYLE_PROMPT,
+                  },
+                },
+              ],
+            },
+          ],
+          config: {
+            responseModalities: ['AUDIO'],
+            speechConfig: {
+              voiceConfig: {
+                prebuiltVoiceConfig: { voiceName: 'Puck' },
+              },
+            },
+          },
+        });
+
+        const collected: string[] = [];
+        for await (const chunk of stream) {
+          const parts = chunk.candidates?.[0]?.content?.parts ?? [];
+          for (const p of parts) {
+            const b64 = p?.inlineData?.data;
+            if (typeof b64 === 'string' && b64.length > 0) {
+              if (!headersWritten) {
+                headersWritten = true;
+                res.setHeader('Content-Type', 'application/x-ndjson; charset=utf-8');
+                res.setHeader('Cache-Control', 'no-store');
+                res.setHeader('X-Content-Type-Options', 'nosniff');
+              }
+              collected.push(b64);
+              res.write!(JSON.stringify({ pcmBase64: b64 }) + '\n');
+            }
+          }
+        }
+
+        if (collected.length > 0) {
+          if (pcmStreamCache.size >= 50) {
+            const oldest = pcmStreamCache.keys().next().value;
+            if (oldest) pcmStreamCache.delete(oldest);
+          }
+          pcmStreamCache.set(cleanText, collected);
+          res.write!(JSON.stringify({ done: true }) + '\n');
+          res.end!();
+          return;
+        }
+      } catch (err: unknown) {
+        lastErr = err;
+        console.error(`Vercel streaming TTS error (${model}):`, err);
+        if (headersWritten) {
+          try {
+            res.write!(JSON.stringify({ error: 'বাংলা ভয়েস চালাতে সমস্যা হয়েছে।' }) + '\n');
+            res.end!();
+          } catch {
+            // Ignore close failure
+          }
+          return;
+        }
+      }
+    }
+
+    const errStatus = Number((lastErr as { status?: number })?.status || 0);
+    const errMsg = String((lastErr as { message?: string })?.message || '');
+    if (errStatus === 429 || errMsg.includes('RESOURCE_EXHAUSTED')) {
+      res.status(429).json({ error: 'TTS_QUOTA_EXCEEDED' });
+      return;
+    }
+    res.status(502).json({ error: 'বাংলা ভয়েস চালাতে সমস্যা হয়েছে।' });
+    return;
+  }
+
+  const cachedWav = wavCache.get(cleanText);
+  if (cachedWav) {
+    res.status(200).json(cachedWav);
+    return;
+  }
+
+  let lastUnaryErr: unknown = null;
+  for (const model of ttsModels) {
     try {
-      const stream = await ttsAi.models.generateContentStream({
-        model: 'gemini-3.8-flash-lite-tts',
+      const response = await ttsAi.models.generateContent({
+        model,
         contents: [
           {
             role: 'user',
@@ -126,98 +216,32 @@ export default async function handler(req: VercelReq, res: VercelRes): Promise<v
         },
       });
 
-      const collected: string[] = [];
-      for await (const chunk of stream) {
-        const parts = chunk.candidates?.[0]?.content?.parts ?? [];
-        for (const p of parts) {
-          const b64 = p?.inlineData?.data;
-          if (typeof b64 === 'string' && b64.length > 0) {
-            collected.push(b64);
-            res.write!(JSON.stringify({ pcmBase64: b64 }) + '\n');
-          }
+      const audioPart = response.candidates?.[0]?.content?.parts?.find((p) =>
+        Boolean(p?.inlineData?.data)
+      );
+      const base64Audio = audioPart?.inlineData?.data;
+      const rawMime = audioPart?.inlineData?.mimeType || 'audio/wav';
+      if (base64Audio && typeof base64Audio === 'string') {
+        if (wavCache.size >= 50) {
+          const oldest = wavCache.keys().next().value;
+          if (oldest) wavCache.delete(oldest);
         }
+        const payload = { audioBase64: base64Audio, mimeType: rawMime };
+        wavCache.set(cleanText, payload);
+        res.status(200).json(payload);
+        return;
       }
-
-      if (collected.length > 0) {
-        if (pcmStreamCache.size >= 50) {
-          const oldest = pcmStreamCache.keys().next().value;
-          if (oldest) pcmStreamCache.delete(oldest);
-        }
-        pcmStreamCache.set(cleanText, collected);
-        res.write!(JSON.stringify({ done: true }) + '\n');
-      } else {
-        res.write!(JSON.stringify({ error: 'অডিও পাওয়া যায়নি' }) + '\n');
-      }
-      res.end!();
-      return;
     } catch (err: unknown) {
-      console.error('Vercel streaming TTS error:', err);
-      if (!res.headersSent) {
-        res.status(502).json({ error: 'বাংলা ভয়েস চালাতে সমস্যা হয়েছে।' });
-      } else {
-        try {
-          res.write!(JSON.stringify({ error: 'বাংলা ভয়েস চালাতে সমস্যা হয়েছে।' }) + '\n');
-          res.end!();
-        } catch {
-          // Ignore close failure
-        }
-      }
-      return;
+      lastUnaryErr = err;
+      console.error(`Vercel TTS error (${model}):`, err);
     }
   }
 
-  const cachedWav = wavCache.get(cleanText);
-  if (cachedWav) {
-    res.status(200).json(cachedWav);
+  const errStatus = Number((lastUnaryErr as { status?: number })?.status || 0);
+  const errMsg = String((lastUnaryErr as { message?: string })?.message || '');
+  if (errStatus === 429 || errMsg.includes('RESOURCE_EXHAUSTED')) {
+    res.status(429).json({ error: 'TTS_QUOTA_EXCEEDED' });
     return;
   }
-
-  try {
-    const response = await ttsAi.models.generateContent({
-      model: 'gemini-3.8-flash-lite-tts',
-      contents: [
-        {
-          role: 'user',
-          parts: [
-            {
-              text: cleanText,
-              speechMetadata: {
-                style: VOICE_STYLE_PROMPT,
-              },
-            },
-          ],
-        },
-      ],
-      config: {
-        responseModalities: ['AUDIO'],
-        speechConfig: {
-          voiceConfig: {
-            prebuiltVoiceConfig: { voiceName: 'Puck' },
-          },
-        },
-      },
-    });
-
-    const audioPart = response.candidates?.[0]?.content?.parts?.find((p) =>
-      Boolean(p?.inlineData?.data)
-    );
-    const base64Audio = audioPart?.inlineData?.data;
-    const rawMime = audioPart?.inlineData?.mimeType || 'audio/wav';
-    if (!base64Audio || typeof base64Audio !== 'string') {
-      res.status(502).json({ error: 'এই মুহূর্তে বাংলা ভয়েস তৈরি করা যায়নি।' });
-      return;
-    }
-
-    if (wavCache.size >= 50) {
-      const oldest = wavCache.keys().next().value;
-      if (oldest) wavCache.delete(oldest);
-    }
-    const payload = { audioBase64: base64Audio, mimeType: rawMime };
-    wavCache.set(cleanText, payload);
-
-    res.status(200).json(payload);
-  } catch (err: unknown) {
-    console.error('Vercel TTS error:', err);
-    res.status(502).json({ error: 'বাংলা ভয়েস চালাতে সমস্যা হয়েছে।' });
-  }
+  res.status(502).json({ error: 'বাংলা ভয়েস চালাতে সমস্যা হয়েছে।' });
 }

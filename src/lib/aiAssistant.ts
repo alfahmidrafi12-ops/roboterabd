@@ -365,7 +365,7 @@ export async function synthesizeBanglaSpeechStreaming(
       typeof payload?.error === 'string' && payload.error.trim()
         ? payload.error
         : 'বাংলা ভয়েস তৈরি করা যায়নি।';
-    throw new Error(errMsg);
+    throw new Error(`TTS_${response.status}:${errMsg}`);
   }
 
   const contentType = (response.headers.get('content-type') || '').toLowerCase();
@@ -415,15 +415,82 @@ export async function synthesizeBanglaSpeechStreaming(
   const tail = lineBuffer.trim();
   if (tail) {
     try {
-      const parsed = JSON.parse(tail) as { pcmBase64?: string };
+      const parsed = JSON.parse(tail) as { pcmBase64?: string; error?: string };
       if (typeof parsed.pcmBase64 === 'string' && parsed.pcmBase64.length > 0) {
         receivedAudio = true;
         onPcmChunk(parsed.pcmBase64);
+      } else if (typeof parsed.error === 'string' && !receivedAudio) {
+        throw new Error(parsed.error);
       }
-    } catch {
-      // Ignore trailing fragment
+    } catch (tailErr) {
+      if (tailErr instanceof Error && !tailErr.message.includes('JSON')) {
+        throw tailErr;
+      }
     }
   }
+
+  if (!receivedAudio) {
+    throw new Error('TTS_EMPTY_STREAM');
+  }
+}
+
+export function stopBrowserFallbackSpeech(): void {
+  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+  try {
+    window.speechSynthesis.cancel();
+  } catch {
+    // Ignore cancel errors
+  }
+}
+
+export function speakWithBrowserFallback(text: string): Promise<boolean> {
+  if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
+    return Promise.resolve(false);
+  }
+  const clean = text
+    .replace(/[*_`#>~]+/g, '')
+    .replace(/৳\s*/g, 'টাকা ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!clean) return Promise.resolve(false);
+
+  return new Promise<boolean>((resolve) => {
+    try {
+      const synth = window.speechSynthesis;
+      synth.cancel();
+      const voices = synth.getVoices();
+      const bnVoice =
+        voices.find((v) => v.lang.toLowerCase().startsWith('bn-bd')) ||
+        voices.find((v) => v.lang.toLowerCase().startsWith('bn'));
+
+      if (!bnVoice && voices.length > 0) {
+        // Without a Bengali voice installed, English/default voices cannot read Bengali script cleanly
+        resolve(false);
+        return;
+      }
+
+      const utter = new SpeechSynthesisUtterance(clean);
+      utter.lang = bnVoice?.lang || 'bn-BD';
+      if (bnVoice) utter.voice = bnVoice;
+      utter.rate = 1.04;
+      utter.pitch = 1.0;
+
+      let settled = false;
+      const done = (ok: boolean) => {
+        if (settled) return;
+        settled = true;
+        window.clearTimeout(guard);
+        resolve(ok);
+      };
+
+      const guard = window.setTimeout(() => done(true), 12_000);
+      utter.onend = () => done(true);
+      utter.onerror = () => done(false);
+      synth.speak(utter);
+    } catch {
+      resolve(false);
+    }
+  });
 }
 
 export function getCachedGreetingAudioUrl(): string | null {
