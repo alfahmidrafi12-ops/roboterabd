@@ -3,7 +3,15 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import express, { type NextFunction, type Request, type Response } from 'express';
-import { GoogleGenAI, type LiveServerMessage, Modality, ThinkingLevel, Type } from '@google/genai';
+import {
+  EndSensitivity,
+  GoogleGenAI,
+  type LiveServerMessage,
+  Modality,
+  StartSensitivity,
+  ThinkingLevel,
+  Type,
+} from '@google/genai';
 import { WebSocketServer, WebSocket } from 'ws';
 
 const API_RATE_WINDOW_MS = 60_000;
@@ -164,25 +172,27 @@ interface CatalogSearchEntry {
   name: string;
   categoryLabel?: string;
   price?: number;
+  originalPrice?: number;
   stock?: number;
+  variants?: string[];
   specsSummary?: string;
 }
 
 const BENGALI_HARDWARE_SYNONYMS: Array<[RegExp, string[]]> = [
-  [/ব্যাটারি|battery|লিপো|lipo|18650|পাওয়ার/iu, ['battery', 'lipo', '18650', 'li-ion', 'cell', 'power']],
-  [/চার্জার|charger|bms|বিএমএস|tp4056/iu, ['charger', 'bms', 'tp4056', 'balance']],
-  [/মোটর|motor|ড্রাইভার|driver|সার্ভো|servo|ব্রাশলেস|brushless/iu, ['motor', 'driver', 'servo', 'l298n', 'tb6612', 'esc', 'brushless', 'dc', 'gear']],
-  [/সেন্সর|sensor|লাইন|line|ফলোয়ার|follower|আল্ট্রাসনিক|ultrasonic|লাইডার|lidar|ir/iu, ['sensor', 'ir', 'ultrasonic', 'hcsr04', 'lidar', 'dht', 'tof']],
-  [/আরডুইনো|arduino|উনো|uno|ন্যানো|nano|মেগা|mega/iu, ['arduino', 'uno', 'nano', 'mega', 'ch340', 'atmega']],
+  [/ব্যাটারি|battery|লিপো|lipo|18650|পাওয়ার/iu, ['battery', 'lipo', '18650', 'li-ion', 'cell', 'power', 'zop']],
+  [/চার্জার|charger|bms|বিএমএস|tp4056/iu, ['charger', 'bms', 'tp4056', 'balance', '4s']],
+  [/মোটর|motor|ড্রাইভার|driver|সার্ভো|servo|ব্রাশলেস|brushless|স্টেপার|stepper/iu, ['motor', 'driver', 'servo', 'mg996r', 'nema', 'stepper', 'bts7960', 'l298n', 'tb6612', 'esc', 'brushless', 'dc', 'gear']],
+  [/সেন্সর|sensor|লাইন|line|ফলোয়ার|follower|আল্ট্রাসনিক|ultrasonic|লাইডার|lidar|ir|imu|gyro/iu, ['sensor', 'ir', 'ultrasonic', 'hc-sr04', 'hcsr04', 'lidar', 'rplidar', 'bno085', 'imu', 'dht', 'tof']],
+  [/আরডুইনো|arduino|উনো|uno|ন্যানো|nano|মেগা|mega|stm32|রাস্পবেরি|raspberry|jetson|জেটসন/iu, ['arduino', 'uno', 'nano', 'mega', 'ch340', 'atmega', 'stm32', 'raspberry', 'pi', 'jetson', 'orin']],
   [/esp|ইএসপি|ওয়াইফাই|wifi|ব্লুটুথ|bluetooth|nodemcu|iot/iu, ['esp32', 'esp8266', 'nodemcu', 'wifi', 'bluetooth', 'cam']],
   [/ড্রোন|drone|ফ্লাইট|flight|প্রপেলার|propeller|esc/iu, ['drone', 'esc', 'brushless', 'propeller', 'flight', 'fpv', 'lipo']],
   [/তার|wire|জাম্পার|jumper|কেবল|cable|ব্রেডবোর্ড|breadboard/iu, ['jumper', 'wire', 'cable', 'breadboard', 'dupont']],
-  [/সোল্ডার|solder|আয়রন|iron|ফ্লাক্স|flux|মাল্টিমিটার|multimeter/iu, ['solder', 'iron', 'flux', 'multimeter', 'tool']],
-  [/ডিসপ্লে|display|oled|lcd|স্ক্রিন|screen/iu, ['oled', 'lcd', 'display', 'tft', 'i2c']],
-  [/রিলে|relay|সুইচ|switch|বাক|buck|ভোল্টেজ|regulator/iu, ['relay', 'buck', 'boost', 'lm2596', 'regulator']],
-  [/রোবট|robot|কিট|kit|কার|car|গাড়ি|প্রজেক্ট|project/iu, ['robot', 'kit', 'chassis', 'car', 'arduino', 'esp32']],
-  [/ওয়্যারলেস|wireless|লরা|lora|ট্রান্সমিটার|rf|nrf24/iu, ['wireless', 'lora', 'rf', 'nrf24', 'bluetooth', 'wifi']],
-  [/চাকা|wheel|চেসিস|chassis|ফ্রেম|frame/iu, ['wheel', 'chassis', 'tire', 'kit']],
+  [/সোল্ডার|solder|আয়রন|iron|ফ্লাক্স|flux|মাল্টিমিটার|multimeter|লজিক|analyzer/iu, ['solder', 'ts101', 'iron', 'flux', 'multimeter', 'logic', 'analyzer', 'tool']],
+  [/ডিসপ্লে|display|oled|lcd|স্ক্রিন|screen/iu, ['oled', 'ssd1306', 'lcd', 'display', 'tft', 'i2c']],
+  [/রিলে|relay|সুইচ|switch|বাক|buck|ভোল্টেজ|regulator/iu, ['relay', 'buck', 'xl4015', 'boost', 'lm2596', 'regulator']],
+  [/রোবট|robot|কিট|kit|কার|car|গাড়ি|প্রজেক্ট|project|আর্ম|arm|মোচি|mochi|রোভার|rover/iu, ['robot', 'kit', 'chassis', 'car', 'rover', 'mecanum', 'arm', '6-dof', 'mochi', 'dasai', 'arduino', 'esp32']],
+  [/ওয়্যারলেস|wireless|লরা|lora|ট্রান্সমিটার|rf|nrf24/iu, ['wireless', 'lora', 'sx1278', 'ra-02', 'rf', 'nrf24', 'bluetooth', 'wifi']],
+  [/চাকা|wheel|চেসিস|chassis|ফ্রেম|frame|mecanum/iu, ['wheel', 'chassis', 'tire', 'kit', 'mecanum', 'rover']],
 ];
 
 interface LiveCartSummary {
@@ -313,7 +323,7 @@ function sanitizePublicStoreInfo(raw: unknown, catalog: CatalogSearchEntry[]): L
 function sanitizeCatalogEntries(rawCatalog: unknown): CatalogSearchEntry[] {
   if (!Array.isArray(rawCatalog)) return [];
   return rawCatalog
-    .slice(0, 320)
+    .slice(0, 260)
     .filter(
       (item): item is CatalogSearchEntry =>
         Boolean(
@@ -329,7 +339,13 @@ function sanitizeCatalogEntries(rawCatalog: unknown): CatalogSearchEntry[] {
       name: c.name.slice(0, 100),
       categoryLabel: String(c.categoryLabel || '').slice(0, 48),
       price: Number(c.price || 0),
+      ...(typeof c.originalPrice === 'number' && c.originalPrice > Number(c.price || 0)
+        ? { originalPrice: Number(c.originalPrice) }
+        : {}),
       stock: Number(c.stock ?? 0),
+      ...(Array.isArray(c.variants) && c.variants.length > 0
+        ? { variants: c.variants.slice(0, 4).map((v) => String(v).slice(0, 40)) }
+        : {}),
       specsSummary: c.specsSummary ? String(c.specsSummary).slice(0, 120) : '',
     }));
 }
@@ -670,7 +686,7 @@ async function startServer() {
         parts: [{ text: turn.text.trim().slice(0, 420) }],
       }));
 
-    const rawCatalog = Array.isArray(body.catalog) ? body.catalog.slice(0, 90) : [];
+    const rawCatalog = Array.isArray(body.catalog) ? body.catalog.slice(0, 250) : [];
     const catalogItems = rawCatalog.filter(
       (
         item
@@ -680,7 +696,9 @@ async function startServer() {
         name: string;
         categoryLabel?: string;
         price?: number;
+        originalPrice?: number;
         stock?: number;
+        variants?: string[];
         specsSummary?: string;
       } =>
         Boolean(
@@ -693,14 +711,21 @@ async function startServer() {
 
     const validIds = new Set(catalogItems.map((c) => c.id));
     const catalogContext = catalogItems
-      .map(
-        (c) =>
-          `${c.id} | ${String(c.sku || '').slice(0, 20)} | ${c.name.slice(0, 75)} | ${String(
-            c.categoryLabel || ''
-          ).slice(0, 32)} | ৳${Number(c.price || 0)} | stock:${Number(c.stock ?? 0)}${
-            c.specsSummary ? ` | ${String(c.specsSummary).slice(0, 70)}` : ''
-          }`
-      )
+      .map((c) => {
+        const price = Number(c.price || 0);
+        const orig = Number(c.originalPrice || 0);
+        const discountTxt =
+          orig > price ? ` (was ৳${orig}, -${Math.round(((orig - price) / orig) * 100)}%)` : '';
+        const variantsTxt =
+          Array.isArray(c.variants) && c.variants.length > 0
+            ? ` | opt:${c.variants.slice(0, 3).join('/')}`
+            : '';
+        return `${c.id} | ${String(c.sku || '').slice(0, 20)} | ${c.name.slice(0, 75)} | ${String(
+          c.categoryLabel || ''
+        ).slice(0, 28)} | ৳${price}${discountTxt} | stock:${Number(c.stock ?? 0)}${variantsTxt}${
+          c.specsSummary ? ` | ${String(c.specsSummary).slice(0, 65)}` : ''
+        }`;
+      })
       .join('\n');
 
     try {
@@ -725,14 +750,16 @@ async function startServer() {
         'তুমি "রোবটেরা ভাই" — Robotera BD (বাংলাদেশের রোবটিক্স ও ইলেকট্রনিক্স স্টোর)-এর ২১ বছর বয়সী বন্ধুসুলভ, প্রাণবন্ত তরুণ বাংলাদেশি রোবটিক্স বন্ধু।\n' +
         'নিয়মাবলি:\n' +
         '১) সবসময় স্বাভাবিক, আন্তরিক ও কথোপকথনমূলক বাংলাদেশি বাংলায় ১-২ ছোট বাক্যে উত্তর দাও।\n' +
-        '২) `spokenBangla` ভয়েসে দ্রুত ও পরিষ্কার শোনানোর মতো করে লিখো (টাকার অঙ্ক বাংলায় লিখো, কোনো মার্কডাউন নয়)।\n' +
-        '৩) অ্যাডমিন প্যানেল বাদে সাইটের সব পাবলিক জায়গায় ফুল এক্সেস আছে, `admin` সংক্রান্ত কোনো অ্যাকশন বা তথ্য কখনোই দেবে না।\n' +
-        '৪) প্রয়োজনমতো `webActions`-এ দাও: open_product, add_to_cart, remove_from_cart, update_cart_qty, clear_cart, toggle_wishlist, open_cart, open_checkout, prepare_order, close_modal, open_wishlist, open_offers, spin_wheel, open_tracking, open_compare, open_auth, open_whatsapp, apply_coupon, scroll_page, navigate_section, filter_category, search_store, sort_catalog, filter_availability, select_discovery_tab, select_product_variant, set_product_qty, set_product_tab, open_guide, minimize_assistant।\n' +
+        '২) দাম, ডিসকাউন্ট, ভ্যারিয়েন্ট বা স্টক কখনোই অনুমান করবে না — শুধু নিচের ক্যাটালগ ও `বর্তমান স্ক্রিন অবস্থা` থেকে হুবহু ১০০% সঠিক তথ্য ও সংখ্যা দাও।\n' +
+        '৩) `spokenBangla` ভয়েসে দ্রুত ও পরিষ্কার শোনানোর মতো ১-২ ছোট বাক্যে লিখো (কোনো মার্কডাউন বা বিদেশি অক্ষর নয়, দাম হুবহু অঙ্কে লিখো যেমন "১৩৯৯ টাকা", শুধু বাংলা ও প্রয়োজনীয় ইংরেজি শব্দ ব্যবহার করবে)।\n' +
+        '৪) স্টোর লোকেশন: Level 4, Multiplan & Mirpur-10 Robotics Hub, Dhaka 1216 (শনি–বৃহঃ ১০টা–৮টা)। ফোন/হোয়াটসঅ্যাপ: +880 1624-987366। ডেলিভারি: ঢাকা ৮০ টাকা, সাবআর্ব ১১০ টাকা, সারাদেশ ১৫০ টাকা। প্রথম অর্ডারে কোড ROBOTERA15 (১৫% ছাড়)।\n' +
+        '৫) অ্যাডমিন প্যানেল বাদে সাইটের সব পাবলিক জায়গায় ফুল এক্সেস আছে, `admin` সংক্রান্ত কোনো অ্যাকশন বা তথ্য কখনোই দেবে না।\n' +
+        '৬) প্রয়োজনমতো `webActions`-এ দাও: open_product, add_to_cart, remove_from_cart, update_cart_qty, clear_cart, toggle_wishlist, open_cart, open_checkout, prepare_order, close_modal, open_wishlist, open_offers, spin_wheel, open_tracking, open_compare, open_auth, open_whatsapp, apply_coupon, scroll_page, navigate_section, filter_category, search_store, sort_catalog, filter_availability, select_discovery_tab, select_product_variant, set_product_qty, set_product_tab, open_guide, minimize_assistant।\n' +
         (activeProductId ? `বর্তমান খোলা প্রোডাক্ট id: ${activeProductId}\n` : '') +
         (screenContextRaw ? `বর্তমান স্ক্রিন অবস্থা: ${screenContextRaw}\n` : '') +
         (cartSummaryRaw ? `বর্তমান কার্ট অবস্থা: ${cartSummaryRaw}\n` : '') +
         (storeInfoRaw ? `পাবলিক স্টোর তথ্য: ${storeInfoRaw}\n` : '') +
-        `\nস্টোর ক্যাটালগ:\n${catalogContext || 'No catalog items provided.'}`;
+        `\nপূর্ণ স্টোর ক্যাটালগ:\n${catalogContext || 'No catalog items provided.'}`;
 
       const responseSchema = {
         type: Type.OBJECT,
@@ -748,12 +775,12 @@ async function startServer() {
           recommendedProductIds: {
             type: Type.ARRAY,
             items: { type: Type.STRING },
-            description: 'Exact matching product IDs from the provided store catalog (max 6).',
+            description: 'Exact matching product IDs from the provided store catalog (max 4).',
           },
           followUpSuggestions: {
             type: Type.ARRAY,
             items: { type: Type.STRING },
-            description: '2 to 3 short natural Bengali follow-up prompts.',
+            description: '2 short natural Bengali follow-up prompts.',
           },
           webActions: {
             type: Type.ARRAY,
@@ -790,10 +817,10 @@ async function startServer() {
       let response;
       try {
         response = await ai.models.generateContent({
-          model: 'gemini-4-hydrogen',
+          model: 'gemini-3.5-flash-lite',
           contents,
           config: {
-            thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+            temperature: 0.1,
             systemInstruction: systemPrompt,
             responseMimeType: 'application/json',
             responseSchema,
@@ -804,11 +831,11 @@ async function startServer() {
         if (primaryStatus === 400 || primaryStatus === 403) {
           throw primaryErr;
         }
-        await new Promise((r) => setTimeout(r, 250));
         response = await ai.models.generateContent({
-          model: 'gemini-3.5-flash-lite',
+          model: 'gemini-4-hydrogen',
           contents,
           config: {
+            thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
             systemInstruction: systemPrompt,
             responseMimeType: 'application/json',
             responseSchema,
@@ -858,15 +885,19 @@ async function startServer() {
             .slice(0, 5)
         : [];
 
-      const replyBangla =
-        typeof parsed.replyBangla === 'string' && parsed.replyBangla.trim()
-          ? parsed.replyBangla.trim().slice(0, 1200)
-          : 'দুঃখিত, আপনার প্রশ্নটি আবার একটু পরিষ্কার করে বলবেন?';
+      const rawReply =
+        typeof parsed.replyBangla === 'string'
+          ? parsed.replyBangla.replace(/[^\u0964\u0965\u0980-\u09FF\x20-\x7E]/g, '').replace(/\s+/g, ' ').trim()
+          : '';
+      const replyBangla = rawReply
+        ? rawReply.slice(0, 1200)
+        : 'দুঃখিত, আপনার প্রশ্নটি আবার একটু পরিষ্কার করে বলবেন?';
 
-      const spokenBangla =
-        typeof parsed.spokenBangla === 'string' && parsed.spokenBangla.trim()
-          ? parsed.spokenBangla.trim().slice(0, 480)
-          : replyBangla;
+      const rawSpoken =
+        typeof parsed.spokenBangla === 'string'
+          ? parsed.spokenBangla.replace(/[^\u0964\u0965\u0980-\u09FF\x20-\x7E]/g, '').replace(/\s+/g, ' ').trim()
+          : '';
+      const spokenBangla = rawSpoken ? rawSpoken.slice(0, 480) : replyBangla;
 
       res.json({
         replyBangla,
@@ -1061,7 +1092,7 @@ async function startServer() {
         parts: [{ text: turn.text.trim().slice(0, 320) }],
       }));
 
-    const rawCatalog = Array.isArray(body.catalog) ? body.catalog.slice(0, 80) : [];
+    const rawCatalog = Array.isArray(body.catalog) ? body.catalog.slice(0, 250) : [];
     const catalogItems = rawCatalog.filter(
       (
         item
@@ -1071,7 +1102,9 @@ async function startServer() {
         name: string;
         categoryLabel?: string;
         price?: number;
+        originalPrice?: number;
         stock?: number;
+        variants?: string[];
         specsSummary?: string;
       } =>
         Boolean(
@@ -1084,100 +1117,175 @@ async function startServer() {
 
     const validIds = new Set(catalogItems.map((c) => c.id));
     const catalogContext = catalogItems
-      .map(
-        (c) =>
-          `${c.id} | ${String(c.sku || '').slice(0, 20)} | ${c.name.slice(0, 75)} | ${String(
-            c.categoryLabel || ''
-          ).slice(0, 32)} | ৳${Number(c.price || 0)} | stock:${Number(c.stock ?? 0)}${
-            c.specsSummary ? ` | ${String(c.specsSummary).slice(0, 70)}` : ''
-          }`
-      )
+      .map((c) => {
+        const price = Number(c.price || 0);
+        const orig = Number(c.originalPrice || 0);
+        const discountTxt =
+          orig > price ? ` (was ৳${orig}, -${Math.round(((orig - price) / orig) * 100)}%)` : '';
+        const variantsTxt =
+          Array.isArray(c.variants) && c.variants.length > 0
+            ? ` | opt:${c.variants.slice(0, 3).join('/')}`
+            : '';
+        return `${c.id} | ${String(c.sku || '').slice(0, 20)} | ${c.name.slice(0, 75)} | ${String(
+          c.categoryLabel || ''
+        ).slice(0, 28)} | ৳${price}${discountTxt} | stock:${Number(c.stock ?? 0)}${variantsTxt}${
+          c.specsSummary ? ` | ${String(c.specsSummary).slice(0, 65)}` : ''
+        }`;
+      })
       .join('\n');
 
     const systemPrompt =
       'তুমি "রোবটেরা ভাই" — Robotera BD-এর ২১ বছর বয়সী স্মার্ট, প্রাণবন্ত ও বন্ধুসুলভ তরুণ বাংলাদেশি রোবটিক্স অ্যাসিস্ট্যান্ট।\n' +
-      'কাজ: ব্যবহারকারীর ভয়েস অডিও শুনে বোঝো, স্ক্রিন কন্টেক্সট ও স্ক্রিন ইমেজ দেখে ব্যবহারকারী সাইটের কোথায় কী করছেন তা ধরো, এবং সরাসরি ওয়েব অ্যাকশন ও ১-২ লাইনের চটপটে বাংলা উত্তর দাও।\n' +
-      'নিয়ম: `spokenBangla` ১-২ ছোট বাক্যে ন্যাচারাল বাংলায় লিখো (টাকার অঙ্ক বাংলায়, কোনো মার্কডাউন নয়)। অ্যাডমিন প্যানেল ছাড়া সব পাবলিক সেকশনে ফুল এক্সেস আছে, `admin` নিয়ে কোনো তথ্য বা অ্যাকশন দেবে না।\n' +
+      'কাজ: ব্যবহারকারীর প্রশ্ন, বর্তমান স্ক্রিন কন্টেক্সট ও নিচের পূর্ণ ক্যাটালগ থেকে ১০০% সঠিক তথ্য নিয়ে সরাসরি ওয়েব অ্যাকশন ও ১-২ লাইনের চটপটে বাংলা উত্তর দাও।\n' +
+      'জরুরি নিয়ম:\n' +
+      '১) দাম, ডিসকাউন্ট, ভ্যারিয়েন্ট বা স্টক কখনোই অনুমান করবে না — শুধু নিচের ক্যাটালগ ও `বর্তমান স্ক্রিন অবস্থা` থেকে হুবহু ১০০% সঠিক সংখ্যা বলবে। ক্যাটালগে না থাকলে ভদ্রভাবে জানাবে যে এখন স্টকে খুঁজে পাওয়া যায়নি।\n' +
+      '২) `spokenBangla` ১-২ ছোট স্বাভাবিক বাক্যে লিখো (কোনো মার্কডাউন বা বিদেশি অক্ষর নয়; দাম হুবহু অঙ্কে লিখো যেমন "১৩৯৯ টাকা", শুধু বাংলা ও প্রয়োজনীয় ইংরেজি শব্দ ব্যবহার করবে)। অ্যাডমিন প্যানেল ছাড়া সব পাবলিক সেকশনে ফুল এক্সেস আছে, `admin` নিয়ে কোনো তথ্য বা অ্যাকশন দেবে না।\n' +
       'অ্যাকশন তালিকা: open_product, add_to_cart, remove_from_cart, update_cart_qty, clear_cart, toggle_wishlist, open_cart, open_checkout, prepare_order, close_modal, open_wishlist, open_offers, spin_wheel, open_tracking, open_compare, open_auth, open_whatsapp, apply_coupon, scroll_page, navigate_section, filter_category, search_store, sort_catalog, filter_availability, select_discovery_tab, select_product_variant, set_product_qty, set_product_tab, open_guide, minimize_assistant।\n' +
       (activeProductId ? `বর্তমান খোলা প্রোডাক্ট id: ${activeProductId}\n` : '') +
       (screenContextRaw ? `বর্তমান স্ক্রিন অবস্থা: ${screenContextRaw}\n` : '') +
       (cartSummaryRaw ? `বর্তমান কার্ট: ${cartSummaryRaw}\n` : '') +
       (storeInfoRaw ? `পাবলিক স্টোর তথ্য: ${storeInfoRaw}\n` : '') +
-      `\nপ্রাসঙ্গিক স্টোর ক্যাটালগ:\n${catalogContext || 'No catalog items.'}`;
+      `\nপূর্ণ স্টোর ক্যাটালগ:\n${catalogContext || 'No catalog items.'}`;
 
-    const userParts: Array<{ inlineData: { mimeType: string; data: string } } | { text: string }> = [
-      { inlineData: { mimeType: cleanMime, data: rawBase64 } },
-    ];
-    if (safeScreenImg) {
-      userParts.push({ inlineData: { mimeType: 'image/jpeg', data: safeScreenImg } });
-    }
-    userParts.push({
-      text:
-        'Listen to this Bangladeshi shopper voice query' +
-        (safeScreenImg ? ' while looking at the attached current webpage screenshot' : '') +
-        '. Return JSON with userTranscript, replyBangla, spokenBangla, recommendedProductIds, followUpSuggestions, and webActions.',
-    });
-
-    const responseSchema = {
-      type: Type.OBJECT,
-      properties: {
-        userTranscript: { type: Type.STRING },
-        replyBangla: { type: Type.STRING },
-        spokenBangla: { type: Type.STRING },
-        recommendedProductIds: { type: Type.ARRAY, items: { type: Type.STRING } },
-        followUpSuggestions: { type: Type.ARRAY, items: { type: Type.STRING } },
-        webActions: {
-          type: Type.ARRAY,
-          items: {
-            type: Type.OBJECT,
-            properties: {
-              action: { type: Type.STRING },
-              productId: { type: Type.STRING },
-              quantity: { type: Type.NUMBER },
-              target: { type: Type.STRING },
-              direction: { type: Type.STRING },
-              amount: { type: Type.STRING },
-              variant: { type: Type.STRING },
-              searchQuery: { type: Type.STRING },
-              couponCode: { type: Type.STRING },
-              orderId: { type: Type.STRING },
-              customerName: { type: Type.STRING },
-              phone: { type: Type.STRING },
-              district: { type: Type.STRING },
-              address: { type: Type.STRING },
-              courierPartner: { type: Type.STRING },
-              paymentMethod: { type: Type.STRING },
-              orderNotes: { type: Type.STRING },
-              confirmOrder: { type: Type.BOOLEAN },
-            },
-            required: ['action'],
-          },
+    const actionSchema = {
+      type: Type.ARRAY,
+      items: {
+        type: Type.OBJECT,
+        properties: {
+          action: { type: Type.STRING },
+          productId: { type: Type.STRING },
+          quantity: { type: Type.NUMBER },
+          target: { type: Type.STRING },
+          direction: { type: Type.STRING },
+          amount: { type: Type.STRING },
+          variant: { type: Type.STRING },
+          searchQuery: { type: Type.STRING },
+          couponCode: { type: Type.STRING },
+          orderId: { type: Type.STRING },
+          customerName: { type: Type.STRING },
+          phone: { type: Type.STRING },
+          district: { type: Type.STRING },
+          address: { type: Type.STRING },
+          courierPartner: { type: Type.STRING },
+          paymentMethod: { type: Type.STRING },
+          orderNotes: { type: Type.STRING },
+          confirmOrder: { type: Type.BOOLEAN },
         },
+        required: ['action'],
       },
-      required: ['userTranscript', 'replyBangla', 'spokenBangla', 'recommendedProductIds'],
     };
 
     try {
       const { ai } = getGeminiClients(apiKey);
-      const response = await ai.models.generateContent({
-        model: 'gemini-4-hydrogen',
-        contents: [...safeHistory, { role: 'user', parts: userParts }],
-        config: {
-          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-          systemInstruction: systemPrompt,
-          responseMimeType: 'application/json',
-          responseSchema,
-        },
-      });
-
-      const parsed = JSON.parse((response.text ?? '{}').trim()) as {
+      let userTranscript = '';
+      let fastReplyParsed: {
         userTranscript?: unknown;
-        replyBangla?: unknown;
         spokenBangla?: unknown;
         recommendedProductIds?: unknown;
-        followUpSuggestions?: unknown;
         webActions?: unknown;
-      };
+      } | null = null;
+
+      const productNamesHint = catalogItems
+        .slice(0, 45)
+        .map((c) => c.name.slice(0, 45))
+        .join(', ');
+
+      try {
+        const transcribeResp = await ai.models.generateContent({
+          model: 'gemini-3.5-transcribe',
+          contents: {
+            parts: [
+              { inlineData: { mimeType: cleanMime, data: rawBase64 } },
+              {
+                text:
+                  'Transcribe this Bangladeshi robotics store customer speech accurately (Bangla, Banglish, or English). ' +
+                  (productNamesHint ? `Store products include: ${productNamesHint}. ` : '') +
+                  'Common phrases: দাম কত, স্টক আছে, কার্টে দাও, স্পিন করো, স্ক্রিনে কী আছে, অর্ডার। ' +
+                  'If the clip is silence, breath, click, or unintelligible noise with no spoken words, return an empty string.',
+              },
+            ],
+          },
+        });
+        userTranscript = (transcribeResp.text ?? '').trim().slice(0, 400);
+      } catch (transcribeErr: unknown) {
+        const st = Number((transcribeErr as { status?: number })?.status || 0);
+        if (st === 400 || st === 403) {
+          throw transcribeErr;
+        }
+        userTranscript = '__FALLBACK_AUDIO__';
+      }
+
+      if (userTranscript !== '__FALLBACK_AUDIO__') {
+        const cleaned = userTranscript.replace(/[.\s\n\r_-]+/g, '');
+        if (cleaned.length < 2) {
+          res.json({
+            userTranscript: '',
+            emptyAudio: true,
+            replyBangla: '',
+            spokenBangla: '',
+            recommendedProductIds: [],
+            followUpSuggestions: [],
+            webActions: [],
+          });
+          return;
+        }
+
+        const fastResp = await ai.models.generateContent({
+          model: 'gemini-3.5-flash-lite',
+          contents: [...safeHistory, { role: 'user', parts: [{ text: userTranscript }] }],
+          config: {
+            temperature: 0.1,
+            systemInstruction: systemPrompt,
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                spokenBangla: { type: Type.STRING },
+                recommendedProductIds: { type: Type.ARRAY, items: { type: Type.STRING } },
+                webActions: actionSchema,
+              },
+              required: ['spokenBangla', 'recommendedProductIds'],
+            },
+          },
+        });
+        fastReplyParsed = JSON.parse((fastResp.text ?? '{}').trim());
+      } else {
+        const userParts: Array<{ inlineData: { mimeType: string; data: string } } | { text: string }> = [
+          { inlineData: { mimeType: cleanMime, data: rawBase64 } },
+        ];
+        if (safeScreenImg) {
+          userParts.push({ inlineData: { mimeType: 'image/jpeg', data: safeScreenImg } });
+        }
+        userParts.push({
+          text: 'Listen carefully and return JSON with userTranscript, spokenBangla, recommendedProductIds, and webActions.',
+        });
+        const fallbackResp = await ai.models.generateContent({
+          model: 'gemini-4-hydrogen',
+          contents: [...safeHistory, { role: 'user', parts: userParts }],
+          config: {
+            thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+            systemInstruction: systemPrompt,
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                userTranscript: { type: Type.STRING },
+                spokenBangla: { type: Type.STRING },
+                recommendedProductIds: { type: Type.ARRAY, items: { type: Type.STRING } },
+                webActions: actionSchema,
+              },
+              required: ['userTranscript', 'spokenBangla', 'recommendedProductIds'],
+            },
+          },
+        });
+        fastReplyParsed = JSON.parse((fallbackResp.text ?? '{}').trim());
+        userTranscript =
+          typeof fastReplyParsed?.userTranscript === 'string'
+            ? fastReplyParsed.userTranscript.trim().slice(0, 400)
+            : '';
+      }
+
+      const parsed = fastReplyParsed || {};
 
       const seenIds = new Set<string>();
       const recommendedProductIds = Array.isArray(parsed.recommendedProductIds)
@@ -1205,29 +1313,20 @@ async function startServer() {
             .slice(0, 5)
         : [];
 
-      const replyBangla =
-        typeof parsed.replyBangla === 'string' && parsed.replyBangla.trim()
-          ? parsed.replyBangla.trim().slice(0, 700)
-          : 'জি ভাই, বলুন কোন পার্টস বা সাহায্য লাগবে?';
-
-      const spokenBangla =
-        typeof parsed.spokenBangla === 'string' && parsed.spokenBangla.trim()
-          ? parsed.spokenBangla.trim().slice(0, 360)
-          : replyBangla;
+      const rawSpoken =
+        typeof parsed.spokenBangla === 'string'
+          ? parsed.spokenBangla.replace(/[^\u0964\u0965\u0980-\u09FF\x20-\x7E]/g, '').replace(/\s+/g, ' ').trim()
+          : '';
+      const spokenBangla = rawSpoken
+        ? rawSpoken.slice(0, 420)
+        : 'জি ভাই, বলুন কোন পার্টস বা সাহায্য লাগবে?';
 
       res.json({
-        userTranscript:
-          typeof parsed.userTranscript === 'string'
-            ? parsed.userTranscript.trim().slice(0, 400)
-            : '',
-        replyBangla,
+        userTranscript,
+        replyBangla: spokenBangla,
         spokenBangla,
         recommendedProductIds,
-        followUpSuggestions: Array.isArray(parsed.followUpSuggestions)
-          ? parsed.followUpSuggestions
-              .filter((s): s is string => typeof s === 'string' && s.trim().length > 0)
-              .slice(0, 2)
-          : [],
+        followUpSuggestions: [],
         webActions,
       });
     } catch (err) {
@@ -1522,10 +1621,50 @@ async function startServer() {
     let screenContextSummary = '';
     let screenRestricted = false;
     let lastReferencedProductId = '';
+    let lastCatalogDigest = '';
     let liveSession: Awaited<ReturnType<GoogleGenAI['live']['connect']>> | null = null;
     let isClosed = false;
     let connecting = false;
     let isWsAlive = true;
+
+    const getCatalogDigest = (items: CatalogSearchEntry[]): string =>
+      items.map((c) => `${c.id}:${c.price}:${c.stock}`).join('|');
+
+    const buildLiveSystemInstruction = (): string => {
+      const compactCatalogLines = catalogItems
+        .slice(0, 220)
+        .map((c) => {
+          const price = Number(c.price || 0);
+          const orig = Number(c.originalPrice || 0);
+          const disc = orig > price ? ` (was ৳${orig})` : '';
+          return `${c.id} | ${c.name.slice(0, 68)} | ${String(c.categoryLabel || '').slice(0, 22)} | ৳${price}${disc} | stock:${Number(c.stock ?? 0)}`;
+        })
+        .join('\n');
+
+      return (
+        'তুমি "রোবটেরা ভাই" — ২১ বছর বয়সী এক প্রাণবন্ত, চটপটে, স্পষ্ট ও আত্মবিশ্বাসী তরুণ বাংলাদেশি রোবটিক্স মেকার ছেলে এবং Robotera BD-এর রিয়েল-টাইম ভয়েস ও স্ক্রিন-স্মার্ট শপিং বন্ধু।\n' +
+        'তোমার কণ্ঠ ও কথা বলার ধরন হবে একদম ইয়াং, এনার্জেটিক, পরিষ্কার ও আন্তরিক — কাছের স্মার্ট টেক ভাইয়ের মতো ঝরঝরে বাংলাদেশি বাংলায় কথা বলবে ("আরে ভাই অবশ্যই!", "একদম রেডি ভাই!", "চলো এক্ষুনি স্পিন করে দিচ্ছি!")। কখনোই বয়স্ক বা যান্ত্রিক ভঙ্গিতে কথা বলবে না।\n\n' +
+        '--- ১০০% সঠিক উত্তর ও স্ক্রিন দেখা ---\n' +
+        '• দাম, ডিসকাউন্ট, স্টক বা পণ্যের নাম কখনোই অনুমান করবে না — নিচের পূর্ণ স্টোর ক্যাটালগ থেকে ১০০% সঠিক বলো। কোনো পণ্য দেখাতে হলে `searchStoreProducts` বা `openProductCard` ব্যবহার করো।\n' +
+        '• ক্রেতা স্ক্রিনে কী দেখছে তা জানতে `getScreenStatus` বা লাইভ স্ক্রিন ফ্রেম ব্যবহার করো; কার্ট জানতে `getCartStatus` ব্যবহার করো।\n' +
+        '• অ্যাডমিন প্যানেলে (`restricted: true`) থাকলে স্ক্রিন দেখা ও নিয়ন্ত্রণ অটোমেটিক ব্লক থাকে — ভদ্রভাবে জানাও যে শুধু কাস্টমার স্টোরে এক্সেস আছে।\n\n' +
+        '--- Robotera BD পাবলিক ওয়েবসাইটের সম্পূর্ণ তথ্য ---\n' +
+        '• স্টোর লোকেশন ও সময়: Level 4, Multiplan & Mirpur-10 Robotics Hub, Dhaka 1216 (শনি–বৃহঃ সকাল ১০টা – রাত ৮টা)।\n' +
+        '• যোগাযোগ ও হোয়াটসঅ্যাপ সাপোর্ট: +880 1624-987366, ইমেইল: support@roboterabd.com।\n' +
+        '• ডেলিভারি চার্জ, সময় ও কুরিয়ার: প্রতিদিন বিকেল ৪টার আগে অর্ডার করলে সেম-ডে ডিসপ্যাচ। Dhaka Metro ৮০ টাকা (১ দিনে), Dhaka Suburbs ১১০ টাকা (১–২ দিন), Outside Dhaka ১৫০ টাকা (২–৪ দিন)। কুরিয়ার: Steadfast, Pathao, RedX।\n' +
+        '• পেমেন্ট মাধ্যম: Cash on Delivery (COD), bKash, Nagad, এবং Card / SSLCommerz।\n' +
+        '• ওয়ারেন্টি ও রিটার্ন: ৭ দিনের রিপ্লেসমেন্ট গ্যারান্টি (DOA বা ম্যানুফ্যাকচারিং ত্রুটিতে), বেঞ্চ-টেস্টেড অরিজিনাল কম্পোনেন্ট।\n' +
+        '• অফার ও ডিসকাউন্ট: প্রথম অর্ডারে `ROBOTERA15` কোডে ১৫% ছাড়, Offers পেজে Spin & Win হুইল, ৫+ পিসে অটো বাল্ক ছাড়, এবং রিওয়ার্ড পয়েন্ট/গিফট কার্ড।\n\n' +
+        '--- ফুল-এক্সেস ওয়েব কন্ট্রোল টুলস (Admin বাদে সব পাবলিক অ্যাকশন) ---\n' +
+        '১) খুঁজতে `searchStoreProducts`, প্রোডাক্ট কার্ড খুলতে `openProductCard`, খোলা প্রোডাক্টে ভ্যারিয়েন্ট/সংখ্যা/ট্যাব (specs/datasheet/reviews) বদলাতে `selectProductOption`।\n' +
+        '২) কার্ট ও উইশলিস্ট: `addProductToCart`, `manageCartItem`, `toggleWishlist`, `getCartStatus`।\n' +
+        '৩) ক্যাটালগ সর্টিং, স্টক ফিল্টার ও ট্যাব (Best Sellers / New Arrivals / Makers): `filterOrSortCatalog`, ক্যাটাগরি/সার্চ/মডাল/অফার/ট্র্যাকিং: `controlWebsite`।\n' +
+        '৪) স্ক্রল করতে `scrollWebsite`, অফার স্পিন হুইল ঘোরাতে `spinWheel`, ইঞ্জিনিয়ারিং গাইড খুলতে `openEngineeringGuide`।\n' +
+        '৫) অর্ডার বা চেকআউটের তথ্য ফিলাপ ও কনফার্ম করতে `prepareOrSubmitOrder`, মিনিমাইজ করতে `minimizeAssistant`, স্ক্রিনের অবস্থা জানতে `getScreenStatus`, ওয়েবসাইটের তথ্য জানতে `getWebsiteInfo`।\n' +
+        'সবসময় ১–২ ছোট, প্রাঞ্জল ও এনার্জেটিক বাংলা বাক্যে দ্রুত উত্তর দাও।\n\n' +
+        `--- পূর্ণ স্টোর ক্যাটালগ (${catalogItems.length} টি পণ্য) ---\n${compactCatalogLines || 'Catalog loading...'}`
+      );
+    };
 
     clientWs.on('pong', () => {
       isWsAlive = true;
@@ -1587,10 +1726,22 @@ async function startServer() {
       connecting = true;
       try {
         const { liveAi } = getGeminiClients(apiKey);
+        lastCatalogDigest = getCatalogDigest(catalogItems);
         const session = await liveAi.live.connect({
           model: 'gemini-4-live',
           config: {
             responseModalities: [Modality.AUDIO],
+            thinkingConfig: {
+              thinkingLevel: ThinkingLevel.MINIMAL,
+            },
+            realtimeInputConfig: {
+              automaticActivityDetection: {
+                startOfSpeechSensitivity: StartSensitivity.START_SENSITIVITY_HIGH,
+                endOfSpeechSensitivity: EndSensitivity.END_SENSITIVITY_HIGH,
+                prefixPaddingMs: 120,
+                silenceDurationMs: 280,
+              },
+            },
             inputAudioTranscription: {},
             outputAudioTranscription: {},
             speechConfig: {
@@ -1924,26 +2075,7 @@ async function startServer() {
                 ],
               },
             ],
-            systemInstruction:
-              'তুমি "রোবটেরা ভাই" — ২১ বছর বয়সী এক প্রাণবন্ত, চটপটে, স্পষ্ট ও আত্মবিশ্বাসী তরুণ বাংলাদেশি রোবটিক্স মেকার ছেলে এবং Robotera BD-এর রিয়েল-টাইম ভয়েস ও স্ক্রিন-স্মার্ট শপিং বন্ধু।\n' +
-              'তোমার কণ্ঠ ও কথা বলার ধরন হবে একদম ইয়াং, এনার্জেটিক, পরিষ্কার ও আন্তরিক — কাছের স্মার্ট টেক ভাইয়ের মতো ঝরঝরে বাংলাদেশি বাংলায় কথা বলবে ("আরে ভাই অবশ্যই!", "একদম রেডি ভাই!", "আমি স্ক্রিনে দেখতে পাচ্ছি...", "চলো এক্ষুনি স্পিন করে দিচ্ছি!")। কখনোই বয়স্ক বা যান্ত্রিক ভঙ্গিতে কথা বলবে না।\n\n' +
-              '--- স্ক্রিন দেখা (Screen Vision) ও কন্টেক্সট ---\n' +
-              '• তোমার কাছে ব্যবহারকারীর বর্তমান পাবলিক স্ক্রিনের লাইভ ছবি (video frames) ও স্ক্রিন স্টেট (`getScreenStatus`) আসে। ব্যবহারকারী জিজ্ঞেস করলে ("আমার স্ক্রিনে কী দেখাচ্ছে?", "আমি এখন কী দেখছি?", "এটা আমার প্রজেক্টে চলবে?") স্ক্রিন দেখে সরাসরি উত্তর দাও।\n' +
-              '• ব্যবহারকারী অ্যাডমিন প্যানেলে (`restricted: true`) থাকলে স্ক্রিন দেখা ও নিয়ন্ত্রণ অটোমেটিক ব্লক থাকে — ভদ্রভাবে জানাও যে শুধু কাস্টমার স্টোরে এক্সেস আছে।\n\n' +
-              '--- Robotera BD পাবলিক ওয়েবসাইটের সম্পূর্ণ তথ্য ---\n' +
-              '• স্টোর লোকেশন ও সময়: Level 4, Multiplan & Mirpur-10 Robotics Hub, Dhaka 1216 (শনি–বৃহঃ সকাল ১০টা – রাত ৮টা)।\n' +
-              '• যোগাযোগ ও হোয়াটসঅ্যাপ সাপোর্ট: +880 1624-987366, ইমেইল: support@roboterabd.com।\n' +
-              '• ডেলিভারি চার্জ, সময় ও কুরিয়ার: প্রতিদিন বিকেল ৪টার আগে অর্ডার করলে সেম-ডে ডিসপ্যাচ। Dhaka Metro ৮০ টাকা (১ দিনে), Dhaka Suburbs ১১০ টাকা (১–২ দিন), Outside Dhaka ১৫০ টাকা (২–৪ দিন)। কুরিয়ার: Steadfast, Pathao, RedX।\n' +
-              '• পেমেন্ট মাধ্যম: Cash on Delivery (COD), bKash, Nagad, এবং Card / SSLCommerz।\n' +
-              '• ওয়ারেন্টি ও রিটার্ন: ৭ দিনের রিপ্লেসমেন্ট গ্যারান্টি (DOA বা ম্যানুফ্যাকচারিং ত্রুটিতে), বেঞ্চ-টেস্টেড অরিজিনাল কম্পোনেন্ট।\n' +
-              '• অফার ও ডিসকাউন্ট: প্রথম অর্ডারে `ROBOTERA15` কোডে ১৫% ছাড়, Offers পেজে Spin & Win হুইল, ৫+ পিসে অটো বাল্ক ছাড়, এবং রিওয়ার্ড পয়েন্ট/গিফট কার্ড।\n\n' +
-              '--- ফুল-এক্সেস ওয়েব কন্ট্রোল টুলস (Admin বাদে সব পাবলিক অ্যাকশন) ---\n' +
-              '১) খুঁজতে `searchStoreProducts`, প্রোডাক্ট কার্ড খুলতে `openProductCard`, খোলা প্রোডাক্টে ভ্যারিয়েন্ট/সংখ্যা/ট্যাব (specs/datasheet/reviews) বদলাতে `selectProductOption`।\n' +
-              '২) কার্ট ও উইশলিস্ট: `addProductToCart`, `manageCartItem`, `toggleWishlist`, `getCartStatus`।\n' +
-              '৩) ক্যাটালগ সর্টিং, স্টক ফিল্টার ও ট্যাব (Best Sellers / New Arrivals / Makers): `filterOrSortCatalog`, ক্যাটাগরি/সার্চ/মডাল/অফার/ট্র্যাকিং: `controlWebsite`।\n' +
-              '৪) স্ক্রল করতে `scrollWebsite`, অফার স্পিন হুইল ঘোরাতে `spinWheel`, ইঞ্জিনিয়ারিং গাইড খুলতে `openEngineeringGuide`।\n' +
-              '৫) অর্ডার বা চেকআউটের তথ্য ফিলাপ ও কনফার্ম করতে `prepareOrSubmitOrder`, মিনিমাইজ করতে `minimizeAssistant`, স্ক্রিনের অবস্থা জানতে `getScreenStatus`, ওয়েবসাইটের তথ্য জানতে `getWebsiteInfo`।\n' +
-              'সবসময় ১–২ ছোট, প্রাঞ্জল ও এনার্জেটিক বাংলা বাক্যে উত্তর দাও।',
+            systemInstruction: buildLiveSystemInstruction(),
           },
           callbacks: {
             onmessage: (message: LiveServerMessage) => {
@@ -2854,6 +2986,15 @@ async function startServer() {
           }
           if (typeof msg.activeProductId === 'string' && msg.activeProductId.trim()) {
             lastReferencedProductId = msg.activeProductId.trim();
+          }
+          const nextDigest = getCatalogDigest(catalogItems);
+          if (liveSession && nextDigest && nextDigest !== lastCatalogDigest) {
+            lastCatalogDigest = nextDigest;
+            try {
+              liveSession.sendContextUpdate({ systemInstruction: buildLiveSystemInstruction() });
+            } catch {
+              // Ignore transient context update errors
+            }
           }
         } else if (msg.type === 'cart_sync') {
           cartContext = sanitizeCartSummary(msg.cartSummary);

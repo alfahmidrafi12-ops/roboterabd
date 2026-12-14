@@ -33,6 +33,7 @@ import {
 } from '../lib/aiAssistant';
 import {
   captureViewportPreviewJpegBase64,
+  captureVisibleScreenSummary,
   LiveScreenState,
 } from '../lib/screenContext';
 import { playTapSound } from '../lib/sound';
@@ -49,6 +50,75 @@ const FLOATING_SPEECH_BUBBLES = [
   'রোবটেরা ভাই ✨',
   'কথা বলুন বাংলায়!',
 ];
+
+const silentPcmFrameCache = new Map<string, string>();
+
+function getSilent16kPcmBase64(sampleCount: number, sourceSampleRate: number): string {
+  const key = `${sampleCount}:${sourceSampleRate}`;
+  const cached = silentPcmFrameCache.get(key);
+  if (cached) return cached;
+  const encoded = downsampleFloat32To16kPcmBase64(new Float32Array(sampleCount), sourceSampleRate);
+  if (silentPcmFrameCache.size < 16) {
+    silentPcmFrameCache.set(key, encoded);
+  }
+  return encoded;
+}
+
+function encodeFloat32ChunksTo16kWavBlob(chunks: Float32Array[], sourceSampleRate: number): Blob {
+  let totalInput = 0;
+  for (const c of chunks) {
+    totalInput += c.length;
+  }
+  const merged = new Float32Array(totalInput);
+  let offset = 0;
+  for (const c of chunks) {
+    merged.set(c, offset);
+    offset += c.length;
+  }
+
+  const targetRate = 16000;
+  const ratio = sourceSampleRate > 0 ? sourceSampleRate / targetRate : 1;
+  const outLen = ratio === 1 ? merged.length : Math.max(1, Math.floor(merged.length / ratio));
+  const buffer = new ArrayBuffer(44 + outLen * 2);
+  const view = new DataView(buffer);
+
+  const writeStr = (pos: number, str: string) => {
+    for (let i = 0; i < str.length; i += 1) {
+      view.setUint8(pos + i, str.charCodeAt(i));
+    }
+  };
+
+  writeStr(0, 'RIFF');
+  view.setUint32(4, 36 + outLen * 2, true);
+  writeStr(8, 'WAVE');
+  writeStr(12, 'fmt ');
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
+  view.setUint32(24, targetRate, true);
+  view.setUint32(28, targetRate * 2, true);
+  view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true);
+  writeStr(36, 'data');
+  view.setUint32(40, outLen * 2, true);
+
+  for (let i = 0; i < outLen; i += 1) {
+    let sample = 0;
+    if (ratio === 1) {
+      sample = merged[i];
+    } else {
+      const exactIdx = i * ratio;
+      const idx0 = Math.floor(exactIdx);
+      const idx1 = Math.min(merged.length - 1, idx0 + 1);
+      const frac = exactIdx - idx0;
+      sample = merged[idx0] * (1 - frac) + merged[idx1] * frac;
+    }
+    const clamped = Math.max(-1, Math.min(1, sample));
+    view.setInt16(44 + i * 2, clamped < 0 ? clamped * 0x8000 : clamped * 0x7fff, true);
+  }
+
+  return new Blob([buffer], { type: 'audio/wav' });
+}
 
 export interface LiveCartSummaryPayload {
   itemCount: number;
@@ -224,9 +294,18 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
   const activeOutputSourcesRef = useRef<Set<AudioBufferSourceNode>>(new Set());
   const httpAudioElRef = useRef<HTMLAudioElement | null>(null);
   const httpTurnAbortRef = useRef<AbortController | null>(null);
+  const httpTurnSeqRef = useRef(0);
   const httpHistoryRef = useRef<AiChatHistoryTurn[]>([]);
-  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
-  const recordedChunksRef = useRef<Blob[]>([]);
+  const pcmPreRollRef = useRef<Float32Array[]>([]);
+  const pcmRecordedRef = useRef<Float32Array[]>([]);
+  const pcmRecordedSamplesRef = useRef(0);
+  const noiseFloorRef = useRef(0.004);
+  const bargeInHitsRef = useRef(0);
+  const ttsStreamActiveRef = useRef(false);
+  const lastAiSpeechEndAtRef = useRef(0);
+  const lastSentScreenStructKeyRef = useRef('');
+  const lastScreenContextSentAtRef = useRef(0);
+  const lastVideoFrameSentAtRef = useRef(0);
   const speechActiveRef = useRef(false);
   const lastVoiceDetectedAtRef = useRef(0);
   const speechStartAtRef = useRef(0);
@@ -296,7 +375,7 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
           }
         })
         .catch(() => {});
-    }, 2400);
+    }, 800);
     return () => window.clearTimeout(timer);
   }, []);
 
@@ -349,16 +428,62 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
     }
   }, [isOpen, cartSummary]);
 
-  // Sync public screenContext + stream lightweight viewport frames to Live WS when Screen Vision is ON
+  const screenStructuralKey = useMemo(() => {
+    if (!screenContext) return '';
+    return [
+      screenContext.restricted ? '1' : '0',
+      screenContext.activePage,
+      screenContext.activeCategory,
+      screenContext.searchQuery,
+      screenContext.sortBy,
+      screenContext.availabilityFilter,
+      screenContext.discoveryTab,
+      screenContext.openModal,
+      screenContext.selectedProduct?.id || '',
+      screenContext.activeGuideTitle || '',
+      screenContext.appliedCoupon || '',
+      screenContext.cartCount,
+    ].join('|');
+  }, [screenContext]);
+
+  // Sync public screenContext to Live WS (immediate on structural state change, throttled on scroll)
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen || !screenContext) return;
     const ws = wsRef.current;
     if (!ws || ws.readyState !== WebSocket.OPEN) return;
 
-    if (screenContext) {
-      ws.send(JSON.stringify({ type: 'screen_context', screenContext }));
+    const sendContext = () => {
+      const activeWs = wsRef.current;
+      const latestScreen = screenContextRef.current;
+      if (!activeWs || activeWs.readyState !== WebSocket.OPEN || !latestScreen) return;
+      const summary = captureVisibleScreenSummary(latestScreen) || latestScreen;
+      activeWs.send(JSON.stringify({ type: 'screen_context', screenContext: summary }));
+      lastScreenContextSentAtRef.current = Date.now();
+    };
+
+    const structChanged = screenStructuralKey !== lastSentScreenStructKeyRef.current;
+    if (structChanged) {
+      lastSentScreenStructKeyRef.current = screenStructuralKey;
+      sendContext();
+      return;
     }
-    if (!screenVisionEnabled || voiceTransportRef.current !== 'ws' || screenContext?.restricted) {
+
+    const elapsed = Date.now() - lastScreenContextSentAtRef.current;
+    if (elapsed >= 1500) {
+      sendContext();
+      return;
+    }
+
+    const timer = window.setTimeout(sendContext, Math.max(150, 1500 - elapsed));
+    return () => window.clearTimeout(timer);
+  }, [isOpen, connState, screenContext, screenStructuralKey]);
+
+  // Stream lightweight viewport frames ONLY on structural UI transitions (never on scroll spam, >=5s apart)
+  useEffect(() => {
+    if (!isOpen || connState !== 'live') return;
+    const ws = wsRef.current;
+    if (!ws || ws.readyState !== WebSocket.OPEN) return;
+    if (!screenVisionEnabled || voiceTransportRef.current !== 'ws' || screenContextRef.current?.restricted) {
       return;
     }
 
@@ -374,19 +499,23 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
       }
       const jpeg = captureViewportPreviewJpegBase64(screenContextRef.current);
       if (jpeg) {
+        lastVideoFrameSentAtRef.current = Date.now();
         activeWs.send(JSON.stringify({ type: 'video', data: jpeg }));
       }
     };
 
-    const initialTimer = window.setTimeout(pushFrame, 120);
-    const intervalId = window.setInterval(pushFrame, 4000);
+    const sinceLast = Date.now() - lastVideoFrameSentAtRef.current;
+    const initialDelay = sinceLast >= 5000 ? 180 : Math.max(300, 5000 - sinceLast);
+    const initialTimer = window.setTimeout(pushFrame, initialDelay);
+    const intervalId = window.setInterval(pushFrame, 10000);
     return () => {
       window.clearTimeout(initialTimer);
       window.clearInterval(intervalId);
     };
-  }, [isOpen, connState, screenVisionEnabled, screenContext]);
+  }, [isOpen, connState, screenVisionEnabled, screenStructuralKey]);
 
   const stopQueuedPlayback = () => {
+    httpTurnSeqRef.current += 1;
     if (httpTurnAbortRef.current) {
       try {
         httpTurnAbortRef.current.abort();
@@ -417,6 +546,8 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
     } else {
       nextPlaybackTimeRef.current = 0;
     }
+    ttsStreamActiveRef.current = false;
+    lastAiSpeechEndAtRef.current = Date.now();
     aiSpeakingRef.current = false;
     setAiSpeaking(false);
   };
@@ -451,17 +582,13 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
     setMicPromptStalled(false);
     stopQueuedPlayback();
 
-    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
-      try {
-        mediaRecorderRef.current.stop();
-      } catch {
-        // Ignore
-      }
-    }
-    mediaRecorderRef.current = null;
-    recordedChunksRef.current = [];
+    pcmPreRollRef.current = [];
+    pcmRecordedRef.current = [];
+    pcmRecordedSamplesRef.current = 0;
+    bargeInHitsRef.current = 0;
     speechActiveRef.current = false;
     httpProcessingRef.current = false;
+    ttsStreamActiveRef.current = false;
 
     if (!preserveMic) {
       if (micPulseRingRef.current) {
@@ -601,6 +728,8 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
 
     const finalizePlayback = () => {
       if (sessionNonceRef.current !== targetNonce) return;
+      ttsStreamActiveRef.current = false;
+      lastAiSpeechEndAtRef.current = Date.now();
       aiSpeakingRef.current = false;
       setAiSpeaking(false);
       if (pendingMinimizeRef.current) {
@@ -716,7 +845,8 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
 
         source.onended = () => {
           activeOutputSourcesRef.current.delete(source);
-          if (activeOutputSourcesRef.current.size === 0) {
+          if (activeOutputSourcesRef.current.size === 0 && !ttsStreamActiveRef.current) {
+            lastAiSpeechEndAtRef.current = Date.now();
             aiSpeakingRef.current = false;
             setAiSpeaking(false);
             if (pendingMinimizeRef.current) {
@@ -870,7 +1000,7 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
     }
 
     const source = inputCtx.createMediaStreamSource(micStream);
-    const processor = inputCtx.createScriptProcessor(4096, 1, 1);
+    const processor = inputCtx.createScriptProcessor(2048, 1, 1);
     const silentGain = inputCtx.createGain();
     silentGain.gain.value = 0;
 
@@ -878,6 +1008,13 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
     processorRef.current = processor;
     silentGainRef.current = silentGain;
     lastAudioProcAtRef.current = Date.now();
+    pcmPreRollRef.current = [];
+    pcmRecordedRef.current = [];
+    pcmRecordedSamplesRef.current = 0;
+    bargeInHitsRef.current = 0;
+    const preRollMaxFrames = Math.max(3, Math.ceil((inputCtx.sampleRate * 0.48) / 2048));
+    const maxHttpSamples = Math.max(inputCtx.sampleRate * 12, 16000 * 12);
+    const minHttpSamples = Math.max(Math.floor(inputCtx.sampleRate * 0.28), 4000);
 
     processor.onaudioprocess = (e) => {
       if (sessionNonceRef.current !== targetNonce) return;
@@ -885,6 +1022,11 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
       const samples = e.inputBuffer.getChannelData(0);
 
       if (micMutedRef.current) {
+        pcmPreRollRef.current = [];
+        pcmRecordedRef.current = [];
+        pcmRecordedSamplesRef.current = 0;
+        speechActiveRef.current = false;
+        bargeInHitsRef.current = 0;
         if (micPulseRingRef.current) {
           micPulseRingRef.current.style.transform = 'scale(1)';
           micPulseRingRef.current.style.opacity = '0.14';
@@ -914,66 +1056,96 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
 
       if (voiceTransportRef.current === 'http') {
         const now = Date.now();
-        if (!aiSpeakingRef.current && !httpProcessingRef.current && now >= greetHoldUntilRef.current) {
-          if (rms > 0.025) {
-            lastVoiceDetectedAtRef.current = now;
-            if (!speechActiveRef.current && typeof MediaRecorder !== 'undefined') {
+        const frameCopy = new Float32Array(samples);
+        const aiBusySpeaking =
+          aiSpeakingRef.current ||
+          ttsStreamActiveRef.current ||
+          now - lastAiSpeechEndAtRef.current < 320;
+
+        if (!speechActiveRef.current) {
+          pcmPreRollRef.current.push(frameCopy);
+          if (pcmPreRollRef.current.length > preRollMaxFrames) {
+            pcmPreRollRef.current.shift();
+          }
+          if (!aiBusySpeaking && rms < 0.04) {
+            noiseFloorRef.current = Math.min(
+              0.02,
+              Math.max(0.002, noiseFloorRef.current * 0.96 + rms * 0.04)
+            );
+          }
+        }
+
+        if (now < greetHoldUntilRef.current || httpProcessingRef.current) {
+          return;
+        }
+
+        // Protect against speaker bleed during TTS/post-speech echo window, while allowing intentional loud barge-in
+        if (aiBusySpeaking) {
+          const bargeThreshold = Math.max(0.048, noiseFloorRef.current * 4.2);
+          if (rms > bargeThreshold) {
+            bargeInHitsRef.current += 1;
+            if (bargeInHitsRef.current >= 2) {
+              bargeInHitsRef.current = 0;
+              stopQueuedPlayback();
               speechActiveRef.current = true;
               speechStartAtRef.current = now;
-              recordedChunksRef.current = [];
-              try {
-                const recorder = new MediaRecorder(micStream);
-                mediaRecorderRef.current = recorder;
-                recorder.ondataavailable = (ev) => {
-                  if (ev.data && ev.data.size > 0) {
-                    recordedChunksRef.current.push(ev.data);
-                  }
-                };
-                recorder.onstop = () => {
-                  const chunks = recordedChunksRef.current.splice(0);
-                  const mimeType = recorder.mimeType || 'audio/webm';
-                  const duration = Date.now() - speechStartAtRef.current;
-                  if (
-                    chunks.length === 0 ||
-                    duration < 340 ||
-                    sessionNonceRef.current !== targetNonce ||
-                    !sessionActiveRef.current
-                  ) {
-                    return;
-                  }
-                  const blob = new Blob(chunks, { type: mimeType });
-                  if (blob.size < 1000) return;
-                  void handleHttpVoiceTurn(blob, mimeType, targetNonce);
-                };
-                recorder.start();
-              } catch {
-                speechActiveRef.current = false;
-              }
-            } else if (
-              speechActiveRef.current &&
-              now - speechStartAtRef.current > 12_000 &&
-              mediaRecorderRef.current &&
-              mediaRecorderRef.current.state === 'recording'
-            ) {
-              speechActiveRef.current = false;
-              try {
-                mediaRecorderRef.current.stop();
-              } catch {
-                // Ignore stop error
-              }
+              lastVoiceDetectedAtRef.current = now;
+              pcmRecordedRef.current = pcmPreRollRef.current.splice(0);
+              pcmRecordedSamplesRef.current = pcmRecordedRef.current.reduce(
+                (acc, c) => acc + c.length,
+                0
+              );
+              pcmRecordedRef.current.push(frameCopy);
+              pcmRecordedSamplesRef.current += frameCopy.length;
             }
-          } else if (
-            speechActiveRef.current &&
-            now - lastVoiceDetectedAtRef.current > 580 &&
-            mediaRecorderRef.current &&
-            mediaRecorderRef.current.state === 'recording'
+          } else {
+            bargeInHitsRef.current = 0;
+          }
+          return;
+        }
+        bargeInHitsRef.current = 0;
+
+        const speechStartThreshold = Math.max(0.011, noiseFloorRef.current * 2.4);
+        const speechContinueThreshold = Math.max(0.008, noiseFloorRef.current * 1.85);
+
+        if (!speechActiveRef.current) {
+          if (rms > speechStartThreshold) {
+            speechActiveRef.current = true;
+            speechStartAtRef.current = now;
+            lastVoiceDetectedAtRef.current = now;
+            pcmRecordedRef.current = pcmPreRollRef.current.splice(0);
+            pcmRecordedSamplesRef.current = pcmRecordedRef.current.reduce(
+              (acc, c) => acc + c.length,
+              0
+            );
+            pcmRecordedRef.current.push(frameCopy);
+            pcmRecordedSamplesRef.current += frameCopy.length;
+          }
+          return;
+        }
+
+        pcmRecordedRef.current.push(frameCopy);
+        pcmRecordedSamplesRef.current += frameCopy.length;
+
+        if (rms > speechContinueThreshold) {
+          lastVoiceDetectedAtRef.current = now;
+        }
+
+        const silenceElapsed = now - lastVoiceDetectedAtRef.current;
+        const speechElapsed = now - speechStartAtRef.current;
+
+        if (silenceElapsed > 650 || speechElapsed > 12_000 || pcmRecordedSamplesRef.current >= maxHttpSamples) {
+          speechActiveRef.current = false;
+          const captured = pcmRecordedRef.current.splice(0);
+          const sampleCount = pcmRecordedSamplesRef.current;
+          pcmRecordedSamplesRef.current = 0;
+          if (
+            sampleCount >= minHttpSamples &&
+            sessionNonceRef.current === targetNonce &&
+            sessionActiveRef.current
           ) {
-            speechActiveRef.current = false;
-            try {
-              mediaRecorderRef.current.stop();
-            } catch {
-              // Ignore stop error
-            }
+            const wavBlob = encodeFloat32ChunksTo16kWavBlob(captured, inputCtx.sampleRate);
+            void handleHttpVoiceTurn(wavBlob, 'audio/wav', targetNonce);
           }
         }
         return;
@@ -982,9 +1154,16 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
       const activeWs = wsRef.current;
       if (activeWs && activeWs.readyState === WebSocket.OPEN) {
         const now = Date.now();
-        // Suppress ambient noise during initial greeting and mild speaker bleed while AI speaks
-        if (now < greetHoldUntilRef.current) return;
-        if (aiSpeakingRef.current && rms < 0.032) return;
+        // Keep a continuous 16kHz PCM clock during brief greet hold or soft speaker bleed so Gemini VAD never stalls
+        if (now < greetHoldUntilRef.current || (aiSpeakingRef.current && rms < 0.015)) {
+          activeWs.send(
+            JSON.stringify({
+              type: 'audio',
+              data: getSilent16kPcmBase64(samples.length, inputCtx.sampleRate),
+            })
+          );
+          return;
+        }
         const base64Audio = downsampleFloat32To16kPcmBase64(samples, inputCtx.sampleRate);
         activeWs.send(JSON.stringify({ type: 'audio', data: base64Audio }));
       }
@@ -1168,16 +1347,19 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
         // Ignore
       }
     }
+    const turnSeq = ++httpTurnSeqRef.current;
     const controller = new AbortController();
     httpTurnAbortRef.current = controller;
     httpProcessingRef.current = true;
     setSearchingUi(true);
 
     try {
-      const screenSnapshot =
-        screenVisionEnabledRef.current && !screenContextRef.current?.restricted
-          ? captureViewportPreviewJpegBase64(screenContextRef.current)
-          : null;
+      const latestScreen = screenContextRef.current;
+      const screenPayload = latestScreen?.restricted
+        ? { ...latestScreen, restricted: true }
+        : screenVisionEnabledRef.current
+        ? captureVisibleScreenSummary(latestScreen)
+        : latestScreen || null;
 
       const reply = await askVoiceTurnMultimodal({
         audioBlob,
@@ -1187,11 +1369,24 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
         activeProductId: activeProductIdRef.current,
         cartSummary: cartSummaryRef.current,
         storeInfo: storeInfoRef.current,
-        screenContext: screenContextRef.current,
-        screenImageBase64: screenSnapshot,
+        screenContext: screenPayload,
         signal: controller.signal,
       });
-      if (sessionNonceRef.current !== targetNonce || !sessionActiveRef.current) return;
+
+      if (
+        sessionNonceRef.current !== targetNonce ||
+        !sessionActiveRef.current ||
+        httpTurnSeqRef.current !== turnSeq
+      ) {
+        return;
+      }
+
+      httpProcessingRef.current = false;
+      setSearchingUi(false);
+
+      if (reply.emptyAudio) {
+        return;
+      }
 
       httpHistoryRef.current = [
         ...httpHistoryRef.current.slice(-6),
@@ -1209,18 +1404,28 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
         }
       }
 
-      setSearchingUi(false);
-
-      if (!speakerMutedRef.current) {
-        const spokenText = reply.spokenBangla || reply.replyBangla;
-        await synthesizeBanglaSpeechStreaming(
-          spokenText,
-          (pcmB64) => schedulePcmAudioChunk(pcmB64, targetNonce),
-          (fallbackUrl) => {
-            void playHttpDataAudioUrl(fallbackUrl, targetNonce);
-          },
-          controller.signal
-        );
+      const spokenText = (reply.spokenBangla || reply.replyBangla || '').trim();
+      if (!speakerMutedRef.current && spokenText) {
+        ttsStreamActiveRef.current = true;
+        try {
+          await synthesizeBanglaSpeechStreaming(
+            spokenText,
+            (pcmB64) => schedulePcmAudioChunk(pcmB64, targetNonce),
+            (fallbackUrl) => {
+              void playHttpDataAudioUrl(fallbackUrl, targetNonce);
+            },
+            controller.signal
+          );
+        } finally {
+          if (httpTurnSeqRef.current === turnSeq) {
+            ttsStreamActiveRef.current = false;
+            if (activeOutputSourcesRef.current.size === 0 && !httpAudioElRef.current) {
+              lastAiSpeechEndAtRef.current = Date.now();
+              aiSpeakingRef.current = false;
+              setAiSpeaking(false);
+            }
+          }
+        }
       }
     } catch (err: unknown) {
       if ((err as { name?: string })?.name === 'AbortError') return;
@@ -1234,9 +1439,10 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
       if (httpTurnAbortRef.current === controller) {
         httpTurnAbortRef.current = null;
       }
-      if (sessionNonceRef.current === targetNonce) {
+      if (sessionNonceRef.current === targetNonce && httpTurnSeqRef.current === turnSeq) {
         setSearchingUi(false);
         httpProcessingRef.current = false;
+        ttsStreamActiveRef.current = false;
       }
     }
   };
@@ -1282,20 +1488,33 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
 
       if (!skipGreet && !greetSentRef.current && !speakerMutedRef.current) {
         greetSentRef.current = true;
-        greetHoldUntilRef.current = Date.now() + 700;
+        greetHoldUntilRef.current = Date.now() + 350;
+        const greetSeq = ++httpTurnSeqRef.current;
         try {
           const cachedGreeting = getCachedGreetingAudioUrl();
           if (cachedGreeting) {
             await playHttpDataAudioUrl(cachedGreeting, targetNonce);
           } else {
-            await synthesizeBanglaSpeechStreaming(
-              STATIC_GREETING_TEXT,
-              (pcmB64) => schedulePcmAudioChunk(pcmB64, targetNonce),
-              (fallbackUrl) => {
-                saveCachedGreetingAudioUrl(fallbackUrl);
-                void playHttpDataAudioUrl(fallbackUrl, targetNonce);
+            ttsStreamActiveRef.current = true;
+            try {
+              await synthesizeBanglaSpeechStreaming(
+                STATIC_GREETING_TEXT,
+                (pcmB64) => schedulePcmAudioChunk(pcmB64, targetNonce),
+                (fallbackUrl) => {
+                  saveCachedGreetingAudioUrl(fallbackUrl);
+                  void playHttpDataAudioUrl(fallbackUrl, targetNonce);
+                }
+              );
+            } finally {
+              if (httpTurnSeqRef.current === greetSeq) {
+                ttsStreamActiveRef.current = false;
+                if (activeOutputSourcesRef.current.size === 0 && !httpAudioElRef.current) {
+                  lastAiSpeechEndAtRef.current = Date.now();
+                  aiSpeakingRef.current = false;
+                  setAiSpeaking(false);
+                }
               }
-            );
+            }
             void prewarmAiGreetingCache();
           }
         } catch (ttsErr: unknown) {
@@ -1484,7 +1703,7 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
           setConnState('live');
           if (!greetSentRef.current && ws.readyState === WebSocket.OPEN) {
             greetSentRef.current = true;
-            greetHoldUntilRef.current = Date.now() + 900;
+            greetHoldUntilRef.current = Date.now() + 350;
             ws.send(JSON.stringify({ type: 'greet' }));
           }
         } else if (msg.type === 'audio' && typeof msg.data === 'string') {

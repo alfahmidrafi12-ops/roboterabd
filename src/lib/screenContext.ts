@@ -64,6 +64,60 @@ function trimLabel(raw: string | null | undefined, max = 36): string {
   return clean.length > max ? `${clean.slice(0, max - 1)}…` : clean;
 }
 
+export interface EnrichedScreenContext extends LiveScreenState {
+  visibleHeadings?: string[];
+  visibleProducts?: string[];
+}
+
+export function captureVisibleScreenSummary(
+  screenState?: LiveScreenState | null
+): EnrichedScreenContext | LiveScreenState | null {
+  if (!screenState) return null;
+  if (typeof window === 'undefined' || typeof document === 'undefined') {
+    return screenState;
+  }
+  if (isRestrictedLocationOrState(screenState)) {
+    return { ...screenState, restricted: true };
+  }
+
+  try {
+    const vh = Math.max(320, window.innerHeight || 720);
+    const headingEls = Array.from(
+      document.querySelectorAll('main h1, main h2, [role="dialog"] h2, [role="dialog"] h3')
+    );
+    const visibleHeadings: string[] = [];
+    for (const el of headingEls) {
+      if (visibleHeadings.length >= 6) break;
+      const rect = el.getBoundingClientRect();
+      if (rect.width <= 4 || rect.height <= 4 || rect.bottom < 0 || rect.top > vh) continue;
+      const txt = trimLabel(el.textContent, 48);
+      if (txt && !visibleHeadings.includes(txt)) {
+        visibleHeadings.push(txt);
+      }
+    }
+
+    const prodEls = Array.from(document.querySelectorAll('main h3, [role="dialog"] h3'));
+    const visibleProducts: string[] = [];
+    for (const el of prodEls) {
+      if (visibleProducts.length >= 8) break;
+      const rect = el.getBoundingClientRect();
+      if (rect.width <= 4 || rect.height <= 4 || rect.bottom < 0 || rect.top > vh) continue;
+      const txt = trimLabel(el.textContent, 56);
+      if (txt && !visibleProducts.includes(txt)) {
+        visibleProducts.push(txt);
+      }
+    }
+
+    return {
+      ...screenState,
+      ...(visibleHeadings.length > 0 ? { visibleHeadings } : {}),
+      ...(visibleProducts.length > 0 ? { visibleProducts } : {}),
+    };
+  } catch {
+    return screenState;
+  }
+}
+
 /**
  * Generates a lightweight 640x360 JPEG representation of what is currently visible on the
  * public storefront viewport without triggering browser getDisplayMedia permission dialogs.

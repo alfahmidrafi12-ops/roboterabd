@@ -16,6 +16,7 @@ export interface AiAssistantResponse {
 
 export interface AiVoiceTurnResponse extends AiAssistantResponse {
   userTranscript: string;
+  emptyAudio?: boolean;
 }
 
 export interface CompactCatalogEntry {
@@ -24,7 +25,9 @@ export interface CompactCatalogEntry {
   name: string;
   categoryLabel: string;
   price: number;
+  originalPrice?: number;
   stock: number;
+  variants?: string[];
   specsSummary: string;
 }
 
@@ -34,13 +37,19 @@ export const STATIC_GREETING_TEXT =
 const GREETING_AUDIO_CACHE_KEY = 'robotera_ai_greeting_wav_v3';
 
 export function buildLiveCatalogPayload(products: Product[]): CompactCatalogEntry[] {
-  return products.slice(0, 320).map((product) => ({
+  return products.slice(0, 260).map((product) => ({
     id: product.id,
     sku: product.sku,
     name: product.name,
     categoryLabel: product.categoryLabel,
     price: product.price,
+    ...(product.originalPrice && product.originalPrice > product.price
+      ? { originalPrice: product.originalPrice }
+      : {}),
     stock: product.stock,
+    ...(product.variants && product.variants.length > 0
+      ? { variants: product.variants.slice(0, 4) }
+      : {}),
     specsSummary: product.specs
       .slice(0, 3)
       .map((s) => `${s.label}:${s.value}`)
@@ -107,7 +116,7 @@ export function buildCompactCatalogForQuery(
   products: Product[],
   query: string,
   activeProductId?: string,
-  maxItems = 55
+  maxItems = 240
 ): CompactCatalogEntry[] {
   const tokens = query
     .toLowerCase()
@@ -135,17 +144,28 @@ export function buildCompactCatalogForQuery(
 
   scored.sort((a, b) => b.score - a.score || a.index - b.index);
 
-  return scored.slice(0, maxItems).map(({ product }) => ({
+  // Include ALL catalog items (up to maxItems) so AI never hallucinates missing items/prices,
+  // while keeping verbose specs only on top prioritized matches for token speed.
+  return scored.slice(0, maxItems).map(({ product }, rank) => ({
     id: product.id,
     sku: product.sku,
     name: product.name,
     categoryLabel: product.categoryLabel,
     price: product.price,
+    ...(product.originalPrice && product.originalPrice > product.price
+      ? { originalPrice: product.originalPrice }
+      : {}),
     stock: product.stock,
-    specsSummary: product.specs
-      .slice(0, 2)
-      .map((s) => `${s.label}:${s.value}`)
-      .join(', '),
+    ...(rank < 45 && product.variants && product.variants.length > 0
+      ? { variants: product.variants.slice(0, 3) }
+      : {}),
+    specsSummary:
+      rank < 40
+        ? product.specs
+            .slice(0, 2)
+            .map((s) => `${s.label}:${s.value}`)
+            .join(', ')
+        : '',
   }));
 }
 
@@ -227,7 +247,7 @@ export async function askVoiceTurnMultimodal(params: {
     params.products,
     querySeed,
     params.activeProductId,
-    55
+    240
   );
 
   const response = await fetch('/api/ai-voice-turn', {
@@ -236,14 +256,13 @@ export async function askVoiceTurnMultimodal(params: {
     signal: params.signal,
     body: JSON.stringify({
       audioBase64,
-      mimeType: params.mimeType || params.audioBlob.type || 'audio/webm',
+      mimeType: params.mimeType || params.audioBlob.type || 'audio/wav',
       history: params.history.slice(-6),
       catalog: compactCatalog,
       activeProductId: params.activeProductId,
       cartSummary: params.cartSummary,
       storeInfo: params.storeInfo,
       screenContext: params.screenContext,
-      screenImageBase64: params.screenContext?.restricted ? null : params.screenImageBase64,
     }),
   });
 
@@ -254,6 +273,18 @@ export async function askVoiceTurnMultimodal(params: {
         ? payload.error
         : 'ভয়েস বুঝতে সাময়িক সমস্যা হয়েছে, আবার বলুন।';
     throw new Error(errMsg);
+  }
+
+  if (payload?.emptyAudio) {
+    return {
+      userTranscript: '',
+      emptyAudio: true,
+      replyBangla: '',
+      spokenBangla: '',
+      recommendedProductIds: [],
+      followUpSuggestions: [],
+      webActions: [],
+    };
   }
 
   const replyBangla =
@@ -451,7 +482,7 @@ export async function askBengaliAiAssistant(params: {
     params.products,
     trimmed,
     params.activeProductId,
-    55
+    240
   );
 
   const response = await fetch('/api/ai-assistant', {
@@ -465,7 +496,6 @@ export async function askBengaliAiAssistant(params: {
       cartSummary: params.cartSummary,
       storeInfo: params.storeInfo,
       screenContext: params.screenContext,
-      screenImageBase64: params.screenContext?.restricted ? null : params.screenImageBase64,
     }),
   });
 

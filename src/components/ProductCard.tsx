@@ -260,7 +260,7 @@ export const ProductCard: React.FC<ProductCardProps> = React.memo(({
     }
     if (hasDiscount && discountPct && discountPct > 0) {
       return (
-        <span className="pointer-events-none absolute top-2.5 right-2.5 z-10 w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-gradient-to-br from-[#FF8A1E] via-[#FF7A00] to-[#E55B00] ring-2 ring-white text-white font-mono font-extrabold text-[10px] sm:text-[11px] leading-none tracking-tight flex items-center justify-center shadow-[0_6px_14px_-4px_rgba(234,88,12,0.55)] tabular-nums">
+        <span className="pointer-events-none absolute top-2.5 right-2.5 z-10 px-1.5 py-[3px] sm:px-2 rounded-md bg-gradient-to-br from-[#10B981] to-[#059669] ring-1 ring-white text-white font-mono font-extrabold text-[9.5px] sm:text-[10.5px] leading-none tracking-tight inline-flex items-center justify-center shadow-[0_4px_10px_-3px_rgba(5,150,105,0.5)] tabular-nums">
           -{discountPct}%
         </span>
       );

@@ -91,15 +91,14 @@ export const MakerDealsStrip: React.FC<MakerDealsStripProps> = React.memo(({
       className="scroll-mt-[108px] bg-[#F4F6FA] md:bg-[#F3F7FC] min-[1500px]:bg-transparent"
     >
       {/* MOBILE-ONLY COMPACT 2-COLUMN DEAL CARDS (< 768px) */}
-      <div className="md:hidden relative z-20 pointer-events-auto w-full bg-[#F4F6FA] px-3 pt-1 pb-3.5">
-        <div className="grid grid-cols-2 gap-2.5">
+      <div className="md:hidden relative z-20 pointer-events-auto w-full bg-[#F4F6FA] px-3 pt-0.5 pb-2.5">
+        <div className="grid grid-cols-2 gap-2">
           {dealProducts.slice(0, 2).map((product) => {
             const hasImage = product.imageUrl && !isWatermarkedUrl(product.imageUrl);
             const discountPct =
               product.originalPrice && product.originalPrice > product.price
                 ? Math.round(((product.originalPrice - product.price) / product.originalPrice) * 100)
                 : 0;
-            const isWishlisted = wishlistIds.includes(product.id);
 
             return (
               <div
@@ -118,78 +117,47 @@ export const MakerDealsStrip: React.FC<MakerDealsStripProps> = React.memo(({
                   }
                 }}
                 aria-label={`View deal for ${product.name}`}
-                className="relative bg-white border border-slate-200/90 rounded-2xl p-2 flex flex-col justify-between gap-2 shadow-[0_3px_12px_-6px_rgba(7,26,61,0.09)] active:scale-[0.985] transition-transform cursor-pointer min-w-0 overflow-hidden"
+                className="relative bg-white border border-slate-200/85 rounded-xl p-1.5 flex flex-col justify-between gap-1.5 shadow-[0_2px_8px_-4px_rgba(7,26,61,0.08)] active:scale-[0.985] transition-transform cursor-pointer min-w-0 overflow-hidden"
               >
                 <div className="flex items-center justify-between gap-1 px-0.5 shrink-0">
-                  <div className="min-w-0">
-                    {discountPct > 0 ? (
-                      <span className="inline-flex items-center justify-center px-1.5 py-0.5 rounded-full bg-gradient-to-br from-[#FF8A1E] to-[#E55B00] text-white font-mono text-[9.5px] font-extrabold tabular-nums leading-none shadow-xs">
-                        -{discountPct}%
-                      </span>
-                    ) : (
-                      <span className="inline-flex items-center gap-0.5 text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200 text-[#071A3D] leading-none">
-                        <Tag className="w-2.5 h-2.5 text-[#FF7A00]" />
-                        <span>DEAL</span>
-                      </span>
-                    )}
-                  </div>
+                  <span className="inline-flex items-center gap-0.5 text-[9px] font-bold uppercase tracking-wider text-[#64748B] leading-none">
+                    <Tag className="w-2.5 h-2.5 text-[#FF7A00] shrink-0" />
+                    <span>DEALS</span>
+                  </span>
 
-                  {onToggleWishlist && (
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        playTapSound();
-                        onToggleWishlist(product.id);
-                      }}
-                      aria-pressed={isWishlisted}
-                      aria-label={
-                        isWishlisted
-                          ? `Remove ${product.name} from wishlist`
-                          : `Save ${product.name} to wishlist`
-                      }
-                      className={`w-7 h-7 rounded-full flex items-center justify-center border transition-colors shrink-0 ${
-                        isWishlisted
-                          ? 'bg-[#071A3D] border-[#071A3D] text-white'
-                          : 'bg-white border-slate-200 text-[#64748B]'
-                      }`}
-                    >
-                      <Heart
-                        key={isWishlisted ? 'saved' : 'unsaved'}
-                        className={`w-3.5 h-3.5 ${isWishlisted ? 'fill-current animate-heart-pop' : ''}`}
-                      />
-                    </button>
+                  {discountPct > 0 && (
+                    <span className="inline-flex items-center justify-center px-1.5 py-[2px] rounded-[5px] bg-[#087BFF] text-white font-mono text-[9px] font-extrabold tabular-nums leading-none shrink-0">
+                      -{discountPct}%
+                    </span>
                   )}
                 </div>
 
-                <div className="h-[112px] w-full rounded-xl bg-[#F8FAFC] border border-slate-100 p-1.5 overflow-hidden">
-                  <div className="w-full h-full rounded-lg bg-white border border-slate-200/80 p-1.5 flex items-center justify-center overflow-hidden">
-                    {hasImage ? (
-                      <img
-                        src={product.imageUrl}
-                        alt={product.name}
-                        loading="eager"
-                        decoding="async"
-                        referrerPolicy="no-referrer"
-                        className="max-w-full max-h-full w-auto h-auto object-contain"
-                      />
-                    ) : (
-                      <HardwareArtwork kind={product.artwork} className="w-14 h-14" />
-                    )}
-                  </div>
+                <div className="h-[74px] w-full rounded-lg bg-[#F8FAFC] border border-slate-100 p-1.5 flex items-center justify-center overflow-hidden">
+                  {hasImage ? (
+                    <img
+                      src={product.imageUrl}
+                      alt={product.name}
+                      loading="eager"
+                      decoding="async"
+                      referrerPolicy="no-referrer"
+                      className="max-w-full max-h-full w-auto h-auto object-contain"
+                    />
+                  ) : (
+                    <HardwareArtwork kind={product.artwork} className="w-12 h-12" />
+                  )}
                 </div>
 
-                <div className="min-w-0 px-0.5 pb-0.5">
-                  <h3 className="font-hero text-[11.5px] font-semibold text-[#071A3D] leading-[1.25] line-clamp-2 min-h-[1.8rem]">
+                <div className="min-w-0 px-0.5">
+                  <h3 className="font-hero text-[11px] font-semibold text-[#071A3D] leading-tight truncate">
                     {product.name}
                   </h3>
 
-                  <div className="mt-1 flex items-baseline gap-1.5 overflow-hidden">
-                    <p className="font-mono text-[13px] font-extrabold text-[#071A3D] tabular-nums leading-tight shrink-0">
+                  <div className="mt-0.5 flex items-baseline gap-1 overflow-hidden">
+                    <p className="font-mono text-[12px] font-extrabold text-[#071A3D] tabular-nums leading-tight shrink-0">
                       ৳{product.price.toLocaleString('en-IN')}
                     </p>
                     {product.originalPrice && product.originalPrice > product.price && (
-                      <span className="font-mono text-[10px] text-slate-400 line-through tabular-nums truncate">
+                      <span className="font-mono text-[9.5px] text-slate-400 line-through tabular-nums truncate">
                         ৳{product.originalPrice.toLocaleString('en-IN')}
                       </span>
                     )}

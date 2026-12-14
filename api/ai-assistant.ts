@@ -114,7 +114,7 @@ export default async function handler(req: VercelReq, res: VercelRes): Promise<v
       parts: [{ text: turn.text.trim().slice(0, 420) }],
     }));
 
-  const rawCatalog = Array.isArray(body.catalog) ? body.catalog.slice(0, 80) : [];
+  const rawCatalog = Array.isArray(body.catalog) ? body.catalog.slice(0, 250) : [];
   const catalogItems = rawCatalog.filter(
     (
       item
@@ -124,7 +124,9 @@ export default async function handler(req: VercelReq, res: VercelRes): Promise<v
       name: string;
       categoryLabel?: string;
       price?: number;
+      originalPrice?: number;
       stock?: number;
+      variants?: string[];
       specsSummary?: string;
     } =>
       Boolean(
@@ -137,14 +139,21 @@ export default async function handler(req: VercelReq, res: VercelRes): Promise<v
 
   const validIds = new Set(catalogItems.map((c) => c.id));
   const catalogContext = catalogItems
-    .map(
-      (c) =>
-        `${c.id} | ${String(c.sku || '').slice(0, 20)} | ${c.name.slice(0, 75)} | ${String(
-          c.categoryLabel || ''
-        ).slice(0, 32)} | ৳${Number(c.price || 0)} | stock:${Number(c.stock ?? 0)}${
-          c.specsSummary ? ` | ${String(c.specsSummary).slice(0, 70)}` : ''
-        }`
-    )
+    .map((c) => {
+      const price = Number(c.price || 0);
+      const orig = Number(c.originalPrice || 0);
+      const discountTxt =
+        orig > price ? ` (was ৳${orig}, -${Math.round(((orig - price) / orig) * 100)}%)` : '';
+      const variantsTxt =
+        Array.isArray(c.variants) && c.variants.length > 0
+          ? ` | opt:${c.variants.slice(0, 3).join('/')}`
+          : '';
+      return `${c.id} | ${String(c.sku || '').slice(0, 20)} | ${c.name.slice(0, 75)} | ${String(
+        c.categoryLabel || ''
+      ).slice(0, 28)} | ৳${price}${discountTxt} | stock:${Number(c.stock ?? 0)}${variantsTxt}${
+        c.specsSummary ? ` | ${String(c.specsSummary).slice(0, 65)}` : ''
+      }`;
+    })
     .join('\n');
 
   try {
@@ -173,15 +182,16 @@ export default async function handler(req: VercelReq, res: VercelRes): Promise<v
       'তুমি "রোবটেরা ভাই" — Robotera BD (বাংলাদেশের রোবটিক্স ও ইলেকট্রনিক্স স্টোর)-এর ২১ বছর বয়সী প্রাণবন্ত, চটপটে ও স্মার্ট তরুণ বাংলাদেশি রোবটিক্স মেকার ছেলে।\n' +
       'নিয়মাবলি:\n' +
       '১) সবসময় স্বাভাবিক, প্রাণবন্ত ও বন্ধুসুলভ বাংলাদেশি বাংলায় ১-২ ছোট বাক্যে উত্তর দাও।\n' +
-      '২) `spokenBangla` এমনভাবে লিখো যাতে ভয়েসে দ্রুত ও পরিষ্কার শোনায় (টাকার অঙ্ক বাংলায় লিখো, কোনো মার্কডাউন নয়)।\n' +
-      '৩) স্টোর লোকেশন: Level 4, Multiplan & Mirpur-10 Robotics Hub, Dhaka 1216 (শনি–বৃহঃ ১০টা–৮টা)। ফোন/হোয়াটসঅ্যাপ: +880 1624-987366। ডেলিভারি: ঢাকা ৮০ টাকা, সাবআর্ব ১১০ টাকা, সারাদেশ ১৫০ টাকা। প্রথম অর্ডারে কোড ROBOTERA15 (১৫% ছাড়)।\n' +
-      '৪) অ্যাডমিন প্যানেল বাদে সাইটের সব পাবলিক জায়গায় ফুল এক্সেস আছে, তবে `admin` সংক্রান্ত কোনো অ্যাকশন বা তথ্য কখনোই দেবে না।\n' +
-      '৫) প্রয়োজনমতো `webActions`-এ সঠিক অ্যাকশন দাও: open_product, add_to_cart, remove_from_cart, update_cart_qty, clear_cart, toggle_wishlist, open_cart, open_checkout, prepare_order, close_modal, open_wishlist, open_offers, spin_wheel, open_tracking, open_compare, open_auth, open_whatsapp, apply_coupon, scroll_page, navigate_section, filter_category, search_store, sort_catalog, filter_availability, select_discovery_tab, select_product_variant, set_product_qty, set_product_tab, open_guide, minimize_assistant।\n' +
+      '২) দাম, ডিসকাউন্ট, ভ্যারিয়েন্ট বা স্টক কখনোই অনুমান করবে না — শুধু নিচের ক্যাটালগ ও `বর্তমান স্ক্রিন অবস্থা` থেকে হুবহু ১০০% সঠিক তথ্য ও সংখ্যা দাও।\n' +
+      '৩) `spokenBangla` ভয়েসে দ্রুত ও পরিষ্কার শোনানোর মতো ১-২ ছোট বাক্যে লিখো (কোনো মার্কডাউন বা বিদেশি অক্ষর নয়, দাম হুবহু অঙ্কে লিখো যেমন "১৩৯৯ টাকা", শুধু বাংলা ও প্রয়োজনীয় ইংরেজি শব্দ ব্যবহার করবে)।\n' +
+      '৪) স্টোর লোকেশন: Level 4, Multiplan & Mirpur-10 Robotics Hub, Dhaka 1216 (শনি–বৃহঃ ১০টা–৮টা)। ফোন/হোয়াটসঅ্যাপ: +880 1624-987366। ডেলিভারি: ঢাকা ৮০ টাকা, সাবআর্ব ১১০ টাকা, সারাদেশ ১৫০ টাকা। প্রথম অর্ডারে কোড ROBOTERA15 (১৫% ছাড়)।\n' +
+      '৫) অ্যাডমিন প্যানেল বাদে সাইটের সব পাবলিক জায়গায় ফুল এক্সেস আছে, তবে `admin` সংক্রান্ত কোনো অ্যাকশন বা তথ্য কখনোই দেবে না।\n' +
+      '৬) প্রয়োজনমতো `webActions`-এ সঠিক অ্যাকশন দাও: open_product, add_to_cart, remove_from_cart, update_cart_qty, clear_cart, toggle_wishlist, open_cart, open_checkout, prepare_order, close_modal, open_wishlist, open_offers, spin_wheel, open_tracking, open_compare, open_auth, open_whatsapp, apply_coupon, scroll_page, navigate_section, filter_category, search_store, sort_catalog, filter_availability, select_discovery_tab, select_product_variant, set_product_qty, set_product_tab, open_guide, minimize_assistant।\n' +
       (activeProductId ? `বর্তমান খোলা প্রোডাক্ট id: ${activeProductId}\n` : '') +
       (screenContextRaw ? `বর্তমান স্ক্রিন অবস্থা: ${screenContextRaw}\n` : '') +
       (cartSummaryRaw ? `বর্তমান কার্ট অবস্থা: ${cartSummaryRaw}\n` : '') +
       (storeInfoRaw ? `পাবলিক স্টোর তথ্য: ${storeInfoRaw}\n` : '') +
-      `\nপ্রাসঙ্গিক স্টোর ক্যাটালগ:\n${catalogContext || 'No catalog items provided.'}`;
+      `\nপূর্ণ স্টোর ক্যাটালগ:\n${catalogContext || 'No catalog items provided.'}`;
 
     const responseSchema = {
       type: Type.OBJECT,
@@ -236,16 +246,34 @@ export default async function handler(req: VercelReq, res: VercelRes): Promise<v
       required: ['replyBangla', 'spokenBangla', 'recommendedProductIds', 'followUpSuggestions'],
     };
 
-    const response = await ai.models.generateContent({
-      model: 'gemini-4-hydrogen',
-      contents,
-      config: {
-        thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-        systemInstruction: systemPrompt,
-        responseMimeType: 'application/json',
-        responseSchema,
-      },
-    });
+    let response;
+    try {
+      response = await ai.models.generateContent({
+        model: 'gemini-3.5-flash-lite',
+        contents,
+        config: {
+          temperature: 0.1,
+          systemInstruction: systemPrompt,
+          responseMimeType: 'application/json',
+          responseSchema,
+        },
+      });
+    } catch (primaryErr: unknown) {
+      const primaryStatus = Number((primaryErr as { status?: number })?.status || 0);
+      if (primaryStatus === 400 || primaryStatus === 403) {
+        throw primaryErr;
+      }
+      response = await ai.models.generateContent({
+        model: 'gemini-4-hydrogen',
+        contents,
+        config: {
+          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+          systemInstruction: systemPrompt,
+          responseMimeType: 'application/json',
+          responseSchema,
+        },
+      });
+    }
 
     const parsed = JSON.parse((response.text ?? '{}').trim()) as {
       replyBangla?: unknown;
@@ -288,15 +316,17 @@ export default async function handler(req: VercelReq, res: VercelRes): Promise<v
           .slice(0, 5)
       : [];
 
-    const replyBangla =
-      typeof parsed.replyBangla === 'string' && parsed.replyBangla.trim()
-        ? parsed.replyBangla.trim().slice(0, 1000)
-        : 'দুঃখিত ভাই, একটু আবার বলবেন?';
+    const rawReply =
+      typeof parsed.replyBangla === 'string'
+        ? parsed.replyBangla.replace(/[^\u0964\u0965\u0980-\u09FF\x20-\x7E]/g, '').replace(/\s+/g, ' ').trim()
+        : '';
+    const replyBangla = rawReply ? rawReply.slice(0, 1000) : 'দুঃখিত ভাই, একটু আবার বলবেন?';
 
-    const spokenBangla =
-      typeof parsed.spokenBangla === 'string' && parsed.spokenBangla.trim()
-        ? parsed.spokenBangla.trim().slice(0, 420)
-        : replyBangla;
+    const rawSpoken =
+      typeof parsed.spokenBangla === 'string'
+        ? parsed.spokenBangla.replace(/[^\u0964\u0965\u0980-\u09FF\x20-\x7E]/g, '').replace(/\s+/g, ' ').trim()
+        : '';
+    const spokenBangla = rawSpoken ? rawSpoken.slice(0, 420) : replyBangla;
 
     res.status(200).json({
       replyBangla,
