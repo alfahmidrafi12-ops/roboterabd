@@ -39,6 +39,7 @@ interface OffersSpinPageProps {
   onBack: () => void;
   onOpenAuth: () => void;
   onApplyCouponAndOpenCart: (code: string) => void;
+  voiceSpinSeq?: number;
 }
 
 interface WheelSegment {
@@ -180,6 +181,7 @@ export const OffersSpinPage: React.FC<OffersSpinPageProps> = ({
   onBack,
   onOpenAuth,
   onApplyCouponAndOpenCart,
+  voiceSpinSeq = 0,
 }) => {
   const activePromos = useMemo(() => {
     const active = promoCodes.filter((p) => p.active);
@@ -208,6 +210,8 @@ export const OffersSpinPage: React.FC<OffersSpinPageProps> = ({
   const spinFinishTimerRef = useRef<number>(0);
   const heartbeatTimeoutRef = useRef<number>(0);
   const tickerKickTimerRef = useRef<number>(0);
+  const wheelSectionRef = useRef<HTMLDivElement>(null);
+  const lastHandledSpinSeqRef = useRef<number>(0);
 
   useEffect(() => {
     return () => {
@@ -386,6 +390,19 @@ export const OffersSpinPage: React.FC<OffersSpinPageProps> = ({
     }
   };
 
+  const handleSpinClickRef = useRef(handleSpinClick);
+  handleSpinClickRef.current = handleSpinClick;
+
+  useEffect(() => {
+    if (!voiceSpinSeq || voiceSpinSeq <= lastHandledSpinSeqRef.current) return;
+    lastHandledSpinSeqRef.current = voiceSpinSeq;
+    const scrollTimer = window.setTimeout(() => {
+      wheelSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      void handleSpinClickRef.current();
+    }, 90);
+    return () => window.clearTimeout(scrollTimer);
+  }, [voiceSpinSeq]);
+
   const unlockDateText = useMemo(() => {
     if (!quotaStatus.cooldownEndsAtMs) return '';
     return new Date(quotaStatus.cooldownEndsAtMs).toLocaleDateString('en-BD', {
@@ -439,7 +456,10 @@ export const OffersSpinPage: React.FC<OffersSpinPageProps> = ({
         </div>
 
         {/* Clean Spin Console (No blinking/flashing lights) */}
-        <div className="relative rounded-2xl sm:rounded-3xl overflow-hidden bg-gradient-to-br from-[#040D21] via-[#071A3D] to-[#0B2554] border border-[#1E3A6E] shadow-[0_24px_60px_-20px_rgba(7,26,61,0.65)] p-4 sm:p-7 lg:p-9">
+        <div
+          ref={wheelSectionRef}
+          className="relative rounded-2xl sm:rounded-3xl overflow-hidden bg-gradient-to-br from-[#040D21] via-[#071A3D] to-[#0B2554] border border-[#1E3A6E] shadow-[0_24px_60px_-20px_rgba(7,26,61,0.65)] p-4 sm:p-7 lg:p-9"
+        >
           <div
             aria-hidden="true"
             className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_30%_25%,rgba(8,102,245,0.18),transparent_55%)]"
@@ -448,7 +468,7 @@ export const OffersSpinPage: React.FC<OffersSpinPageProps> = ({
           <div className="relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-7 lg:gap-10 items-center">
             {/* Realistic Studio Wheel Column */}
             <div className="lg:col-span-6 flex flex-col items-center justify-center pt-2 sm:pt-1">
-              <div className="relative w-full max-w-[274px] sm:max-w-[366px] lg:max-w-[404px] aspect-square flex items-center justify-center select-none">
+              <div className="relative w-full max-w-[260px] min-[390px]:max-w-[274px] sm:max-w-[366px] lg:max-w-[404px] aspect-square flex items-center justify-center select-none">
                 {/* Soft Pedestal Desk Shadow */}
                 <div
                   aria-hidden="true"
@@ -773,14 +793,14 @@ export const OffersSpinPage: React.FC<OffersSpinPageProps> = ({
                       </div>
 
                       <div className="flex flex-wrap items-center justify-between gap-2 bg-[#040D21] border border-white/15 rounded-xl px-3 py-2">
-                        <span className="font-mono text-xs sm:text-sm font-black tracking-wider text-[#FDE047]">
+                        <span className="font-mono text-xs sm:text-sm font-black tracking-wider text-[#FDE047] break-all">
                           {latestResult.voucher.code}
                         </span>
-                        <div className="flex items-center gap-2">
+                        <div className="flex items-center gap-2 shrink-0">
                           <button
                             type="button"
                             onClick={() => handleCopyCode(latestResult.voucher!.code)}
-                            className="motion-press h-9 px-3.5 rounded-xl bg-white/12 hover:bg-white/22 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                            className="motion-press min-h-[40px] px-3.5 rounded-xl bg-white/12 hover:bg-white/22 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
                           >
                             {copiedCode === latestResult.voucher.code ? (
                               <>
@@ -800,7 +820,7 @@ export const OffersSpinPage: React.FC<OffersSpinPageProps> = ({
                               playSuccessSound();
                               onApplyCouponAndOpenCart(latestResult.voucher!.code);
                             }}
-                            className="motion-press h-9 px-4 rounded-xl bg-[#0866F5] hover:bg-[#1D4ED8] text-white text-xs font-bold cursor-pointer"
+                            className="motion-press min-h-[40px] px-4 rounded-xl bg-[#0866F5] hover:bg-[#1D4ED8] text-white text-xs font-bold cursor-pointer"
                           >
                             Apply
                           </button>
@@ -869,7 +889,7 @@ export const OffersSpinPage: React.FC<OffersSpinPageProps> = ({
                         <button
                           type="button"
                           onClick={() => handleCopyCode(voucher.code)}
-                          className="h-8 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-[#071A3D] inline-flex items-center gap-1.5 cursor-pointer"
+                          className="h-9 sm:h-8 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-[#071A3D] inline-flex items-center gap-1.5 cursor-pointer"
                         >
                           {copiedCode === voucher.code ? (
                             <Check className="w-3.5 h-3.5 text-emerald-600" />
@@ -884,7 +904,7 @@ export const OffersSpinPage: React.FC<OffersSpinPageProps> = ({
                             playSuccessSound();
                             onApplyCouponAndOpenCart(voucher.code);
                           }}
-                          className={`flex-1 h-8 px-3 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
+                          className={`flex-1 h-9 sm:h-8 px-3 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
                             isApplied
                               ? 'bg-emerald-600 text-white'
                               : 'bg-[#071A3D] hover:bg-[#0866F5] text-white'

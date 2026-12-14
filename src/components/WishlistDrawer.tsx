@@ -135,7 +135,7 @@ export const WishlistDrawer: React.FC<WishlistDrawerProps> = ({
         aria-label="Saved hardware wishlist"
         className="animate-drawer-in relative z-10 w-full max-w-md bg-white h-dvh shadow-2xl flex flex-col border-l border-slate-200 pb-[env(safe-area-inset-bottom)]"
       >
-        <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between gap-2">
+        <div className="px-4 sm:px-6 pt-[max(0.875rem,env(safe-area-inset-top))] pb-3.5 sm:py-4 border-b border-slate-200 flex items-center justify-between gap-2">
           <div className="min-w-0">
             <h2 className="font-display text-lg font-bold text-[#071A3B] tabular-nums truncate">
               Saved Hardware ({products.length})
@@ -153,14 +153,14 @@ export const WishlistDrawer: React.FC<WishlistDrawerProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Close saved items"
-            className="motion-press p-1.5 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 shrink-0"
+            className="motion-press w-9 h-9 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 inline-flex items-center justify-center shrink-0"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         {/* Desktop & Mobile Browser Restock Notification Control */}
-        <div className="px-5 py-3.5 bg-[#F5F8FC] border-b border-slate-200/80 space-y-2">
+        <div className="px-4 sm:px-5 py-3 sm:py-3.5 bg-[#F5F8FC] border-b border-slate-200/80 space-y-2">
           <div className="flex items-start justify-between gap-2.5">
             <div className="flex items-start gap-2.5 min-w-0">
               <div
@@ -275,7 +275,7 @@ export const WishlistDrawer: React.FC<WishlistDrawerProps> = ({
             </p>
           </div>
         ) : (
-          <div className="flex-1 overflow-y-auto p-5 space-y-4">
+          <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-3.5 sm:space-y-4">
             {products.map((product, idx) => {
               const outOfStock = product.stock <= 0;
               const isJustRestocked = !outOfStock && justRestockedIds.includes(product.id);
@@ -385,9 +385,9 @@ export const WishlistDrawer: React.FC<WishlistDrawerProps> = ({
                           type="button"
                           onClick={() => onRemove(product.id)}
                           aria-label={`Remove ${product.name}`}
-                          className="group/del motion-press p-1.5 rounded-md text-slate-400 hover:text-red-600 transition-colors"
+                          className="group/del motion-press p-2 rounded-md text-slate-400 hover:text-red-600 transition-colors"
                         >
-                          <Trash2 className="animate-trash-nudge w-3.5 h-3.5" />
+                          <Trash2 className="animate-trash-nudge w-4 h-4 sm:w-3.5 sm:h-3.5" />
                         </button>
                       </div>
                     </div>
@@ -409,12 +409,12 @@ export const WishlistDrawer: React.FC<WishlistDrawerProps> = ({
                           value={restockEmailInput}
                           onChange={(e) => setRestockEmailInput(e.target.value)}
                           placeholder="you@example.com"
-                          className="flex-1 min-w-0 h-9 px-2.5 rounded-lg bg-white border border-slate-200 text-xs text-[#071A3D] focus:outline-none focus:ring-2 focus:ring-[#087BFF]"
+                          className="flex-1 min-w-0 h-10 sm:h-9 px-2.5 rounded-lg bg-white border border-slate-200 text-base sm:text-xs text-[#071A3D] focus:outline-none focus:ring-2 focus:ring-[#087BFF]"
                         />
                         <button
                           type="submit"
                           disabled={busyProductId === product.id}
-                          className="motion-press h-9 px-3 rounded-lg bg-[#087BFF] hover:bg-[#0669DB] disabled:opacity-60 text-white text-[11px] font-bold shrink-0"
+                          className="motion-press h-10 sm:h-9 px-3 rounded-lg bg-[#087BFF] hover:bg-[#0669DB] disabled:opacity-60 text-white text-[11px] font-bold shrink-0"
                         >
                           {busyProductId === product.id ? 'Saving...' : 'Save Alert'}
                         </button>

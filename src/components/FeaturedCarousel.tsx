@@ -66,24 +66,45 @@ export const FeaturedCarousel: React.FC<FeaturedCarouselProps> = ({
 
   return (
     <section id="just-arrived" className="scroll-mt-[108px] bg-[#F4F6FA] md:bg-white min-[1500px]:bg-transparent">
-      <div className="relative z-20 pointer-events-auto w-full max-w-[1440px] mx-auto bg-[#F4F6FA] md:bg-white min-[1500px]:border-x min-[1500px]:border-slate-200/90 px-3 sm:px-6 lg:px-10 py-7 sm:py-14">
+      <div className="relative z-20 pointer-events-auto w-full max-w-[1440px] mx-auto bg-[#F4F6FA] md:bg-white min-[1500px]:border-x min-[1500px]:border-slate-200/90 px-3 sm:px-6 lg:px-10 py-5 sm:py-14">
         <Reveal>
-          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-7 sm:mb-8">
-            <div key={`spotlight-head-${activeTab}`} className="animate-slide-tilt-in">
-              <p className="text-[11px] font-mono font-bold uppercase tracking-[0.16em] text-[#087BFF] mb-1.5">
-                Curated Hardware Spotlights
-              </p>
-              <h2 className="font-hero text-2xl sm:text-3xl font-extrabold text-[#071A3D] tracking-tight">
-                {activeTab === 'new'
-                  ? 'New Arrivals'
-                  : activeTab === 'trending'
-                  ? 'Trending Components'
-                  : 'Recommended for Makers'}
-              </h2>
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 sm:gap-4 mb-4 sm:mb-8">
+            <div className="flex items-end justify-between gap-3 min-w-0">
+              <div key={`spotlight-head-${activeTab}`} className="animate-slide-tilt-in min-w-0">
+                <p className="text-[11px] font-mono font-bold uppercase tracking-[0.16em] text-[#087BFF] mb-1">
+                  Curated Hardware Spotlights
+                </p>
+                <h2 className="font-hero text-[22px] sm:text-3xl font-extrabold text-[#071A3D] tracking-tight truncate">
+                  {activeTab === 'new'
+                    ? 'New Arrivals'
+                    : activeTab === 'trending'
+                    ? 'Trending Components'
+                    : 'Recommended for Makers'}
+                </h2>
+              </div>
+
+              <div className="flex sm:hidden items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => scrollByAmount('left')}
+                  aria-label="Scroll products left"
+                  className="motion-press w-9 h-9 rounded-full bg-white text-[#071A3D] border border-slate-200/90 flex items-center justify-center active:scale-95"
+                >
+                  <ChevronLeft className="w-4 h-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => scrollByAmount('right')}
+                  aria-label="Scroll products right"
+                  className="motion-press w-9 h-9 rounded-full bg-white text-[#071A3D] border border-slate-200/90 flex items-center justify-center active:scale-95"
+                >
+                  <ChevronRight className="w-4 h-4" />
+                </button>
+              </div>
             </div>
 
-            <div className="flex flex-wrap items-center justify-between sm:justify-end gap-3">
-              <div className="inline-flex p-1 rounded-xl bg-[#F3F7FC] border border-slate-200/90">
+            <div className="flex items-center justify-between sm:justify-end gap-3">
+              <div className="grid grid-cols-3 sm:inline-flex w-full sm:w-auto p-1 rounded-xl bg-white sm:bg-[#F3F7FC] border border-slate-200/90">
                 {(
                   [
                     { id: 'new', label: 'New Arrivals' },
@@ -95,9 +116,9 @@ export const FeaturedCarousel: React.FC<FeaturedCarouselProps> = ({
                     key={tab.id}
                     type="button"
                     onClick={() => setActiveTab(tab.id)}
-                    className={`motion-press px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all duration-200 whitespace-nowrap ${
+                    className={`motion-press px-2 sm:px-3.5 py-2 sm:py-1.5 rounded-lg text-[11.5px] sm:text-xs font-semibold transition-all duration-200 whitespace-nowrap text-center ${
                       activeTab === tab.id
-                        ? 'animate-spring-pop bg-white text-[#071A3D] shadow-[0_2px_8px_rgba(7,26,61,0.08)]'
+                        ? 'animate-spring-pop bg-[#071A3D] sm:bg-white text-white sm:text-[#071A3D] shadow-[0_2px_8px_rgba(7,26,61,0.08)]'
                         : 'text-[#475569] hover:text-[#071A3D]'
                     }`}
                   >
@@ -106,7 +127,7 @@ export const FeaturedCarousel: React.FC<FeaturedCarouselProps> = ({
                 ))}
               </div>
 
-              <div className="flex items-center gap-1.5">
+              <div className="hidden sm:flex items-center gap-1.5">
                 <button
                   type="button"
                   onClick={() => scrollByAmount('left')}
@@ -130,13 +151,13 @@ export const FeaturedCarousel: React.FC<FeaturedCarouselProps> = ({
           <div
             key={activeTab}
             ref={trackRef}
-            className="animate-spotlight-glide flex items-stretch gap-3 sm:gap-5 overflow-x-auto no-scrollbar scroll-smooth pb-2 pt-1"
+            className="animate-spotlight-glide flex items-stretch gap-3 sm:gap-5 overflow-x-auto no-scrollbar snap-x snap-mandatory scroll-pl-3 scroll-smooth pb-2 pt-1"
           >
             {displayedList.map((product, idx) => (
               <div
                 key={product.id}
                 style={{ '--stagger-delay': `${Math.min(idx * 35, 210)}ms` } as React.CSSProperties}
-                className="animate-card-waterfall shrink-0 min-w-0 w-[72%] min-w-[215px] max-w-[260px] sm:w-[254px] sm:max-w-none lg:w-[276px]"
+                className="animate-card-waterfall snap-start shrink-0 w-[68vw] min-w-[205px] max-w-[250px] sm:w-[254px] sm:min-w-0 sm:max-w-none lg:w-[276px]"
               >
                 <ProductCard
                   product={product}

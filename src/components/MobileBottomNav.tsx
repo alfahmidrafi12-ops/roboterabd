@@ -33,11 +33,11 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
       aria-label="Mobile app navigation"
       className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-white/[0.98] border-t border-slate-200/85 shadow-[0_-8px_24px_-8px_rgba(7,26,61,0.12)] pb-[env(safe-area-inset-bottom)]"
     >
-      <div className="grid grid-cols-5 h-[60px] px-1">
+      <div className="grid grid-cols-5 h-14 px-1">
         <button
           type="button"
           onClick={onGoHome}
-          className={`group relative flex flex-col items-center justify-center gap-0.5 active:scale-95 transition-transform duration-150 ${
+          className={`group relative min-w-0 min-h-[44px] flex flex-col items-center justify-center gap-0.5 active:scale-95 transition-transform duration-150 ${
             activePage === 'shop' ? 'text-[#087BFF]' : 'text-slate-500'
           }`}
         >

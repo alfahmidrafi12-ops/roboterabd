@@ -71,7 +71,7 @@ export const SidebarMenu: React.FC<SidebarMenuProps> = ({
         {/* MOBILE-ONLY POLISHED DRAWER (< 768px) */}
         <div className="md:hidden flex flex-col h-full">
           {/* Branded Navy Header + Integrated Account Card */}
-          <div className="bg-[#071A3B] text-white px-4 pt-4 pb-3.5 space-y-3 shrink-0">
+          <div className="bg-[#071A3B] text-white px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-3.5 space-y-3 shrink-0">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2.5 min-w-0">
                 <BrandLogo size="sm" className="border-white/20 shrink-0" />
@@ -88,7 +88,7 @@ export const SidebarMenu: React.FC<SidebarMenuProps> = ({
                 type="button"
                 onClick={onClose}
                 aria-label="Close departments menu"
-                className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition-colors shrink-0"
+                className="w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition-colors shrink-0"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -128,7 +128,7 @@ export const SidebarMenu: React.FC<SidebarMenuProps> = ({
             <button
               type="button"
               onClick={() => handlePick('all')}
-              className={`w-full flex items-center justify-between gap-2.5 px-2.5 py-2 rounded-xl text-[13px] font-semibold transition-colors ${
+              className={`w-full min-h-[44px] flex items-center justify-between gap-2.5 px-2.5 py-2 rounded-xl text-[13px] font-semibold transition-colors ${
                 activeCategory === 'all'
                   ? 'bg-[#EFF6FF] text-[#087BFF] border border-[#087BFF]/25'
                   : 'text-[#071A3D] hover:bg-[#F5F8FC] border border-transparent'
@@ -163,7 +163,7 @@ export const SidebarMenu: React.FC<SidebarMenuProps> = ({
                   type="button"
                   onClick={() => handlePick(cat.id)}
                   style={{ '--stagger-delay': `${Math.min(idx * 24, 240)}ms` } as React.CSSProperties}
-                  className={`animate-drawer-item-glide motion-press w-full flex items-center justify-between gap-2.5 px-2.5 py-1.5 rounded-xl text-[13px] font-medium transition-colors ${
+                  className={`animate-drawer-item-glide motion-press w-full min-h-[44px] flex items-center justify-between gap-2.5 px-2.5 py-2 rounded-xl text-[13px] font-medium transition-colors ${
                     isActive
                       ? 'bg-[#EFF6FF] text-[#087BFF] font-semibold border border-[#087BFF]/25'
                       : 'text-[#1E293B] hover:bg-[#F5F8FC] border border-transparent'
@@ -196,14 +196,14 @@ export const SidebarMenu: React.FC<SidebarMenuProps> = ({
           </nav>
 
           {/* Clean Compact Single-Row Bottom Strip */}
-          <div className="px-3 py-3 border-t border-slate-200/80 bg-[#F8FAFD] flex items-center gap-2 shrink-0">
+          <div className="px-3 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] border-t border-slate-200/80 bg-[#F8FAFD] flex items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={() => {
                 onClose();
                 onOpenTracking();
               }}
-              className="flex-1 h-[38px] flex items-center justify-center gap-1.5 px-3 rounded-lg bg-white border border-slate-200 hover:border-[#087BFF]/50 text-xs font-semibold text-[#071A3D] transition-colors whitespace-nowrap"
+              className="flex-1 h-10 flex items-center justify-center gap-1.5 px-3 rounded-lg bg-white border border-slate-200 hover:border-[#087BFF]/50 text-xs font-semibold text-[#071A3D] transition-colors whitespace-nowrap"
             >
               <PackageSearch className="w-3.5 h-3.5 text-[#087BFF] shrink-0" />
               <span>{t(language, 'nav.trackOrder')}</span>

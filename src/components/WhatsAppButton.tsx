@@ -164,13 +164,13 @@ export const WhatsAppButton: React.FC<WhatsAppButtonProps> = ({
   return (
     <div
       ref={rootRef}
-      className="fixed bottom-[calc(4.4rem+env(safe-area-inset-bottom))] md:bottom-5 right-3.5 md:right-5 z-40 flex flex-col items-end gap-2 font-sans pointer-events-none"
+      className="fixed bottom-[calc(4.15rem+env(safe-area-inset-bottom))] md:bottom-5 right-3 md:right-5 z-40 flex flex-col items-end gap-2 font-sans pointer-events-none"
     >
       {open && (
         <div
           role="dialog"
           aria-label="Robotera BD WhatsApp Support"
-          className="pointer-events-auto animate-whatsapp-panel-in w-[min(calc(100vw-1.75rem),22.5rem)] rounded-2xl bg-white text-[#0F172A] border border-[#25D366]/35 shadow-[0_24px_56px_-12px_rgba(18,140,126,0.34)] overflow-hidden"
+          className="pointer-events-auto animate-whatsapp-panel-in w-[min(calc(100vw-1.5rem),22.5rem)] max-h-[calc(100dvh-6rem)] overflow-y-auto rounded-2xl bg-white text-[#0F172A] border border-[#25D366]/35 shadow-[0_24px_56px_-12px_rgba(18,140,126,0.34)]"
         >
           {/* Authentic WhatsApp Green Header */}
           <div className="relative overflow-hidden px-4 py-3.5 bg-gradient-to-r from-[#00A884] via-[#128C7E] to-[#075E54] text-white flex items-center justify-between gap-3">
@@ -217,7 +217,7 @@ export const WhatsAppButton: React.FC<WhatsAppButtonProps> = ({
               type="button"
               onClick={closePanel}
               aria-label="Close WhatsApp support menu"
-              className="relative z-10 p-1.5 rounded-xl text-white/85 hover:text-white bg-white/10 hover:bg-white/20 active:scale-90 transition-all shrink-0"
+              className="relative z-10 p-2 rounded-xl text-white/85 hover:text-white bg-white/10 hover:bg-white/20 active:scale-90 transition-all shrink-0"
             >
               <X className="w-4 h-4" />
             </button>
@@ -288,7 +288,7 @@ export const WhatsAppButton: React.FC<WhatsAppButtonProps> = ({
                 onChange={(e) => setCustomMessage(e.target.value)}
                 placeholder="Type your question or Order ID..."
                 aria-label="Write a message for Robotera BD WhatsApp Support"
-                className="flex-1 h-10 px-3 rounded-xl bg-[#F8FAFC] border border-slate-200 text-xs text-[#0F172A] placeholder:text-slate-400 focus:bg-white focus:border-[#25D366] focus:outline-none transition-colors"
+                className="flex-1 min-w-0 h-10 px-3 rounded-xl bg-[#F8FAFC] border border-slate-200 text-base sm:text-xs text-[#0F172A] placeholder:text-slate-400 focus:bg-white focus:border-[#25D366] focus:outline-none transition-colors"
               />
               <button
                 type="submit"

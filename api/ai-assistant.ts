@@ -10,6 +10,24 @@ interface VercelRes {
   status: (code: number) => { json: (body: unknown) => void };
 }
 
+let cachedAiKey = '';
+let sharedAi: GoogleGenAI | null = null;
+
+function getAiClient(apiKey: string): GoogleGenAI {
+  if (!sharedAi || cachedAiKey !== apiKey) {
+    cachedAiKey = apiKey;
+    sharedAi = new GoogleGenAI({
+      apiKey,
+      httpOptions: {
+        headers: {
+          'User-Agent': 'aistudio-build',
+        },
+      },
+    });
+  }
+  return sharedAi;
+}
+
 function parseJsonBody(raw: unknown): Record<string, unknown> {
   if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
     return raw as Record<string, unknown>;
@@ -25,6 +43,12 @@ function parseJsonBody(raw: unknown): Record<string, unknown> {
     }
   }
   return {};
+}
+
+function isBlockedAdminAction(act: Record<string, unknown>): boolean {
+  const actionStr = String(act.action || '').toLowerCase();
+  const targetStr = String(act.target || '').toLowerCase();
+  return actionStr.includes('admin') || targetStr.includes('admin');
 }
 
 export default async function handler(req: VercelReq, res: VercelRes): Promise<void> {
@@ -51,7 +75,26 @@ export default async function handler(req: VercelReq, res: VercelRes): Promise<v
   const activeProductId =
     typeof body.activeProductId === 'string' ? body.activeProductId.trim().slice(0, 80) : '';
   const cartSummaryRaw =
-    body.cartSummary && typeof body.cartSummary === 'object' ? JSON.stringify(body.cartSummary).slice(0, 600) : '';
+    body.cartSummary && typeof body.cartSummary === 'object' ? JSON.stringify(body.cartSummary).slice(0, 650) : '';
+  const storeInfoRaw =
+    body.storeInfo && typeof body.storeInfo === 'object' ? JSON.stringify(body.storeInfo).slice(0, 650) : '';
+
+  const screenObj =
+    body.screenContext && typeof body.screenContext === 'object'
+      ? (body.screenContext as Record<string, unknown>)
+      : null;
+  const screenRestricted = Boolean(screenObj?.restricted);
+  const screenContextRaw = screenObj
+    ? screenRestricted
+      ? '{"restricted":true}'
+      : JSON.stringify(screenObj).slice(0, 1200)
+    : '';
+  const rawScreenImg =
+    !screenRestricted && typeof body.screenImageBase64 === 'string'
+      ? body.screenImageBase64.trim()
+      : '';
+  const safeScreenImg =
+    rawScreenImg.length > 100 && rawScreenImg.length < 320_000 ? rawScreenImg : '';
 
   const rawHistory = Array.isArray(body.history) ? body.history.slice(-8) : [];
   const safeHistory = rawHistory
@@ -68,10 +111,10 @@ export default async function handler(req: VercelReq, res: VercelRes): Promise<v
     )
     .map((turn) => ({
       role: turn.role,
-      parts: [{ text: turn.text.trim().slice(0, 600) }],
+      parts: [{ text: turn.text.trim().slice(0, 420) }],
     }));
 
-  const rawCatalog = Array.isArray(body.catalog) ? body.catalog.slice(0, 240) : [];
+  const rawCatalog = Array.isArray(body.catalog) ? body.catalog.slice(0, 80) : [];
   const catalogItems = rawCatalog.filter(
     (
       item
@@ -96,45 +139,49 @@ export default async function handler(req: VercelReq, res: VercelRes): Promise<v
   const catalogContext = catalogItems
     .map(
       (c) =>
-        `${c.id} | ${String(c.sku || '').slice(0, 24)} | ${c.name.slice(0, 85)} | ${String(
+        `${c.id} | ${String(c.sku || '').slice(0, 20)} | ${c.name.slice(0, 75)} | ${String(
           c.categoryLabel || ''
-        ).slice(0, 42)} | ৳${Number(c.price || 0)} | stock:${Number(c.stock ?? 0)}${
-          c.specsSummary ? ` | ${String(c.specsSummary).slice(0, 90)}` : ''
+        ).slice(0, 32)} | ৳${Number(c.price || 0)} | stock:${Number(c.stock ?? 0)}${
+          c.specsSummary ? ` | ${String(c.specsSummary).slice(0, 70)}` : ''
         }`
     )
     .join('\n');
 
   try {
-    const ai = new GoogleGenAI({
-      apiKey,
-      httpOptions: {
-        headers: {
-          'User-Agent': 'aistudio-build',
+    const ai = getAiClient(apiKey);
+    const userParts: Array<{ inlineData: { mimeType: string; data: string } } | { text: string }> =
+      [];
+    if (safeScreenImg) {
+      userParts.push({
+        inlineData: {
+          mimeType: 'image/jpeg',
+          data: safeScreenImg,
         },
-      },
-    });
+      });
+    }
+    userParts.push({ text: userMessage });
 
     const contents = [
       ...safeHistory,
       {
         role: 'user' as const,
-        parts: [{ text: userMessage }],
+        parts: userParts,
       },
     ];
 
     const systemPrompt =
       'তুমি "রোবটেরা ভাই" — Robotera BD (বাংলাদেশের রোবটিক্স ও ইলেকট্রনিক্স স্টোর)-এর ২১ বছর বয়সী প্রাণবন্ত, চটপটে ও স্মার্ট তরুণ বাংলাদেশি রোবটিক্স মেকার ছেলে।\n' +
       'নিয়মাবলি:\n' +
-      '১) সবসময় স্বাভাবিক, প্রাণবন্ত ও বন্ধুসুলভ বাংলাদেশি বাংলায় ২-৩ বাক্যে উত্তর দাও।\n' +
-      '২) স্টোর লোকেশন: Level 4, Multiplan & Mirpur-10 Robotics Hub, Dhaka 1216 (শনি–বৃহঃ ১০টা–৮টা)। ফোন/হোয়াটসঅ্যাপ: +880 1624-987366। ডেলিভারি: ঢাকা ৮০ টাকা, সাবআর্ব ১১০ টাকা, সারাদেশ ১৫০ টাকা। প্রথম অর্ডারে কোড ROBOTERA15 (১৫% ছাড়)।\n' +
-      '৩) ক্রেতা প্রোডাক্ট খুঁজলে নিচের ক্যাটালগ থেকে সেরা ১-৪টি ইন-স্টক বা ম্যাচিং id `recommendedProductIds`-এ দাও।\n' +
-      '৪) ক্যাটালগের বাইরে কোনো বানানো দাম বা id দেবে না। স্টক ০ হলে পরিষ্কারভাবে জানিয়ে দাও।\n' +
-      '৫) ক্রেতা অ্যাকশন চাইলে `webActions`-এ সঠিক অ্যাকশন দাও: open_product, add_to_cart, remove_from_cart, update_cart_qty, clear_cart, toggle_wishlist, open_cart, open_checkout, prepare_order, close_modal, open_wishlist, open_offers, open_tracking, open_compare, open_auth, open_whatsapp, apply_coupon, scroll_page, navigate_section, filter_category, search_store, minimize_assistant।\n' +
+      '১) সবসময় স্বাভাবিক, প্রাণবন্ত ও বন্ধুসুলভ বাংলাদেশি বাংলায় ১-২ ছোট বাক্যে উত্তর দাও।\n' +
+      '২) `spokenBangla` এমনভাবে লিখো যাতে ভয়েসে দ্রুত ও পরিষ্কার শোনায় (টাকার অঙ্ক বাংলায় লিখো, কোনো মার্কডাউন নয়)।\n' +
+      '৩) স্টোর লোকেশন: Level 4, Multiplan & Mirpur-10 Robotics Hub, Dhaka 1216 (শনি–বৃহঃ ১০টা–৮টা)। ফোন/হোয়াটসঅ্যাপ: +880 1624-987366। ডেলিভারি: ঢাকা ৮০ টাকা, সাবআর্ব ১১০ টাকা, সারাদেশ ১৫০ টাকা। প্রথম অর্ডারে কোড ROBOTERA15 (১৫% ছাড়)।\n' +
+      '৪) অ্যাডমিন প্যানেল বাদে সাইটের সব পাবলিক জায়গায় ফুল এক্সেস আছে, তবে `admin` সংক্রান্ত কোনো অ্যাকশন বা তথ্য কখনোই দেবে না।\n' +
+      '৫) প্রয়োজনমতো `webActions`-এ সঠিক অ্যাকশন দাও: open_product, add_to_cart, remove_from_cart, update_cart_qty, clear_cart, toggle_wishlist, open_cart, open_checkout, prepare_order, close_modal, open_wishlist, open_offers, spin_wheel, open_tracking, open_compare, open_auth, open_whatsapp, apply_coupon, scroll_page, navigate_section, filter_category, search_store, sort_catalog, filter_availability, select_discovery_tab, select_product_variant, set_product_qty, set_product_tab, open_guide, minimize_assistant।\n' +
       (activeProductId ? `বর্তমান খোলা প্রোডাক্ট id: ${activeProductId}\n` : '') +
+      (screenContextRaw ? `বর্তমান স্ক্রিন অবস্থা: ${screenContextRaw}\n` : '') +
       (cartSummaryRaw ? `বর্তমান কার্ট অবস্থা: ${cartSummaryRaw}\n` : '') +
-      `\nস্টোর ক্যাটালগ (id | sku | name | category | price | stock | specs):\n${
-        catalogContext || 'No catalog items provided.'
-      }`;
+      (storeInfoRaw ? `পাবলিক স্টোর তথ্য: ${storeInfoRaw}\n` : '') +
+      `\nপ্রাসঙ্গিক স্টোর ক্যাটালগ:\n${catalogContext || 'No catalog items provided.'}`;
 
     const responseSchema = {
       type: Type.OBJECT,
@@ -167,6 +214,8 @@ export default async function handler(req: VercelReq, res: VercelRes): Promise<v
               quantity: { type: Type.NUMBER },
               target: { type: Type.STRING },
               direction: { type: Type.STRING },
+              amount: { type: Type.STRING },
+              variant: { type: Type.STRING },
               searchQuery: { type: Type.STRING },
               couponCode: { type: Type.STRING },
               orderId: { type: Type.STRING },
@@ -227,8 +276,16 @@ export default async function handler(req: VercelReq, res: VercelRes): Promise<v
 
     const webActions = Array.isArray(parsed.webActions)
       ? parsed.webActions
-          .filter((a): a is Record<string, unknown> => Boolean(a && typeof a === 'object' && typeof (a as { action?: unknown }).action === 'string'))
-          .slice(0, 4)
+          .filter(
+            (a): a is Record<string, unknown> =>
+              Boolean(
+                a &&
+                  typeof a === 'object' &&
+                  typeof (a as { action?: unknown }).action === 'string' &&
+                  !isBlockedAdminAction(a as Record<string, unknown>)
+              )
+          )
+          .slice(0, 5)
       : [];
 
     const replyBangla =

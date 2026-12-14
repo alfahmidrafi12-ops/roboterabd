@@ -116,6 +116,14 @@ interface ProductModalProps {
   onSubscribePriceDrop?: (product: Product, email: string) => Promise<void>;
   onSubscribeRestock?: (product: Product, email: string) => Promise<void>;
   onEnableBrowserRestock?: () => Promise<boolean>;
+  voiceCommand?: ProductModalVoiceCommand | null;
+}
+
+export interface ProductModalVoiceCommand {
+  seq: number;
+  variant?: string;
+  quantity?: number;
+  tab?: 'specs' | 'datasheet' | 'reviews';
 }
 
 const EMAIL_PATTERN = /^[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}$/;
@@ -170,6 +178,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
   onSubscribePriceDrop,
   onSubscribeRestock,
   onEnableBrowserRestock,
+  voiceCommand = null,
 }) => {
   const [qty, setQty] = useState(1);
   const [selectedImageIndex, setSelectedImageIndex] = useState(0);
@@ -206,6 +215,8 @@ export const ProductModal: React.FC<ProductModalProps> = ({
   const [showBulkTiers, setShowBulkTiers] = useState(false);
   const [showDeliveryEstimator, setShowDeliveryEstimator] = useState(false);
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
+  const engineeringTabsRef = useRef<HTMLDivElement | null>(null);
+  const lastHandledVoiceCmdSeqRef = useRef<number>(0);
   const timersRef = useRef<number[]>([]);
 
   const scheduleTimer = (fn: () => void, ms: number) => {
@@ -370,6 +381,60 @@ export const ProductModal: React.FC<ProductModalProps> = ({
       setQty(maxSelectableModalQty);
     }
   }, [product?.stock, maxSelectableModalQty, qty]);
+
+  useEffect(() => {
+    if (!product || !voiceCommand || voiceCommand.seq <= lastHandledVoiceCmdSeqRef.current) {
+      return;
+    }
+    lastHandledVoiceCmdSeqRef.current = voiceCommand.seq;
+
+    if (voiceCommand.variant) {
+      const needle = voiceCommand.variant.trim().toLowerCase();
+      if (needle) {
+        if (product.variants && product.variants.length > 0) {
+          const matchedVariant =
+            product.variants.find((v) => v.toLowerCase() === needle) ||
+            product.variants.find((v) => v.toLowerCase().includes(needle)) ||
+            product.variants.find((v) => needle.includes(v.toLowerCase()));
+          if (matchedVariant) {
+            setSelectedVariant(matchedVariant);
+          }
+        }
+        if (galleryOptions.length > 0) {
+          const matchedOptIdx = galleryOptions.findIndex((opt, idx) => {
+            const label = getSelectionOptionDisplayLabel(opt, idx).toLowerCase();
+            const raw = (opt.label || '').toLowerCase();
+            return (
+              label === needle ||
+              label.includes(needle) ||
+              needle.includes(label) ||
+              (raw && (raw === needle || raw.includes(needle)))
+            );
+          });
+          if (matchedOptIdx >= 0) {
+            setMediaTab('image');
+            setSelectedImageIndex(matchedOptIdx);
+          }
+        }
+      }
+    }
+
+    if (typeof voiceCommand.quantity === 'number' && Number.isFinite(voiceCommand.quantity) && product.stock > 0) {
+      const targetQty = Math.max(1, Math.min(maxSelectableModalQty, Math.round(voiceCommand.quantity)));
+      setQty(targetQty);
+    }
+
+    if (
+      voiceCommand.tab === 'specs' ||
+      voiceCommand.tab === 'datasheet' ||
+      voiceCommand.tab === 'reviews'
+    ) {
+      setEngineeringTab(voiceCommand.tab);
+      window.setTimeout(() => {
+        engineeringTabsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 60);
+    }
+  }, [voiceCommand, product, galleryOptions, maxSelectableModalQty]);
 
   const smartCompanions = useMemo(() => {
     if (!product || allProducts.length === 0) return [];
@@ -584,7 +649,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
           value={etaZone}
           onChange={(e) => setEtaZone(e.target.value)}
           aria-label="Select Bangladesh District"
-          className="bg-[#F8FAFC] border border-slate-200 rounded-xl px-2.5 py-2 text-[11px] font-medium text-[#071A3D] focus:outline-none focus:ring-2 focus:ring-[#087BFF]/30"
+          className="bg-[#F8FAFC] border border-slate-200 rounded-xl px-2.5 py-2 text-base sm:text-[11px] font-medium text-[#071A3D] focus:outline-none focus:ring-2 focus:ring-[#087BFF]/30"
         >
           {BD_DELIVERY_ZONES.map((z) => (
             <option key={z.id} value={z.name}>
@@ -596,7 +661,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
           value={etaCourier}
           onChange={(e) => setEtaCourier(e.target.value as CourierPartner)}
           aria-label="Select Courier Partner"
-          className="bg-[#F8FAFC] border border-slate-200 rounded-xl px-2.5 py-2 text-[11px] font-medium text-[#071A3D] focus:outline-none focus:ring-2 focus:ring-[#087BFF]/30"
+          className="bg-[#F8FAFC] border border-slate-200 rounded-xl px-2.5 py-2 text-base sm:text-[11px] font-medium text-[#071A3D] focus:outline-none focus:ring-2 focus:ring-[#087BFF]/30"
         >
           {COURIER_PARTNERS.map((c) => (
             <option key={c.id} value={c.id}>
@@ -676,7 +741,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
         ref={scrollContainerRef}
         className="flex-1 overflow-y-auto overflow-x-hidden"
       >
-        <div className="w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-5 sm:py-7 lg:py-8 pb-[max(2.5rem,env(safe-area-inset-bottom))] space-y-6 lg:space-y-8">
+        <div className="w-full max-w-[1440px] mx-auto px-3.5 sm:px-6 lg:px-10 py-4 sm:py-7 lg:py-8 pb-8 space-y-5 lg:space-y-8">
           {/* Primary 2-Column Full-Screen Product Showcase */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-10 items-start">
             {/* Left Column: Clean Framed White Gallery Card + Bottom Thumbnails */}
@@ -802,8 +867,8 @@ export const ProductModal: React.FC<ProductModalProps> = ({
                     }}
                     className={`group bg-[#F8FAFC] rounded-xl border border-slate-100 ${
                       activeImageUrl
-                        ? 'p-4 sm:p-6 min-h-[240px] sm:min-h-[340px] lg:min-h-[440px] cursor-zoom-in'
-                        : 'p-6 aspect-square'
+                        ? 'p-3.5 sm:p-6 min-h-[210px] sm:min-h-[340px] lg:min-h-[440px] cursor-zoom-in'
+                        : 'p-5 sm:p-6 aspect-square'
                     } flex items-center justify-center relative overflow-hidden`}
                   >
                     <div
@@ -873,7 +938,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
                             );
                           }}
                           aria-label="Previous product photo"
-                          className="absolute left-2.5 top-1/2 -translate-y-1/2 z-10 w-8 h-8 rounded-full bg-white/95 hover:bg-[#071A3D] text-[#071A3D] hover:text-white border border-slate-200 flex items-center justify-center shadow-xs transition-colors cursor-pointer"
+                          className="absolute left-2 sm:left-2.5 top-1/2 -translate-y-1/2 z-10 w-9 h-9 sm:w-8 sm:h-8 rounded-full bg-white/95 hover:bg-[#071A3D] text-[#071A3D] hover:text-white border border-slate-200 flex items-center justify-center shadow-xs transition-colors cursor-pointer"
                         >
                           <ChevronLeft className="w-4 h-4" />
                         </button>
@@ -885,7 +950,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
                             setSelectedImageIndex((prev) => (prev + 1) % galleryOptions.length);
                           }}
                           aria-label="Next product photo"
-                          className="absolute right-2.5 top-1/2 -translate-y-1/2 z-10 w-8 h-8 rounded-full bg-white/95 hover:bg-[#071A3D] text-[#071A3D] hover:text-white border border-slate-200 flex items-center justify-center shadow-xs transition-colors cursor-pointer"
+                          className="absolute right-2 sm:right-2.5 top-1/2 -translate-y-1/2 z-10 w-9 h-9 sm:w-8 sm:h-8 rounded-full bg-white/95 hover:bg-[#071A3D] text-[#071A3D] hover:text-white border border-slate-200 flex items-center justify-center shadow-xs transition-colors cursor-pointer"
                         >
                           <ChevronRight className="w-4 h-4" />
                         </button>
@@ -978,7 +1043,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
 
               <h2
                 id="pdp-title"
-                className="mt-1.5 font-hero text-2xl sm:text-[28px] font-extrabold text-[#071A3D] leading-[1.18] tracking-tight"
+                className="mt-1.5 font-hero text-xl sm:text-[28px] font-extrabold text-[#071A3D] leading-[1.18] tracking-tight"
               >
                 {product.name}
               </h2>
@@ -1383,12 +1448,12 @@ export const ProductModal: React.FC<ProductModalProps> = ({
                             value={restockEmail}
                             onChange={(e) => setRestockEmail(e.target.value)}
                             placeholder="you@example.com"
-                            className="flex-1 h-9 px-3 rounded-lg bg-white border border-slate-200 text-xs text-[#071A3D] focus:outline-none focus:ring-2 focus:ring-[#087BFF]"
+                            className="flex-1 min-w-0 h-10 sm:h-9 px-3 rounded-lg bg-white border border-slate-200 text-base sm:text-xs text-[#071A3D] focus:outline-none focus:ring-2 focus:ring-[#087BFF]"
                           />
                           <button
                             type="submit"
                             disabled={restockBusy}
-                            className="h-9 px-4 rounded-lg bg-[#071A3D] hover:bg-[#087BFF] disabled:opacity-60 text-white text-xs font-semibold whitespace-nowrap shrink-0 transition-colors"
+                            className="h-10 sm:h-9 px-4 rounded-lg bg-[#071A3D] hover:bg-[#087BFF] disabled:opacity-60 text-white text-xs font-semibold whitespace-nowrap shrink-0 transition-colors"
                           >
                             {restockBusy ? 'Saving...' : 'Notify Me'}
                           </button>
@@ -1565,12 +1630,12 @@ export const ProductModal: React.FC<ProductModalProps> = ({
                         value={alertEmail}
                         onChange={(e) => setAlertEmail(e.target.value)}
                         placeholder="you@example.com"
-                        className="flex-1 h-9 px-3 rounded-lg bg-[#F8FAFC] border border-slate-200 text-xs text-[#071A3D] focus:outline-none focus:ring-2 focus:ring-[#087BFF]"
+                        className="flex-1 min-w-0 h-10 sm:h-9 px-3 rounded-lg bg-[#F8FAFC] border border-slate-200 text-base sm:text-xs text-[#071A3D] focus:outline-none focus:ring-2 focus:ring-[#087BFF]"
                       />
                       <button
                         type="submit"
                         disabled={alertBusy}
-                        className="h-9 px-3.5 rounded-lg bg-[#071A3D] hover:bg-[#087BFF] disabled:opacity-60 text-white text-xs font-semibold whitespace-nowrap shrink-0 transition-colors"
+                        className="h-10 sm:h-9 px-3.5 rounded-lg bg-[#071A3D] hover:bg-[#087BFF] disabled:opacity-60 text-white text-xs font-semibold whitespace-nowrap shrink-0 transition-colors"
                       >
                         {alertBusy ? 'Saving...' : 'Set Alert'}
                       </button>
@@ -1585,7 +1650,10 @@ export const ProductModal: React.FC<ProductModalProps> = ({
           </div>
 
           {/* Clean Tabbed Specifications, Pinout & Reviews Card */}
-          <div className="bg-white rounded-2xl border border-slate-200/75 p-4 sm:p-6">
+          <div
+            ref={engineeringTabsRef}
+            className="bg-white rounded-2xl border border-slate-200/75 p-4 sm:p-6"
+          >
             <div className="flex items-center gap-5 sm:gap-7 mb-5 border-b border-slate-200/80 overflow-x-auto no-scrollbar">
               <button
                 type="button"
@@ -1813,7 +1881,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
                           key={starVal}
                           type="button"
                           onClick={() => setReviewRating(starVal)}
-                          className="p-0.5 cursor-pointer"
+                          className="p-1.5 sm:p-0.5 cursor-pointer"
                           aria-label={`Rate ${starVal} stars`}
                         >
                           <Star
@@ -1829,14 +1897,14 @@ export const ProductModal: React.FC<ProductModalProps> = ({
                       value={reviewTitle}
                       onChange={(e) => setReviewTitle(e.target.value)}
                       placeholder="Headline (e.g. Stable 3.3V PWM on SoccerBot)"
-                      className="w-full border border-slate-200 rounded-lg px-3 py-2 text-xs bg-white"
+                      className="w-full border border-slate-200 rounded-lg px-3 py-2 text-base sm:text-xs bg-white"
                     />
                     <textarea
                       value={reviewComment}
                       onChange={(e) => setReviewComment(e.target.value)}
                       rows={3}
                       placeholder="Share wiring notes, bench results, or reliability..."
-                      className="w-full border border-slate-200 rounded-lg px-3 py-2 text-xs bg-white"
+                      className="w-full border border-slate-200 rounded-lg px-3 py-2 text-base sm:text-xs bg-white"
                     />
                     <div className="flex items-center justify-between gap-2">
                       <label className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-[11px] font-semibold text-[#071A3B] cursor-pointer">
@@ -1976,6 +2044,68 @@ export const ProductModal: React.FC<ProductModalProps> = ({
         </div>
       </div>
 
+      {/* Mobile Sticky Bottom Purchase Bar (< 1024px) */}
+      {!zoomLightboxOpen && (
+        <div className="lg:hidden border-t border-slate-200/90 bg-white/[0.98] px-3.5 pt-2.5 pb-[max(0.65rem,env(safe-area-inset-bottom))] shadow-[0_-10px_28px_-12px_rgba(7,26,61,0.16)] flex items-center gap-2 shrink-0">
+          <div className="min-w-0 pr-1">
+            <p className="font-mono text-[15px] font-extrabold text-[#071A3D] leading-none tabular-nums">
+              ৳{activeUnitPrice.toLocaleString('en-IN')}
+            </p>
+            <p className="text-[10.5px] font-medium text-[#64748B] truncate mt-0.5">
+              {isOutOfStock ? 'Out of stock' : activeSelectionLabel || `Qty ${isAtCartLimit ? currentVariantInCartQty : qty}`}
+            </p>
+          </div>
+
+          <div className="flex-1 flex items-center gap-2 min-w-0">
+            <button
+              type="button"
+              disabled={isOutOfStock}
+              onClick={() => {
+                if (isOutOfStock) return;
+                const requested = isAtCartLimit ? 1 : Math.min(qty, maxSelectableModalQty);
+                const res = onAddToCart(cartProductPayload, requested, activeVariant);
+                if (!res || res.addedQty > 0) {
+                  onClose();
+                }
+              }}
+              className={`motion-press flex-1 min-w-0 h-10 px-3 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap disabled:bg-slate-200 disabled:text-slate-500 ${
+                isOutOfStock
+                  ? ''
+                  : isAtCartLimit
+                  ? 'bg-slate-100 text-[#071A3D] border border-slate-200'
+                  : 'bg-[#071A3D] text-white'
+              }`}
+            >
+              {isAtCartLimit ? (
+                <>
+                  <Check className="w-3.5 h-3.5 text-[#087BFF] shrink-0" />
+                  <span className="truncate">In Cart ({currentVariantInCartQty})</span>
+                </>
+              ) : (
+                <>
+                  <ShoppingCart className="w-3.5 h-3.5 shrink-0" />
+                  <span className="truncate">{isOutOfStock ? 'Out of Stock' : 'Add to cart'}</span>
+                </>
+              )}
+            </button>
+
+            {onBuyNow && !isOutOfStock && (
+              <button
+                type="button"
+                onClick={() => {
+                  playTapSound();
+                  const requested = isAtCartLimit ? 1 : Math.min(qty, maxSelectableModalQty);
+                  onBuyNow(cartProductPayload, requested, activeVariant);
+                }}
+                className="motion-press h-10 px-4 rounded-xl bg-[#FF7A00] hover:bg-[#E06800] text-white text-xs font-bold whitespace-nowrap shrink-0 shadow-[0_6px_16px_-6px_rgba(255,122,0,0.55)]"
+              >
+                Buy now
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* High-Resolution Product Zoom Lightbox */}
       {zoomLightboxOpen && activeImageUrl && (
         <div
@@ -1984,7 +2114,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
           aria-label="Product image zoom viewer"
           className="fixed inset-0 z-[80] bg-[#040B1A]/95 backdrop-blur-md flex flex-col"
         >
-          <div className="px-4 sm:px-6 py-3 border-b border-white/10 flex items-center justify-between gap-3 text-white shrink-0">
+          <div className="px-3.5 sm:px-6 pt-[max(0.75rem,env(safe-area-inset-top))] pb-3 border-b border-white/10 flex flex-wrap items-center justify-between gap-2 text-white shrink-0">
             <div className="min-w-0">
               <p className="text-sm font-bold truncate">{product.name}</p>
               <p className="font-mono text-[11px] text-slate-300 tabular-nums truncate">
@@ -2125,7 +2255,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
           </div>
 
           {galleryOptions.length > 1 && (
-            <div className="px-4 py-3 border-t border-white/10 flex items-center justify-center gap-2 overflow-x-auto shrink-0">
+            <div className="px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] border-t border-white/10 flex items-center justify-center gap-2 overflow-x-auto shrink-0">
               {galleryOptions.map((opt, idx) => {
                 const isSelected = idx === safeImageIndex;
                 const optLabel = getSelectionOptionDisplayLabel(opt, idx);

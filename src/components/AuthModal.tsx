@@ -431,7 +431,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-5">
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-5">
       <div
         className="animate-fade-in fixed inset-0 bg-[#0F172A]/50 backdrop-blur-sm"
         onClick={onClose}
@@ -444,10 +444,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           role="dialog"
           aria-modal="true"
           aria-label="Your Robotera BD Account"
-          className="animate-auth-modal relative z-10 w-full max-w-[56rem] max-h-[90dvh] bg-[#F8FAFC] rounded-[26px] border border-slate-200/90 shadow-[0_32px_80px_-18px_rgba(15,23,42,0.22)] overflow-hidden flex flex-col font-sans"
+          className="animate-auth-sheet sm:animate-auth-modal relative z-10 w-full max-w-[56rem] max-h-[92dvh] sm:max-h-[90dvh] bg-[#F8FAFC] rounded-t-[24px] rounded-b-none sm:rounded-[26px] border border-slate-200/90 shadow-[0_32px_80px_-18px_rgba(15,23,42,0.22)] overflow-hidden flex flex-col font-sans"
         >
           {/* Crisp Top Utility & Tab Header */}
-          <header className="px-5 pt-4 pb-3.5 sm:px-7 sm:pt-5 sm:pb-4 bg-white border-b border-slate-200/80 shrink-0 space-y-3.5">
+          <header className="px-4 pt-4 pb-3 sm:px-7 sm:pt-5 sm:pb-4 bg-white border-b border-slate-200/80 shrink-0 space-y-3 sm:space-y-3.5">
             <div className="flex items-center justify-between gap-3">
               <div className="flex items-center gap-2.5 min-w-0">
                 <BrandLogo size="xs" className="border-slate-200/90 shrink-0" />
@@ -540,7 +540,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                       playTapSound();
                       setProfileTab(tab.id);
                     }}
-                    className={`motion-press flex-1 min-w-fit py-2 px-3 sm:px-4 rounded-xl text-xs sm:text-[13px] inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-all ${
+                    className={`motion-press flex-1 min-w-fit min-h-[38px] py-2 px-3 sm:px-4 rounded-xl text-xs sm:text-[13px] inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-all ${
                       active
                         ? 'bg-white text-[#071A3B] font-semibold shadow-[0_3px_10px_-3px_rgba(15,23,42,0.12)] ring-1 ring-slate-200/70'
                         : 'text-[#64748B] hover:text-[#071A3B] hover:bg-white/50 font-medium'
@@ -568,7 +568,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           </header>
 
           {/* Main Scrollable Content Canvas */}
-          <div className="flex-1 min-h-0 overflow-y-auto px-4 py-5 sm:px-7 sm:py-6">
+          <div className="flex-1 min-h-0 overflow-y-auto px-4 pt-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:px-7 sm:py-6">
             {profileTab === 'account' ? (
               <div className="space-y-5 animate-tab-enter">
                 {/* 1. Sculpted Frosted Pearl-Titanium Member Pass Centerpiece */}
@@ -1322,7 +1322,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                                           setCancellingOrderId(null);
                                         }
                                       }}
-                                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-red-600 hover:bg-red-700 text-[11px] font-semibold text-white disabled:opacity-60 transition-colors whitespace-nowrap"
+                                      className="inline-flex items-center gap-1 min-h-[36px] sm:min-h-0 px-3 sm:px-2.5 py-1.5 rounded-lg bg-red-600 hover:bg-red-700 text-[11px] font-semibold text-white disabled:opacity-60 transition-colors whitespace-nowrap"
                                     >
                                       {cancellingOrderId === order.orderId ? (
                                         <Loader2 className="w-3 h-3 animate-spin" />
@@ -1336,7 +1336,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                                         playTapSound();
                                         setConfirmCancelOrderId(null);
                                       }}
-                                      className="px-2 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-[11px] font-semibold text-[#475569] transition-colors"
+                                      className="min-h-[36px] sm:min-h-0 px-3 sm:px-2 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-[11px] font-semibold text-[#475569] transition-colors"
                                     >
                                       Keep
                                     </button>
@@ -1349,7 +1349,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                                       setOrdersError('');
                                       setConfirmCancelOrderId(order.orderId);
                                     }}
-                                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-red-200 bg-red-50 hover:bg-red-100 text-[11px] font-semibold text-red-700 transition-colors whitespace-nowrap"
+                                    className="inline-flex items-center gap-1 min-h-[36px] sm:min-h-0 px-3 sm:px-2.5 py-1.5 rounded-lg border border-red-200 bg-red-50 hover:bg-red-100 text-[11px] font-semibold text-red-700 transition-colors whitespace-nowrap"
                                   >
                                     <span>Cancel Order</span>
                                   </button>
@@ -1358,7 +1358,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                                 type="button"
                                 onClick={() => handleDownloadOrderPdf(order)}
                                 disabled={downloadingReceiptId === order.orderId}
-                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 hover:border-[#0866F5] text-[11px] font-semibold text-[#071A3B] disabled:opacity-50 transition-colors whitespace-nowrap"
+                                className="inline-flex items-center gap-1 min-h-[36px] sm:min-h-0 px-3 sm:px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 hover:border-[#0866F5] text-[11px] font-semibold text-[#071A3B] disabled:opacity-50 transition-colors whitespace-nowrap"
                               >
                                 {downloadingReceiptId === order.orderId ? (
                                   <Loader2 className="w-3 h-3 animate-spin text-[#0866F5]" />
@@ -1374,7 +1374,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                                     onClose();
                                     onTrackOrder(order.orderId);
                                   }}
-                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#071A3B] hover:bg-[#0866F5] text-[11px] font-semibold text-white transition-colors whitespace-nowrap"
+                                  className="inline-flex items-center gap-1 min-h-[36px] sm:min-h-0 px-3 sm:px-2.5 py-1.5 rounded-lg bg-[#071A3B] hover:bg-[#0866F5] text-[11px] font-semibold text-white transition-colors whitespace-nowrap"
                                 >
                                   <span>Track</span>
                                   <ExternalLink className="w-3 h-3" />
@@ -1443,7 +1443,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           role="dialog"
           aria-modal="true"
           aria-label="Account Sign In"
-          className="animate-auth-sheet md:animate-auth-modal relative z-10 w-full max-w-[26.5rem] md:max-w-[52rem] max-h-[91dvh] bg-white rounded-[24px] md:rounded-2xl border border-slate-200/90 shadow-[0_28px_64px_-16px_rgba(3,10,24,0.48)] overflow-hidden flex flex-col md:flex-row font-sans"
+          className="animate-auth-sheet md:animate-auth-modal relative z-10 w-full max-w-full sm:max-w-[26.5rem] md:max-w-[52rem] max-h-[92dvh] sm:max-h-[91dvh] bg-white rounded-t-[24px] rounded-b-none sm:rounded-[24px] md:rounded-2xl border border-slate-200/90 shadow-[0_28px_64px_-16px_rgba(3,10,24,0.48)] overflow-hidden flex flex-col md:flex-row font-sans"
         >
           {/* Left Architectural Navy Wing (Desktop & Tablet) */}
           <div className="hidden md:flex md:w-[40%] relative overflow-hidden bg-[#06142E] bg-gradient-to-b from-[#06142E] via-[#071A3D] to-[#0B285C] text-white p-8 flex-col justify-between shrink-0 border-r border-white/10">
@@ -1573,7 +1573,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 type="button"
                 onClick={onClose}
                 aria-label="Close account dialog"
-                className="w-8 h-8 rounded-full text-slate-200 hover:text-white bg-white/10 hover:bg-white/20 border border-white/15 backdrop-blur-md flex items-center justify-center active:scale-90 transition-all shrink-0"
+                className="w-9 h-9 rounded-full text-slate-200 hover:text-white bg-white/10 hover:bg-white/20 border border-white/15 backdrop-blur-md flex items-center justify-center active:scale-90 transition-all shrink-0"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -1625,7 +1625,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           </div>
 
           {/* Right Clean Form Surface */}
-          <div className="relative z-10 -mt-3.5 md:mt-0 rounded-t-[20px] md:rounded-none flex-1 px-4 pt-4 pb-3.5 md:p-8 overflow-y-auto flex flex-col justify-between bg-white shadow-[0_-10px_24px_-12px_rgba(3,10,24,0.3)] md:shadow-none">
+          <div className="relative z-10 -mt-3.5 md:mt-0 rounded-t-[20px] md:rounded-none flex-1 px-4 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] md:p-8 overflow-y-auto flex flex-col justify-between bg-white shadow-[0_-10px_24px_-12px_rgba(3,10,24,0.3)] md:shadow-none">
             <div className="space-y-3 md:space-y-5">
               {/* Top Heading + Desktop Close (desktop only; mobile shows animated headline above) */}
               <div className="hidden md:flex items-start justify-between gap-4">

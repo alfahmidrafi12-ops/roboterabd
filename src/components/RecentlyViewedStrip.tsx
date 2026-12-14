@@ -31,8 +31,8 @@ export const RecentlyViewedStrip: React.FC<RecentlyViewedStripProps> = ({
       id="recently-viewed"
       className="bg-[#F3F7FC] min-[1500px]:bg-transparent"
     >
-      <div className="relative z-20 pointer-events-auto w-full max-w-[1440px] mx-auto bg-white min-[1500px]:border-x min-[1500px]:border-slate-200/90 px-4 sm:px-6 lg:px-10 py-10 sm:py-12 border-t border-slate-200/80">
-        <Reveal className="flex items-end justify-between gap-4 pb-4 border-b border-slate-100 mb-6">
+      <div className="relative z-20 pointer-events-auto w-full max-w-[1440px] mx-auto bg-white min-[1500px]:border-x min-[1500px]:border-slate-200/90 px-3 sm:px-6 lg:px-10 py-5 sm:py-12 border-t border-slate-200/80">
+        <Reveal className="flex items-end justify-between gap-4 pb-3 sm:pb-4 border-b border-slate-100 mb-4 sm:mb-6">
           <div>
             <div className="inline-flex items-center gap-2 mb-1">
               <span className="h-[2px] w-4 bg-[#087BFF]" aria-hidden="true" />
@@ -50,7 +50,7 @@ export const RecentlyViewedStrip: React.FC<RecentlyViewedStripProps> = ({
           </span>
         </Reveal>
 
-        <div className="flex gap-4 overflow-x-auto pb-2 snap-x no-scrollbar">
+        <div className="flex gap-3 sm:gap-4 overflow-x-auto pb-2 snap-x snap-mandatory no-scrollbar">
           {products.map((product) => {
             const hasImage = product.imageUrl && !isWatermarkedUrl(product.imageUrl);
             const inStock = product.stock > 0;
@@ -63,7 +63,7 @@ export const RecentlyViewedStrip: React.FC<RecentlyViewedStripProps> = ({
                   playTapSound();
                   onSelectProduct(product);
                 }}
-                className="motion-card-rich group cursor-pointer min-w-[215px] max-w-[230px] snap-start bg-white border border-slate-200/90 hover:border-[#087BFF]/70 rounded-2xl p-3.5 flex flex-col justify-between shrink-0 shadow-[0_4px_14px_-8px_rgba(7,26,61,0.08)] hover:shadow-[0_16px_30px_-14px_rgba(8,123,255,0.16)]"
+                className="motion-card-rich group cursor-pointer min-w-[196px] max-w-[220px] sm:min-w-[215px] sm:max-w-[230px] snap-start bg-white border border-slate-200/90 hover:border-[#087BFF]/70 rounded-2xl p-3 sm:p-3.5 flex flex-col justify-between shrink-0 shadow-[0_4px_14px_-8px_rgba(7,26,61,0.08)] hover:shadow-[0_16px_30px_-14px_rgba(8,123,255,0.16)]"
               >
                 <div>
                   <div className="card-shine card-scan relative h-28 w-full bg-[#F7FAFE] border border-slate-100 rounded-xl overflow-hidden mb-3">
@@ -80,7 +80,7 @@ export const RecentlyViewedStrip: React.FC<RecentlyViewedStripProps> = ({
                         <img
                           src={product.imageUrl}
                           alt={product.name}
-                          loading="eager"
+                          loading="lazy"
                           decoding="async"
                           referrerPolicy="no-referrer"
                           className="h-full w-full object-contain p-2 group-hover:scale-105 transition-transform duration-300"
@@ -106,7 +106,7 @@ export const RecentlyViewedStrip: React.FC<RecentlyViewedStripProps> = ({
                               ? `Remove ${product.name} from wishlist`
                               : `Save ${product.name} to wishlist`
                           }
-                          className={`group/heart motion-press absolute top-2 right-2 z-10 w-7 h-7 rounded-full flex items-center justify-center border transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087BFF] ${
+                          className={`group/heart motion-press absolute top-2 right-2 z-10 w-8 h-8 sm:w-7 sm:h-7 rounded-full flex items-center justify-center border transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087BFF] ${
                             isWishlisted
                               ? 'bg-[#071A3D] border-[#071A3D] text-white'
                               : 'bg-white/95 border-slate-200 text-[#64748B] hover:text-[#087BFF] hover:border-[#087BFF]/50'

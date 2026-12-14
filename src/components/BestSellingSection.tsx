@@ -71,6 +71,8 @@ interface BestSellingSectionProps {
     confidenceNote: string;
   };
   onClearPhotoSearch?: () => void;
+  discoveryTab?: DiscoveryTab;
+  onDiscoveryTabChange?: (tab: DiscoveryTab) => void;
 }
 
 const TECH_FILTER_KEYWORDS = [
@@ -102,7 +104,7 @@ const BRAND_PLATFORMS = [
 const INITIAL_PAGE_SIZE = 80;
 const PAGE_INCREMENT = 80;
 
-type DiscoveryTab = 'all' | 'best-sellers' | 'new-arrivals' | 'makers';
+export type DiscoveryTab = 'all' | 'best-sellers' | 'new-arrivals' | 'makers';
 
 export const BestSellingSection: React.FC<BestSellingSectionProps> = ({
   products,
@@ -137,11 +139,18 @@ export const BestSellingSection: React.FC<BestSellingSectionProps> = ({
   onRequestRestockAlert,
   photoSearchState,
   onClearPhotoSearch,
+  discoveryTab,
+  onDiscoveryTabChange,
 }) => {
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
   const [selectedBrand, setSelectedBrand] = useState<string>('all');
-  const [discoveryTab, setDiscoveryTab] = useState<DiscoveryTab>('all');
+  const [internalDiscoveryTab, setInternalDiscoveryTab] = useState<DiscoveryTab>('all');
+  const activeDiscoveryTab = discoveryTab ?? internalDiscoveryTab;
+  const updateDiscoveryTab = (next: DiscoveryTab) => {
+    setInternalDiscoveryTab(next);
+    onDiscoveryTabChange?.(next);
+  };
   const [visibleCount, setVisibleCount] = useState<number>(INITIAL_PAGE_SIZE);
   const [openSections, setOpenSections] = useState({
     categories: true,
@@ -216,19 +225,19 @@ export const BestSellingSection: React.FC<BestSellingSectionProps> = ({
         return corpus.includes(needle);
       });
     }
-    if (discoveryTab === 'best-sellers') {
+    if (activeDiscoveryTab === 'best-sellers') {
       list = [...list].sort((a, b) => b.reviews - a.reviews);
-    } else if (discoveryTab === 'new-arrivals') {
+    } else if (activeDiscoveryTab === 'new-arrivals') {
       list = list.filter((p) => p.isJustArrived);
-    } else if (discoveryTab === 'makers') {
+    } else if (activeDiscoveryTab === 'makers') {
       list = [...list].sort((a, b) => b.rating - a.rating);
     }
     return list;
-  }, [products, selectedBrand, discoveryTab]);
+  }, [products, selectedBrand, activeDiscoveryTab]);
 
   useEffect(() => {
     setVisibleCount(INITIAL_PAGE_SIZE);
-  }, [activeCategory, compatibleMcus, searchQuery, minPrice, maxPrice, availabilityFilter, sortBy, selectedBrand, discoveryTab]);
+  }, [activeCategory, compatibleMcus, searchQuery, minPrice, maxPrice, availabilityFilter, sortBy, selectedBrand, activeDiscoveryTab]);
 
   const paginatedProducts = useMemo(
     () => displayedProducts.slice(0, visibleCount),
@@ -248,7 +257,7 @@ export const BestSellingSection: React.FC<BestSellingSectionProps> = ({
       maxPrice.trim() ||
       availabilityFilter !== 'all' ||
       selectedBrand !== 'all' ||
-      discoveryTab !== 'all'
+      activeDiscoveryTab !== 'all'
   );
 
   const activeAdvancedCount =
@@ -261,7 +270,7 @@ export const BestSellingSection: React.FC<BestSellingSectionProps> = ({
   const handleResetAll = () => {
     playTapSound();
     setSelectedBrand('all');
-    setDiscoveryTab('all');
+    updateDiscoveryTab('all');
     onClearCompatibleMcus?.();
     onClearFilters();
   };
@@ -686,7 +695,7 @@ export const BestSellingSection: React.FC<BestSellingSectionProps> = ({
       id="best-selling"
       className="scroll-mt-[108px] bg-[#F4F6FA] md:bg-[#F3F7FC] min-[1500px]:bg-transparent"
     >
-      <div className="relative z-20 pointer-events-auto w-full max-w-[1440px] mx-auto bg-[#F4F6FA] md:bg-gradient-to-b md:from-white md:via-[#F3F7FC] md:to-white min-[1500px]:border-x min-[1500px]:border-slate-200/90 px-3 sm:px-6 lg:px-10 pt-3 pb-9 sm:py-14 lg:py-16">
+      <div className="relative z-20 pointer-events-auto w-full max-w-[1440px] mx-auto bg-[#F4F6FA] md:bg-gradient-to-b md:from-white md:via-[#F3F7FC] md:to-white min-[1500px]:border-x min-[1500px]:border-slate-200/90 px-3 sm:px-6 lg:px-10 pt-3 pb-6 sm:py-14 lg:py-16">
         {(photoSearchState?.active || photoSearchState?.loading || photoSearchState?.error) && (
           <div className="mb-4 rounded-2xl border border-[#087BFF]/30 bg-[#EFF6FF] p-3 sm:p-4 flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
@@ -808,23 +817,108 @@ export const BestSellingSection: React.FC<BestSellingSectionProps> = ({
             })}
           </div>
 
-          {/* Row 3: Full-Width Filter & Sort Button */}
-          <button
-            type="button"
-            onClick={() => {
-              playTapSound();
-              setMobileFiltersOpen(true);
-            }}
-            className="motion-press w-full h-10 rounded-xl bg-white border border-slate-300/85 shadow-[0_1px_4px_rgba(7,26,61,0.04)] flex items-center justify-center gap-2 text-[13px] font-semibold text-[#071A3D]"
-          >
-            <SlidersHorizontal className="w-3.5 h-3.5 text-[#071A3D]" />
-            <span>Filter &amp; sort</span>
-            {(activeAdvancedCount > 0 || sortBy !== 'featured') && (
-              <span className="px-1.5 py-0.5 rounded-md bg-[#087BFF] text-white text-[10px] font-mono font-bold tabular-nums leading-none">
-                {activeAdvancedCount + (sortBy !== 'featured' ? 1 : 0)}
-              </span>
-            )}
-          </button>
+          {/* Row 2b: Quick Discovery Pills & In-Stock Toggle */}
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+            {(
+              [
+                { id: 'all', label: 'All' },
+                { id: 'best-sellers', label: 'Best Sellers' },
+                { id: 'new-arrivals', label: 'New' },
+                { id: 'makers', label: 'Top Rated' },
+              ] as const
+            ).map((tab) => {
+              const active = activeDiscoveryTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => {
+                    playTapSound();
+                    updateDiscoveryTab(tab.id);
+                  }}
+                  className={`motion-pill min-h-[34px] px-3 py-1 rounded-lg border text-[11.5px] font-semibold whitespace-nowrap shrink-0 transition-colors ${
+                    active
+                      ? 'bg-[#087BFF] border-[#087BFF] text-white'
+                      : 'bg-white border-slate-200/90 text-[#475569]'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              );
+            })}
+
+            <button
+              type="button"
+              onClick={() => {
+                playTapSound();
+                onAvailabilityChange(availabilityFilter === 'in-stock' ? 'all' : 'in-stock');
+              }}
+              aria-pressed={availabilityFilter === 'in-stock'}
+              className={`motion-pill min-h-[34px] px-3 py-1 rounded-lg border text-[11.5px] font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors ${
+                availabilityFilter === 'in-stock'
+                  ? 'bg-[#0F766E] border-[#0F766E] text-white'
+                  : 'bg-white border-slate-200/90 text-[#475569]'
+              }`}
+            >
+              {availabilityFilter === 'in-stock' && <Check className="w-3 h-3 shrink-0" />}
+              <span>In Stock Only</span>
+            </button>
+          </div>
+
+          {/* Row 3: Filter & Sort Trigger + Mobile Grid/List View Toggle */}
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                playTapSound();
+                setMobileFiltersOpen(true);
+              }}
+              className="motion-press flex-1 h-10 rounded-xl bg-white border border-slate-300/85 shadow-[0_1px_4px_rgba(7,26,61,0.04)] flex items-center justify-center gap-2 text-[13px] font-semibold text-[#071A3D]"
+            >
+              <SlidersHorizontal className="w-3.5 h-3.5 text-[#071A3D]" />
+              <span>Filter &amp; sort</span>
+              {(activeAdvancedCount > 0 || sortBy !== 'featured') && (
+                <span className="px-1.5 py-0.5 rounded-md bg-[#087BFF] text-white text-[10px] font-mono font-bold tabular-nums leading-none">
+                  {activeAdvancedCount + (sortBy !== 'featured' ? 1 : 0)}
+                </span>
+              )}
+            </button>
+
+            <div className="flex items-center p-1 h-10 rounded-xl bg-white border border-slate-300/85 shadow-[0_1px_4px_rgba(7,26,61,0.04)] shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  playTapSound();
+                  setViewMode('grid');
+                }}
+                aria-label="Grid view"
+                aria-pressed={viewMode === 'grid'}
+                className={`w-8 h-8 rounded-lg flex items-center justify-center transition-colors ${
+                  viewMode === 'grid'
+                    ? 'bg-[#071A3D] text-white'
+                    : 'text-[#64748B]'
+                }`}
+              >
+                <LayoutGrid className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  playTapSound();
+                  setViewMode('list');
+                }}
+                aria-label="List view"
+                aria-pressed={viewMode === 'list'}
+                className={`w-8 h-8 rounded-lg flex items-center justify-center transition-colors ${
+                  viewMode === 'list'
+                    ? 'bg-[#071A3D] text-white'
+                    : 'text-[#64748B]'
+                }`}
+              >
+                <List className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
 
           {/* Compact Active Filter Chips on Mobile */}
           {hasAnyFilter && (
@@ -833,7 +927,7 @@ export const BestSellingSection: React.FC<BestSellingSectionProps> = ({
                 <button
                   type="button"
                   onClick={() => onSearchChange('')}
-                  className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[#087BFF]/10 border border-[#087BFF]/25 text-[#071A3D] font-medium"
+                  className="inline-flex items-center gap-1 min-h-[32px] px-2.5 py-1 rounded-lg bg-[#087BFF]/10 border border-[#087BFF]/25 text-[#071A3D] font-medium"
                 >
                   <Search className="w-3 h-3 text-[#087BFF]" />
                   <span>&ldquo;{searchQuery.trim()}&rdquo;</span>
@@ -844,7 +938,7 @@ export const BestSellingSection: React.FC<BestSellingSectionProps> = ({
                 <button
                   type="button"
                   onClick={() => onSelectCategory('all')}
-                  className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white border border-slate-200 text-[#071A3D] font-medium"
+                  className="inline-flex items-center gap-1 min-h-[32px] px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-[#071A3D] font-medium"
                 >
                   <span>{activeCategoryName}</span>
                   <X className="w-3 h-3 text-[#64748B]" />
@@ -854,7 +948,7 @@ export const BestSellingSection: React.FC<BestSellingSectionProps> = ({
                 <button
                   type="button"
                   onClick={() => onAvailabilityChange('all')}
-                  className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white border border-slate-200 text-[#071A3D] font-medium capitalize"
+                  className="inline-flex items-center gap-1 min-h-[32px] px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-[#071A3D] font-medium capitalize"
                 >
                   <span>{availabilityFilter.replace('-', ' ')}</span>
                   <X className="w-3 h-3 text-[#64748B]" />
@@ -863,7 +957,7 @@ export const BestSellingSection: React.FC<BestSellingSectionProps> = ({
               <button
                 type="button"
                 onClick={handleResetAll}
-                className="inline-flex items-center gap-1 px-2 py-1 text-[#087BFF] font-semibold"
+                className="inline-flex items-center gap-1 min-h-[32px] px-2.5 py-1 text-[#087BFF] font-semibold"
               >
                 <RotateCcw className="w-3 h-3" />
                 <span>Reset</span>
@@ -1016,14 +1110,14 @@ export const BestSellingSection: React.FC<BestSellingSectionProps> = ({
                 { id: 'makers', label: 'Top Rated' },
               ] as const
             ).map((tab) => {
-              const active = discoveryTab === tab.id;
+              const active = activeDiscoveryTab === tab.id;
               return (
                 <button
                   key={tab.id}
                   type="button"
                   onClick={() => {
                     playTapSound();
-                    setDiscoveryTab(tab.id);
+                    updateDiscoveryTab(tab.id);
                   }}
                   className={`motion-pill px-4 py-2 rounded-xl border text-xs font-semibold transition-all duration-200 whitespace-nowrap shrink-0 ${
                     active
@@ -1162,7 +1256,7 @@ export const BestSellingSection: React.FC<BestSellingSectionProps> = ({
               </div>
             ) : viewMode === 'list' ? (
               <div
-                key={`list-${activeCategory}-${discoveryTab}-${sortBy}-${availabilityFilter}`}
+                key={`list-${activeCategory}-${activeDiscoveryTab}-${sortBy}-${availabilityFilter}`}
                 className="animate-view-swap space-y-4"
               >
                 {paginatedProducts.map((product, idx) => (
@@ -1195,7 +1289,7 @@ export const BestSellingSection: React.FC<BestSellingSectionProps> = ({
               </div>
             ) : (
               <div
-                key={`grid-${activeCategory}-${discoveryTab}-${sortBy}-${availabilityFilter}`}
+                key={`grid-${activeCategory}-${activeDiscoveryTab}-${sortBy}-${availabilityFilter}`}
                 className="animate-view-swap grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-2.5 sm:gap-5"
               >
                 {paginatedProducts.map((product, idx) => (
@@ -1292,7 +1386,7 @@ export const BestSellingSection: React.FC<BestSellingSectionProps> = ({
                 type="button"
                 onClick={() => setMobileFiltersOpen(false)}
                 aria-label="Close filters"
-                className="p-1.5 rounded-lg text-[#475569] hover:text-[#071A3D] hover:bg-slate-100 transition-colors"
+                className="w-9 h-9 rounded-lg inline-flex items-center justify-center text-[#475569] hover:text-[#071A3D] hover:bg-slate-100 transition-colors"
               >
                 <X className="w-5 h-5" />
               </button>

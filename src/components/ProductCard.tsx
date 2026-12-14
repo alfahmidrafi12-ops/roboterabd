@@ -253,21 +253,21 @@ export const ProductCard: React.FC<ProductCardProps> = React.memo(({
   const renderCornerBadge = () => {
     if (isOutOfStock) {
       return (
-        <span className="pointer-events-none absolute top-3 right-3 z-10 px-2 py-0.5 rounded-full bg-red-600 text-white text-[9.5px] sm:text-[10px] font-bold tracking-wide shadow-xs">
+        <span className="pointer-events-none absolute top-2.5 right-2.5 z-10 px-2 py-0.5 rounded-full bg-red-600 ring-2 ring-white text-white text-[9.5px] sm:text-[10px] font-bold tracking-wide shadow-sm">
           OUT OF STOCK
         </span>
       );
     }
     if (hasDiscount && discountPct && discountPct > 0) {
       return (
-        <span className="pointer-events-none absolute top-3 right-3 z-10 w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-[#FF7A00] text-white font-bold text-[10px] sm:text-[11px] flex items-center justify-center shadow-sm tabular-nums">
+        <span className="pointer-events-none absolute top-2.5 right-2.5 z-10 w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-gradient-to-br from-[#FF8A1E] via-[#FF7A00] to-[#E55B00] ring-2 ring-white text-white font-mono font-extrabold text-[10px] sm:text-[11px] leading-none tracking-tight flex items-center justify-center shadow-[0_6px_14px_-4px_rgba(234,88,12,0.55)] tabular-nums">
           -{discountPct}%
         </span>
       );
     }
     if (isLowStock) {
       return (
-        <span className="pointer-events-none absolute top-3 right-3 z-10 px-2 py-0.5 rounded-full bg-[#D97706] text-white text-[9.5px] sm:text-[10px] font-bold tracking-wide shadow-xs">
+        <span className="pointer-events-none absolute top-2.5 right-2.5 z-10 px-2 py-0.5 rounded-full bg-[#D97706] ring-2 ring-white text-white text-[9.5px] sm:text-[10px] font-bold tracking-wide shadow-sm">
           LOW STOCK
         </span>
       );

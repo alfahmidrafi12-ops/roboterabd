@@ -1,12 +1,13 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Bot,
   Check,
   ExternalLink,
   Eye,
   Mic,
   MicOff,
   Minus,
+  Monitor,
+  MonitorOff,
   Package,
   RefreshCw,
   ShoppingBag,
@@ -15,18 +16,30 @@ import {
   Volume2,
   VolumeX,
   X,
+  Bot,
 } from 'lucide-react';
 import {
-  askBengaliAiAssistant,
+  askVoiceTurnMultimodal,
   buildLiveCatalogPayload,
   decode24kPcmBase64ToFloat32,
   downsampleFloat32To16kPcmBase64,
+  getCachedGreetingAudioUrl,
+  prewarmAiGreetingCache,
+  saveCachedGreetingAudioUrl,
+  STATIC_GREETING_TEXT,
   synthesizeBanglaSpeech,
-  transcribeVoiceQuery,
+  synthesizeBanglaSpeechStreaming,
   AiChatHistoryTurn,
 } from '../lib/aiAssistant';
+import {
+  captureViewportPreviewJpegBase64,
+  LiveScreenState,
+} from '../lib/screenContext';
 import { playTapSound } from '../lib/sound';
 import { AddToCartResult, Product } from '../types/store';
+
+const TRANSPORT_CACHE_KEY = 'robotera_voice_transport';
+const SCREEN_VISION_PREF_KEY = 'robotera_ai_screen_vision_v1';
 
 const ANIME_BOT_AVATAR_SRC = '/src/assets/images/anime_robotics_bot_1796983743671.jpg';
 
@@ -82,6 +95,7 @@ export type VoiceWebAction =
   | { action: 'close_modal' }
   | { action: 'open_wishlist' }
   | { action: 'open_offers' }
+  | { action: 'spin_wheel' }
   | { action: 'open_tracking'; orderId?: string }
   | { action: 'open_compare' }
   | { action: 'open_auth' }
@@ -90,6 +104,14 @@ export type VoiceWebAction =
   | { action: 'scroll_page'; direction?: string; target?: string; amount?: string }
   | { action: 'navigate_section'; target?: string }
   | { action: 'filter_category'; target?: string }
+  | { action: 'sort_catalog'; target?: string }
+  | { action: 'filter_availability'; target?: string }
+  | { action: 'select_discovery_tab'; target?: string }
+  | { action: 'select_product_variant'; variant?: string }
+  | { action: 'set_product_qty'; quantity?: number }
+  | { action: 'set_product_tab'; target?: string }
+  | { action: 'select_product_option'; variant?: string; quantity?: number; target?: string }
+  | { action: 'open_guide'; target?: string }
   | { action: 'search_store'; searchQuery?: string }
   | { action: 'minimize_assistant' };
 
@@ -109,6 +131,7 @@ interface AnimeAiBotProps {
   activeProductId?: string;
   cartSummary?: LiveCartSummaryPayload;
   storeInfo?: LivePublicStoreInfoPayload;
+  screenContext?: LiveScreenState;
   onToggle: () => void;
   onClose: () => void;
   onAddToCart: (product: Product, qty: number, selectedVariant?: string) => AddToCartResult;
@@ -147,6 +170,7 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
   activeProductId,
   cartSummary,
   storeInfo,
+  screenContext,
   onToggle,
   onClose,
   onAddToCart,
@@ -159,6 +183,15 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
   const [micPromptStalled, setMicPromptStalled] = useState(false);
   const [micMuted, setMicMuted] = useState(false);
   const [speakerMuted, setSpeakerMuted] = useState(false);
+  const [screenVisionEnabled, setScreenVisionEnabled] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return true;
+    try {
+      const saved = localStorage.getItem(SCREEN_VISION_PREF_KEY);
+      return saved === null ? true : saved !== '0';
+    } catch {
+      return true;
+    }
+  });
   const [aiSpeaking, setAiSpeaking] = useState(false);
   const [searchingUi, setSearchingUi] = useState(false);
   const [micDeniedInFrame, setMicDeniedInFrame] = useState(false);
@@ -190,6 +223,7 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
   const silentGainRef = useRef<GainNode | null>(null);
   const activeOutputSourcesRef = useRef<Set<AudioBufferSourceNode>>(new Set());
   const httpAudioElRef = useRef<HTMLAudioElement | null>(null);
+  const httpTurnAbortRef = useRef<AbortController | null>(null);
   const httpHistoryRef = useRef<AiChatHistoryTurn[]>([]);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const recordedChunksRef = useRef<Blob[]>([]);
@@ -208,10 +242,12 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
   const lastAudioProcAtRef = useRef(0);
   const micMutedRef = useRef(false);
   const speakerMutedRef = useRef(false);
+  const screenVisionEnabledRef = useRef(screenVisionEnabled);
   const productsRef = useRef<Product[]>(products);
   const activeProductIdRef = useRef<string | undefined>(activeProductId);
   const cartSummaryRef = useRef<LiveCartSummaryPayload | undefined>(cartSummary);
   const storeInfoRef = useRef<LivePublicStoreInfoPayload | undefined>(storeInfo);
+  const screenContextRef = useRef<LiveScreenState | undefined>(screenContext);
   const onWebActionRef = useRef(onWebAction);
   const onCloseRef = useRef(onClose);
 
@@ -219,6 +255,7 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
   activeProductIdRef.current = activeProductId;
   cartSummaryRef.current = cartSummary;
   storeInfoRef.current = storeInfo;
+  screenContextRef.current = screenContext;
   onWebActionRef.current = onWebAction;
   onCloseRef.current = onClose;
 
@@ -229,6 +266,39 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
   useEffect(() => {
     speakerMutedRef.current = speakerMuted;
   }, [speakerMuted]);
+
+  useEffect(() => {
+    screenVisionEnabledRef.current = screenVisionEnabled;
+    if (typeof window !== 'undefined') {
+      try {
+        localStorage.setItem(SCREEN_VISION_PREF_KEY, screenVisionEnabled ? '1' : '0');
+      } catch {
+        // Ignore storage errors
+      }
+    }
+  }, [screenVisionEnabled]);
+
+  // Silent serverless transport detection + greeting audio pre-cache after idle paint
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const timer = window.setTimeout(() => {
+      void fetch('/api/health', { cache: 'no-store' })
+        .then(async (res) => {
+          if (!res.ok) return;
+          const data = (await res.json().catch(() => null)) as { mode?: string } | null;
+          if (data?.mode === 'serverless') {
+            try {
+              sessionStorage.setItem(TRANSPORT_CACHE_KEY, 'serverless');
+            } catch {
+              // Ignore
+            }
+            void prewarmAiGreetingCache();
+          }
+        })
+        .catch(() => {});
+    }, 2400);
+    return () => window.clearTimeout(timer);
+  }, []);
 
   // Cycle short launcher bubbles only when closed
   useEffect(() => {
@@ -260,6 +330,7 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
           activeProductId: activeProductId || '',
           cartSummary: cartSummaryRef.current,
           storeInfo: storeInfoRef.current,
+          screenContext: screenContextRef.current,
         })
       );
     }
@@ -278,7 +349,52 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
     }
   }, [isOpen, cartSummary]);
 
+  // Sync public screenContext + stream lightweight viewport frames to Live WS when Screen Vision is ON
+  useEffect(() => {
+    if (!isOpen) return;
+    const ws = wsRef.current;
+    if (!ws || ws.readyState !== WebSocket.OPEN) return;
+
+    if (screenContext) {
+      ws.send(JSON.stringify({ type: 'screen_context', screenContext }));
+    }
+    if (!screenVisionEnabled || voiceTransportRef.current !== 'ws' || screenContext?.restricted) {
+      return;
+    }
+
+    const pushFrame = () => {
+      const activeWs = wsRef.current;
+      if (
+        !activeWs ||
+        activeWs.readyState !== WebSocket.OPEN ||
+        !screenVisionEnabledRef.current ||
+        screenContextRef.current?.restricted
+      ) {
+        return;
+      }
+      const jpeg = captureViewportPreviewJpegBase64(screenContextRef.current);
+      if (jpeg) {
+        activeWs.send(JSON.stringify({ type: 'video', data: jpeg }));
+      }
+    };
+
+    const initialTimer = window.setTimeout(pushFrame, 120);
+    const intervalId = window.setInterval(pushFrame, 4000);
+    return () => {
+      window.clearTimeout(initialTimer);
+      window.clearInterval(intervalId);
+    };
+  }, [isOpen, connState, screenVisionEnabled, screenContext]);
+
   const stopQueuedPlayback = () => {
+    if (httpTurnAbortRef.current) {
+      try {
+        httpTurnAbortRef.current.abort();
+      } catch {
+        // Ignore abort errors
+      }
+      httpTurnAbortRef.current = null;
+    }
     if (httpAudioElRef.current) {
       try {
         httpAudioElRef.current.pause();
@@ -567,13 +683,15 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
     }
   };
 
-  const schedulePcmAudioChunk = (base64Pcm: string) => {
+  const schedulePcmAudioChunk = (base64Pcm: string, expectedNonce?: number) => {
     if (speakerMutedRef.current) return;
+    if (typeof expectedNonce === 'number' && sessionNonceRef.current !== expectedNonce) return;
     const ctx = ensureOutputAudioContext();
     if (!ctx) return;
 
     audioScheduleChainRef.current = audioScheduleChainRef.current.then(async () => {
       if (speakerMutedRef.current || !sessionActiveRef.current) return;
+      if (typeof expectedNonce === 'number' && sessionNonceRef.current !== expectedNonce) return;
       try {
         if (ctx.state === 'suspended') {
           await ctx.resume().catch(() => {});
@@ -817,24 +935,36 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
                   const duration = Date.now() - speechStartAtRef.current;
                   if (
                     chunks.length === 0 ||
-                    duration < 380 ||
+                    duration < 340 ||
                     sessionNonceRef.current !== targetNonce ||
                     !sessionActiveRef.current
                   ) {
                     return;
                   }
                   const blob = new Blob(chunks, { type: mimeType });
-                  if (blob.size < 1200) return;
+                  if (blob.size < 1000) return;
                   void handleHttpVoiceTurn(blob, mimeType, targetNonce);
                 };
                 recorder.start();
               } catch {
                 speechActiveRef.current = false;
               }
+            } else if (
+              speechActiveRef.current &&
+              now - speechStartAtRef.current > 12_000 &&
+              mediaRecorderRef.current &&
+              mediaRecorderRef.current.state === 'recording'
+            ) {
+              speechActiveRef.current = false;
+              try {
+                mediaRecorderRef.current.stop();
+              } catch {
+                // Ignore stop error
+              }
             }
           } else if (
             speechActiveRef.current &&
-            now - lastVoiceDetectedAtRef.current > 1050 &&
+            now - lastVoiceDetectedAtRef.current > 580 &&
             mediaRecorderRef.current &&
             mediaRecorderRef.current.state === 'recording'
           ) {
@@ -907,7 +1037,9 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
 
   const dispatchHttpWebAction = (raw: Record<string, unknown>) => {
     const action = typeof raw.action === 'string' ? raw.action : '';
-    if (!action) return;
+    if (!action || action.toLowerCase().includes('admin')) return;
+    const rawTarget = typeof raw.target === 'string' ? raw.target : '';
+    if (rawTarget.toLowerCase().includes('admin')) return;
 
     if (action === 'minimize_assistant') {
       pendingMinimizeRef.current = true;
@@ -968,10 +1100,41 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
         action: 'scroll_page',
         direction: typeof raw.direction === 'string' ? raw.direction : undefined,
         target: typeof raw.target === 'string' ? raw.target : undefined,
+        amount: typeof raw.amount === 'string' ? raw.amount : undefined,
       });
-    } else if (action === 'navigate_section' || action === 'filter_category') {
+    } else if (
+      action === 'navigate_section' ||
+      action === 'filter_category' ||
+      action === 'sort_catalog' ||
+      action === 'filter_availability' ||
+      action === 'select_discovery_tab' ||
+      action === 'set_product_tab' ||
+      action === 'open_guide'
+    ) {
       onWebActionRef.current?.({
         action,
+        target: typeof raw.target === 'string' ? raw.target : undefined,
+      });
+    } else if (action === 'select_product_variant') {
+      onWebActionRef.current?.({
+        action: 'select_product_variant',
+        variant:
+          typeof raw.variant === 'string'
+            ? raw.variant
+            : typeof raw.target === 'string'
+            ? raw.target
+            : undefined,
+      });
+    } else if (action === 'set_product_qty') {
+      onWebActionRef.current?.({
+        action: 'set_product_qty',
+        quantity: Number(raw.quantity || 1),
+      });
+    } else if (action === 'select_product_option') {
+      onWebActionRef.current?.({
+        action: 'select_product_option',
+        variant: typeof raw.variant === 'string' ? raw.variant : undefined,
+        quantity: typeof raw.quantity === 'number' ? raw.quantity : undefined,
         target: typeof raw.target === 'string' ? raw.target : undefined,
       });
     } else if (action === 'search_store') {
@@ -985,6 +1148,7 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
       action === 'close_modal' ||
       action === 'open_wishlist' ||
       action === 'open_offers' ||
+      action === 'spin_wheel' ||
       action === 'open_compare' ||
       action === 'open_auth' ||
       action === 'open_whatsapp'
@@ -997,25 +1161,41 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
     if (httpProcessingRef.current || sessionNonceRef.current !== targetNonce || !sessionActiveRef.current) {
       return;
     }
+    if (httpTurnAbortRef.current) {
+      try {
+        httpTurnAbortRef.current.abort();
+      } catch {
+        // Ignore
+      }
+    }
+    const controller = new AbortController();
+    httpTurnAbortRef.current = controller;
     httpProcessingRef.current = true;
     setSearchingUi(true);
 
     try {
-      const transcript = await transcribeVoiceQuery(audioBlob, mimeType);
-      if (sessionNonceRef.current !== targetNonce || !sessionActiveRef.current) return;
+      const screenSnapshot =
+        screenVisionEnabledRef.current && !screenContextRef.current?.restricted
+          ? captureViewportPreviewJpegBase64(screenContextRef.current)
+          : null;
 
-      const reply = await askBengaliAiAssistant({
-        message: transcript,
+      const reply = await askVoiceTurnMultimodal({
+        audioBlob,
+        mimeType,
         history: httpHistoryRef.current,
         products: productsRef.current,
         activeProductId: activeProductIdRef.current,
         cartSummary: cartSummaryRef.current,
+        storeInfo: storeInfoRef.current,
+        screenContext: screenContextRef.current,
+        screenImageBase64: screenSnapshot,
+        signal: controller.signal,
       });
       if (sessionNonceRef.current !== targetNonce || !sessionActiveRef.current) return;
 
       httpHistoryRef.current = [
-        ...httpHistoryRef.current.slice(-8),
-        { role: 'user', text: transcript },
+        ...httpHistoryRef.current.slice(-6),
+        { role: 'user', text: reply.userTranscript || '[voice]' },
         { role: 'model', text: reply.replyBangla },
       ];
 
@@ -1032,10 +1212,18 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
       setSearchingUi(false);
 
       if (!speakerMutedRef.current) {
-        const audioDataUrl = await synthesizeBanglaSpeech(reply.spokenBangla || reply.replyBangla);
-        await playHttpDataAudioUrl(audioDataUrl, targetNonce);
+        const spokenText = reply.spokenBangla || reply.replyBangla;
+        await synthesizeBanglaSpeechStreaming(
+          spokenText,
+          (pcmB64) => schedulePcmAudioChunk(pcmB64, targetNonce),
+          (fallbackUrl) => {
+            void playHttpDataAudioUrl(fallbackUrl, targetNonce);
+          },
+          controller.signal
+        );
       }
     } catch (err: unknown) {
+      if ((err as { name?: string })?.name === 'AbortError') return;
       if (sessionNonceRef.current !== targetNonce || !sessionActiveRef.current) return;
       const errMsg = err instanceof Error ? err.message : '';
       if (errMsg.includes('GEMINI_API_KEY')) {
@@ -1043,6 +1231,9 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
         setConnState('error');
       }
     } finally {
+      if (httpTurnAbortRef.current === controller) {
+        httpTurnAbortRef.current = null;
+      }
       if (sessionNonceRef.current === targetNonce) {
         setSearchingUi(false);
         httpProcessingRef.current = false;
@@ -1050,22 +1241,38 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
     }
   };
 
-  const activateHttpVoiceFallback = async (targetNonce: number, skipGreet: boolean) => {
+  const activateHttpVoiceFallback = async (
+    targetNonce: number,
+    skipGreet: boolean,
+    skipHealthCheck = false
+  ) => {
     if (sessionNonceRef.current !== targetNonce || !sessionActiveRef.current) return;
 
     try {
-      const healthRes = await fetch('/api/health', { cache: 'no-store' });
-      const contentType = healthRes.headers.get('content-type') || '';
-      if (!healthRes.ok || !contentType.includes('application/json')) {
-        setConnErrorHint('Voice server offline');
-        setConnState('error');
-        return;
-      }
-      const healthData = (await healthRes.json().catch(() => null)) as { ok?: boolean } | null;
-      if (!healthData?.ok) {
-        setConnErrorHint('Voice server offline');
-        setConnState('error');
-        return;
+      if (!skipHealthCheck) {
+        const healthRes = await fetch('/api/health', { cache: 'no-store' });
+        const contentType = healthRes.headers.get('content-type') || '';
+        if (!healthRes.ok || !contentType.includes('application/json')) {
+          setConnErrorHint('Voice server offline');
+          setConnState('error');
+          return;
+        }
+        const healthData = (await healthRes.json().catch(() => null)) as {
+          ok?: boolean;
+          mode?: string;
+        } | null;
+        if (!healthData?.ok) {
+          setConnErrorHint('Voice server offline');
+          setConnState('error');
+          return;
+        }
+        if (healthData.mode === 'serverless') {
+          try {
+            sessionStorage.setItem(TRANSPORT_CACHE_KEY, 'serverless');
+          } catch {
+            // Ignore
+          }
+        }
       }
 
       if (sessionNonceRef.current !== targetNonce || !sessionActiveRef.current) return;
@@ -1075,17 +1282,35 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
 
       if (!skipGreet && !greetSentRef.current && !speakerMutedRef.current) {
         greetSentRef.current = true;
-        greetHoldUntilRef.current = Date.now() + 900;
+        greetHoldUntilRef.current = Date.now() + 700;
         try {
-          const greetingAudioUrl = await synthesizeBanglaSpeech(
-            'আসসালামু আলাইকুম ভাই! আমি রোবটেরা ভাই, বলুন কোন পার্টস লাগবে বা কীভাবে সাহায্য করব?'
-          );
-          await playHttpDataAudioUrl(greetingAudioUrl, targetNonce);
+          const cachedGreeting = getCachedGreetingAudioUrl();
+          if (cachedGreeting) {
+            await playHttpDataAudioUrl(cachedGreeting, targetNonce);
+          } else {
+            await synthesizeBanglaSpeechStreaming(
+              STATIC_GREETING_TEXT,
+              (pcmB64) => schedulePcmAudioChunk(pcmB64, targetNonce),
+              (fallbackUrl) => {
+                saveCachedGreetingAudioUrl(fallbackUrl);
+                void playHttpDataAudioUrl(fallbackUrl, targetNonce);
+              }
+            );
+            void prewarmAiGreetingCache();
+          }
         } catch (ttsErr: unknown) {
           const msg = ttsErr instanceof Error ? ttsErr.message : '';
           if (msg.includes('GEMINI_API_KEY')) {
             setConnErrorHint('API key missing');
             setConnState('error');
+          } else {
+            try {
+              const wavUrl = await synthesizeBanglaSpeech(STATIC_GREETING_TEXT);
+              saveCachedGreetingAudioUrl(wavUrl);
+              await playHttpDataAudioUrl(wavUrl, targetNonce);
+            } catch {
+              // Ignore fallback error
+            }
           }
         }
       }
@@ -1146,6 +1371,18 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
         });
     }
 
+    // Fast path: if already known to be serverless (Vercel/Google), skip WebSocket entirely with 0ms wait
+    let knownServerless = false;
+    try {
+      knownServerless = sessionStorage.getItem(TRANSPORT_CACHE_KEY) === 'serverless';
+    } catch {
+      knownServerless = false;
+    }
+    if (knownServerless) {
+      void activateHttpVoiceFallback(myNonce, Boolean(options?.skipGreet), true);
+      return;
+    }
+
     const wsProtocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
     const ws = new WebSocket(`${wsProtocol}//${window.location.host}/api/live-voice`);
     wsRef.current = ws;
@@ -1153,9 +1390,10 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
     let sessionReady = false;
     let handedOffToHttp = false;
 
-    const firstConnectTimer = window.setTimeout(() => {
+    const handoffToHttp = (skipHealth = false) => {
       if (sessionNonceRef.current !== myNonce || sessionReady || handedOffToHttp) return;
       handedOffToHttp = true;
+      window.clearTimeout(firstConnectTimer);
       try {
         ws.onopen = null;
         ws.onmessage = null;
@@ -1168,8 +1406,28 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
       if (wsRef.current === ws) {
         wsRef.current = null;
       }
-      void activateHttpVoiceFallback(myNonce, Boolean(options?.skipGreet));
-    }, 3400);
+      void activateHttpVoiceFallback(myNonce, Boolean(options?.skipGreet), skipHealth);
+    };
+
+    // Race /api/health in parallel with WS so Vercel serverless fails over in ~100ms instead of waiting for WS timeout
+    void fetch('/api/health', { cache: 'no-store' })
+      .then(async (res) => {
+        if (!res.ok || sessionNonceRef.current !== myNonce || sessionReady || handedOffToHttp) return;
+        const data = (await res.json().catch(() => null)) as { ok?: boolean; mode?: string } | null;
+        if (data?.ok && data.mode === 'serverless') {
+          try {
+            sessionStorage.setItem(TRANSPORT_CACHE_KEY, 'serverless');
+          } catch {
+            // Ignore
+          }
+          handoffToHttp(true);
+        }
+      })
+      .catch(() => {});
+
+    const firstConnectTimer = window.setTimeout(() => {
+      handoffToHttp(false);
+    }, 1800);
 
     ws.onopen = () => {
       if (sessionNonceRef.current !== myNonce || handedOffToHttp) {
@@ -1183,6 +1441,7 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
           activeProductId: activeProductIdRef.current || '',
           cartSummary: cartSummaryRef.current,
           storeInfo: storeInfoRef.current,
+          screenContext: screenContextRef.current,
         })
       );
     };
@@ -1199,6 +1458,7 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
           productId?: string;
           productName?: string;
           quantity?: number;
+          variant?: string;
           target?: string;
           direction?: string;
           amount?: string;
@@ -1229,7 +1489,7 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
           }
         } else if (msg.type === 'audio' && typeof msg.data === 'string') {
           setSearchingUi(false);
-          schedulePcmAudioChunk(msg.data);
+          schedulePcmAudioChunk(msg.data, myNonce);
         } else if (msg.type === 'interrupted') {
           stopQueuedPlayback();
         } else if (msg.type === 'turn_complete') {
@@ -1249,6 +1509,9 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
             setShownProductIds(incomingIds.slice(0, 4));
           }
         } else if (msg.type === 'web_action' && typeof msg.action === 'string') {
+          if (msg.action.toLowerCase().includes('admin') || (msg.target || '').toLowerCase().includes('admin')) {
+            return;
+          }
           if (msg.action === 'open_product' && msg.productId) {
             onWebActionRef.current?.({
               action: 'open_product',
@@ -1319,13 +1582,28 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
             msg.action === 'close_modal' ||
             msg.action === 'open_wishlist' ||
             msg.action === 'open_offers' ||
+            msg.action === 'spin_wheel' ||
             msg.action === 'open_compare' ||
             msg.action === 'open_auth' ||
             msg.action === 'open_whatsapp'
           ) {
             onWebActionRef.current?.({ action: msg.action });
-          } else if (msg.action === 'navigate_section' || msg.action === 'filter_category') {
+          } else if (
+            msg.action === 'navigate_section' ||
+            msg.action === 'filter_category' ||
+            msg.action === 'sort_catalog' ||
+            msg.action === 'filter_availability' ||
+            msg.action === 'select_discovery_tab' ||
+            msg.action === 'open_guide'
+          ) {
             onWebActionRef.current?.({ action: msg.action, target: msg.target });
+          } else if (msg.action === 'select_product_option') {
+            onWebActionRef.current?.({
+              action: 'select_product_option',
+              variant: msg.variant,
+              quantity: msg.quantity,
+              target: msg.target,
+            });
           } else if (msg.action === 'search_store') {
             onWebActionRef.current?.({ action: 'search_store', searchQuery: msg.searchQuery });
           } else if (msg.action === 'minimize_assistant') {
@@ -1359,6 +1637,7 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
                     activeProductId: activeProductIdRef.current || '',
                     cartSummary: cartSummaryRef.current,
                     storeInfo: storeInfoRef.current,
+                    screenContext: screenContextRef.current,
                   })
                 );
               }
@@ -1877,6 +2156,37 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
                     <MicOff className="w-4 h-4" />
                   ) : (
                     <Mic className="w-4 h-4" />
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    playTapSound();
+                    setScreenVisionEnabled((prev) => !prev);
+                  }}
+                  aria-label={
+                    screenVisionEnabled ? 'Disable screen vision' : 'Enable screen vision'
+                  }
+                  title={
+                    screenContext?.restricted
+                      ? 'Admin screen hidden'
+                      : screenVisionEnabled
+                      ? 'Screen Vision On'
+                      : 'Screen Vision Off'
+                  }
+                  className={`w-8 h-8 rounded-full flex items-center justify-center transition-colors ${
+                    screenContext?.restricted
+                      ? 'bg-red-500/20 text-red-300'
+                      : screenVisionEnabled
+                      ? 'bg-[#38BDF8]/20 text-[#38BDF8] hover:bg-[#38BDF8]/30'
+                      : 'bg-white/10 text-slate-400 hover:text-white'
+                  }`}
+                >
+                  {screenVisionEnabled && !screenContext?.restricted ? (
+                    <Monitor className="w-4 h-4" />
+                  ) : (
+                    <MonitorOff className="w-4 h-4" />
                   )}
                 </button>
 

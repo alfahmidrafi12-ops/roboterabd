@@ -3,7 +3,7 @@ import { User } from 'firebase/auth';
 import { AlertTriangle, BellRing, CheckCircle2, MapPin, X } from 'lucide-react';
 import { AnimatedCartIcon } from './components/AnimatedCartIcon';
 import { ArchitecturalSideRails } from './components/ArchitecturalSideRails';
-import { BestSellingSection } from './components/BestSellingSection';
+import { BestSellingSection, type DiscoveryTab } from './components/BestSellingSection';
 import { BlogSection } from './components/BlogSection';
 import { BrandPartnersStrip } from './components/BrandPartnersStrip';
 import { CategoryCarousel } from './components/CategoryCarousel';
@@ -24,7 +24,9 @@ import {
   VoiceWebAction,
 } from './components/AnimeAiBot';
 import type { VoiceCheckoutRequest } from './components/CartDrawer';
+import type { ProductModalVoiceCommand } from './components/ProductModal';
 import { WhatsAppButton } from './components/WhatsAppButton';
+import type { LiveScreenState } from './lib/screenContext';
 import { acquireBodyScrollLock } from './utils/scrollLock';
 
 const CHUNK_RETRY_GUARD_KEY = 'robotera_chunk_retry_at';
@@ -337,12 +339,17 @@ export default function App() {
   const [availabilityFilter, setAvailabilityFilter] = useState<AvailabilityFilter>('all');
   const [compatibleMcus, setCompatibleMcus] = useState<McuCompatibilityId[]>([]);
   const [sortBy, setSortBy] = useState<SortOption>('featured');
+  const [discoveryTab, setDiscoveryTab] = useState<DiscoveryTab>('all');
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [cartOpen, setCartOpen] = useState(false);
   const [cartEverOpened, setCartEverOpened] = useState(false);
   const [startInCheckout, setStartInCheckout] = useState(false);
   const [voiceCheckoutRequest, setVoiceCheckoutRequest] = useState<VoiceCheckoutRequest | null>(null);
   const voiceCheckoutSeqRef = useRef(0);
+  const [voiceSpinSeq, setVoiceSpinSeq] = useState(0);
+  const [voiceProductCmd, setVoiceProductCmd] = useState<ProductModalVoiceCommand | null>(null);
+  const voiceProductCmdSeqRef = useRef(0);
+  const [scrollYPos, setScrollYPos] = useState(0);
   const [wishlistOpen, setWishlistOpen] = useState(false);
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const [activeGuide, setActiveGuide] = useState<BlogPost | null>(null);
@@ -478,6 +485,33 @@ export default function App() {
     }
     const timer = window.setTimeout(prefetch, 1400);
     return () => window.clearTimeout(timer);
+  }, []);
+
+  // Track throttled viewport scroll depth for non-admin AI screen awareness
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    let lastUpdated = 0;
+    let timer: number | null = null;
+    const updateScroll = () => {
+      lastUpdated = Date.now();
+      setScrollYPos(Math.round(window.scrollY || 0));
+    };
+    const onScroll = () => {
+      const now = Date.now();
+      if (now - lastUpdated >= 400) {
+        updateScroll();
+      } else if (timer === null) {
+        timer = window.setTimeout(() => {
+          timer = null;
+          updateScroll();
+        }, 400);
+      }
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      if (timer !== null) window.clearTimeout(timer);
+    };
   }, []);
 
   // Side-by-side product comparison state (max 3 products)
@@ -2058,6 +2092,91 @@ export default function App() {
     };
   }, [siteSettings.heroDispatchText, categories, appliedCoupon]);
 
+  const liveScreenContext = useMemo<LiveScreenState>(() => {
+    const isAdminRoute =
+      typeof window !== 'undefined' &&
+      (window.location.hash === '#admin' ||
+        new URLSearchParams(window.location.search).get('admin') === '1' ||
+        window.location.pathname === '/admin' ||
+        window.location.pathname.startsWith('/admin/'));
+
+    if (adminOpen || isAdminRoute) {
+      return {
+        restricted: true,
+        activePage: 'shop',
+        activeCategory: 'all',
+        searchQuery: '',
+        sortBy: 'featured',
+        availabilityFilter: 'all',
+        discoveryTab: 'all',
+        scrollY: 0,
+        openModal: 'admin',
+        cartCount: 0,
+      };
+    }
+
+    const openModal: LiveScreenState['openModal'] = authModalOpen
+      ? 'auth'
+      : cartOpen
+      ? startInCheckout
+        ? 'checkout'
+        : 'cart'
+      : selectedProduct
+      ? 'product'
+      : wishlistOpen
+      ? 'wishlist'
+      : compareModalOpen
+      ? 'compare'
+      : activeGuide
+      ? 'guide'
+      : sidebarOpen
+      ? 'sidebar'
+      : 'none';
+
+    return {
+      restricted: false,
+      activePage,
+      activeCategory,
+      searchQuery,
+      sortBy,
+      availabilityFilter,
+      discoveryTab,
+      scrollY: scrollYPos,
+      openModal,
+      selectedProduct: selectedProduct
+        ? {
+            id: selectedProduct.id,
+            name: selectedProduct.name,
+            price: selectedProduct.price,
+            stock: selectedProduct.stock,
+            variants: selectedProduct.variants,
+          }
+        : undefined,
+      activeGuideTitle: activeGuide?.title,
+      appliedCoupon,
+      cartCount: totalCartCount,
+    };
+  }, [
+    adminOpen,
+    authModalOpen,
+    cartOpen,
+    startInCheckout,
+    selectedProduct,
+    wishlistOpen,
+    compareModalOpen,
+    activeGuide,
+    sidebarOpen,
+    activePage,
+    activeCategory,
+    searchQuery,
+    sortBy,
+    availabilityFilter,
+    discoveryTab,
+    scrollYPos,
+    appliedCoupon,
+    totalCartCount,
+  ]);
+
   // Dynamic Google SEO Metadata, Canonical Links & Schema.org JSON-LD Synchronization
   useEffect(() => {
     const pathname =
@@ -2149,7 +2268,7 @@ export default function App() {
 
   return (
     <div
-      className="min-h-screen flex flex-col bg-[#F4F6FA] text-[#071A3D] pb-[calc(5.5rem+env(safe-area-inset-bottom))] md:pb-0"
+      className="min-h-screen flex flex-col bg-[#F4F6FA] text-[#071A3D] pb-[calc(4.75rem+env(safe-area-inset-bottom))] md:pb-0"
     >
       <ArchitecturalSideRails />
 
@@ -2236,6 +2355,7 @@ export default function App() {
                 spinState={spinState}
                 spinVouchers={spinVouchers}
                 appliedCoupon={appliedCoupon}
+                voiceSpinSeq={voiceSpinSeq}
                 onBack={() => scrollToSection()}
                 onOpenAuth={() => setAuthModalOpen(true)}
                 onApplyCouponAndOpenCart={(code) => {
@@ -2300,7 +2420,7 @@ export default function App() {
                     gpsSnapshot.state !== 'granted' &&
                     gpsSnapshot.state !== 'unsupported' && (
                       <div className="bg-[#0B162C] text-[#E6EEFF] border-b border-[#1E3A6E]/60">
-                        <div className="w-full max-w-[1440px] mx-auto px-5 sm:px-8 lg:px-12 py-2.5 flex flex-wrap items-center justify-between gap-2.5 text-xs">
+                        <div className="w-full max-w-[1440px] mx-auto px-3.5 sm:px-8 lg:px-12 py-2 sm:py-2.5 flex flex-wrap items-center justify-between gap-2 text-[11.5px] sm:text-xs">
                           <div className="flex items-center gap-2 min-w-0">
                             <MapPin className="w-3.5 h-3.5 text-[#00C8FF] shrink-0" />
                             <span className="leading-snug">
@@ -2414,6 +2534,8 @@ export default function App() {
                 onMaxPriceChange={setMaxPrice}
                 onAvailabilityChange={setAvailabilityFilter}
                 onSortChange={setSortBy}
+                discoveryTab={discoveryTab}
+                onDiscoveryTabChange={setDiscoveryTab}
                 onClearFilters={handleClearFilters}
                 onToggleWishlist={handleToggleWishlist}
                 onToggleCompare={handleToggleCompare}
@@ -2640,6 +2762,7 @@ export default function App() {
               browserNotifCapability={browserNotifCapability}
               browserRestockEnabled={browserRestockEnabled}
               zIndexClass={compareModalOpen ? 'z-[60]' : 'z-50'}
+              voiceCommand={voiceProductCmd}
               onClose={closeProductDetail}
               onToggleWishlist={handleToggleWishlist}
               onAddToCart={handleAddToCart}
@@ -2868,7 +2991,7 @@ export default function App() {
       {(restockNotice || priceDropNotice || browserAlertOfferProduct || toastProduct) && !cartOpen && (
         <div
           aria-live="polite"
-          className="fixed bottom-[calc(8.35rem+env(safe-area-inset-bottom))] md:bottom-6 left-3 right-3 sm:right-auto sm:left-6 z-40 sm:w-[390px] flex flex-col gap-2 pointer-events-none"
+          className="fixed bottom-[calc(4.4rem+env(safe-area-inset-bottom))] md:bottom-6 left-3 right-[4.5rem] sm:right-auto sm:left-6 z-40 sm:w-[390px] flex flex-col gap-2 pointer-events-none"
         >
           {browserAlertOfferProduct && (
             <div
@@ -3093,6 +3216,7 @@ export default function App() {
         activeProductId={selectedProduct?.id}
         cartSummary={liveCartSummary}
         storeInfo={livePublicStoreInfo}
+        screenContext={liveScreenContext}
         onToggle={() => setFloatingWidget((prev) => (prev === 'ai' ? 'none' : 'ai'))}
         onClose={() => setFloatingWidget((prev) => (prev === 'ai' ? 'none' : prev))}
         onAddToCart={handleAddToCart}
@@ -3223,6 +3347,22 @@ export default function App() {
             setWishlistOpen(false);
             setCompareModalOpen(false);
             openOffersPage();
+          } else if (cmd.action === 'spin_wheel') {
+            playTapSound();
+            closeProductDetail();
+            setCartOpen(false);
+            setWishlistOpen(false);
+            setCompareModalOpen(false);
+            setAuthModalOpen(false);
+            setSidebarOpen(false);
+            const alreadyOffers = activePage === 'offers';
+            if (!alreadyOffers) {
+              openOffersPage();
+            }
+            window.setTimeout(
+              () => setVoiceSpinSeq((prev) => prev + 1),
+              alreadyOffers ? 0 : 120
+            );
           } else if (cmd.action === 'open_tracking') {
             closeProductDetail();
             setCartOpen(false);
@@ -3304,11 +3444,126 @@ export default function App() {
               scrollToSection(!safeTarget || safeTarget === 'home' || safeTarget === 'top' ? undefined : safeTarget);
             }
           } else if (cmd.action === 'filter_category') {
+            if ((cmd.target || '').toLowerCase().includes('admin')) return;
             closeProductDetail();
             setCartOpen(false);
             setWishlistOpen(false);
             setCompareModalOpen(false);
             handleSelectCategory(cmd.target || 'all');
+          } else if (cmd.action === 'sort_catalog') {
+            playTapSound();
+            const raw = (cmd.target || '').trim().toLowerCase();
+            const resolvedSort: SortOption =
+              raw === 'price-asc' || raw.includes('low')
+                ? 'price-asc'
+                : raw === 'price-desc' || raw.includes('high')
+                ? 'price-desc'
+                : raw === 'popular'
+                ? 'popular'
+                : raw === 'newest' || raw.includes('new')
+                ? 'newest'
+                : 'featured';
+            setSortBy(resolvedSort);
+            closeProductDetail();
+            setCartOpen(false);
+            setWishlistOpen(false);
+            setCompareModalOpen(false);
+            if (activePage !== 'shop' || activeCategory !== 'all') {
+              scrollToSection('best-selling');
+            } else {
+              document.getElementById('best-selling')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }
+          } else if (cmd.action === 'filter_availability') {
+            playTapSound();
+            const raw = (cmd.target || '').trim().toLowerCase();
+            const resolvedAvail: AvailabilityFilter =
+              raw === 'in-stock' || raw.includes('in')
+                ? 'in-stock'
+                : raw === 'low-stock' || raw.includes('low')
+                ? 'low-stock'
+                : raw === 'out-of-stock' || raw.includes('out')
+                ? 'out-of-stock'
+                : 'all';
+            setAvailabilityFilter(resolvedAvail);
+            closeProductDetail();
+            setCartOpen(false);
+            setWishlistOpen(false);
+            setCompareModalOpen(false);
+            if (activePage !== 'shop' || activeCategory !== 'all') {
+              scrollToSection('best-selling');
+            } else {
+              document.getElementById('best-selling')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }
+          } else if (cmd.action === 'select_discovery_tab') {
+            playTapSound();
+            const raw = (cmd.target || '').trim().toLowerCase();
+            const resolvedTab: DiscoveryTab =
+              raw === 'best-sellers' || raw.includes('best')
+                ? 'best-sellers'
+                : raw === 'new-arrivals' || raw.includes('new')
+                ? 'new-arrivals'
+                : raw === 'makers' || raw.includes('top') || raw.includes('rated') || raw.includes('maker')
+                ? 'makers'
+                : 'all';
+            setDiscoveryTab(resolvedTab);
+            closeProductDetail();
+            setCartOpen(false);
+            setWishlistOpen(false);
+            setCompareModalOpen(false);
+            if (activePage !== 'shop' || activeCategory !== 'all') {
+              scrollToSection('best-selling');
+            } else {
+              document.getElementById('best-selling')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }
+          } else if (
+            cmd.action === 'select_product_variant' ||
+            cmd.action === 'set_product_qty' ||
+            cmd.action === 'set_product_tab' ||
+            cmd.action === 'select_product_option'
+          ) {
+            if (!selectedProduct) return;
+            playTapSound();
+            const rawTab = 'target' in cmd ? (cmd.target || '').trim().toLowerCase() : '';
+            const resolvedTab =
+              rawTab === 'specs' || rawTab === 'specifications'
+                ? 'specs'
+                : rawTab === 'datasheet' || rawTab === 'pinout'
+                ? 'datasheet'
+                : rawTab === 'reviews'
+                ? 'reviews'
+                : undefined;
+            voiceProductCmdSeqRef.current += 1;
+            setVoiceProductCmd({
+              seq: voiceProductCmdSeqRef.current,
+              variant: 'variant' in cmd ? cmd.variant : undefined,
+              quantity: 'quantity' in cmd ? cmd.quantity : undefined,
+              tab: resolvedTab,
+            });
+          } else if (cmd.action === 'open_guide') {
+            const needle = (cmd.target || '').trim().toLowerCase();
+            if (needle.includes('admin')) return;
+            playTapSound();
+            closeProductDetail();
+            setCartOpen(false);
+            setWishlistOpen(false);
+            setCompareModalOpen(false);
+            const matchedGuide =
+              (needle
+                ? BLOG_POSTS.find(
+                    (g) =>
+                      g.id.toLowerCase() === needle ||
+                      g.title.toLowerCase().includes(needle) ||
+                      g.category.toLowerCase().includes(needle)
+                  )
+                : null) ?? BLOG_POSTS[0];
+            if (matchedGuide) {
+              scrollToSection('lab-guides');
+              setDeepLinkGuideId(null);
+              window.setTimeout(() => {
+                setDeepLinkGuideId(matchedGuide.id);
+                setActiveGuide(matchedGuide);
+              }, 35);
+            }
           } else if (cmd.action === 'search_store') {
             closeProductDetail();
             setCartOpen(false);
@@ -3317,6 +3572,8 @@ export default function App() {
             if (cmd.searchQuery) {
               handleQuickSearch(cmd.searchQuery);
             }
+          } else if (cmd.action === 'minimize_assistant') {
+            setFloatingWidget('none');
           }
         }}
       />

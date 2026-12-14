@@ -88,7 +88,7 @@ export const FooterSection: React.FC<FooterSectionProps> = ({
       {/* Deep Navy Footer: Clean Compact E-Commerce Info Layout on Mobile (<768px), Original Multi-Column on Desktop (>=768px) */}
       <div className="relative z-20 pointer-events-auto bg-[#071A3B] md:bg-gradient-to-b md:from-[#071A3D] md:to-[#05122B] text-slate-300 border-t border-[#143061] md:border-[#087BFF]/20">
         {/* MOBILE-ONLY COMPACT INFO FOOTER (< 768px) */}
-        <div className="md:hidden px-4 pt-5 pb-20 space-y-4">
+        <div className="md:hidden px-4 pt-5 pb-[calc(5rem+env(safe-area-inset-bottom))] space-y-4">
           {/* Brand & Concise Store Info */}
           <div className="space-y-1.5">
             <div className="font-hero text-base font-extrabold text-white tracking-tight flex items-center gap-2">
@@ -208,11 +208,11 @@ export const FooterSection: React.FC<FooterSectionProps> = ({
                 value={newsletterEmail}
                 onChange={(e) => setNewsletterEmail(e.target.value)}
                 placeholder="Email for restock alerts"
-                className="flex-1 min-w-0 h-9 px-3 rounded-xl bg-[#0F274D] border border-[#254A85] text-xs text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#38BDF8]"
+                className="flex-1 min-w-0 h-10 px-3 rounded-xl bg-[#0F274D] border border-[#254A85] text-base sm:text-xs text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#38BDF8]"
               />
               <button
                 type="submit"
-                className="h-9 px-3.5 rounded-xl bg-[#087BFF] text-white text-xs font-semibold whitespace-nowrap shrink-0"
+                className="h-10 px-4 rounded-xl bg-[#087BFF] text-white text-xs font-semibold whitespace-nowrap shrink-0"
               >
                 Subscribe
               </button>

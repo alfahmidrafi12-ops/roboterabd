@@ -477,7 +477,7 @@ export const DiscountBanner: React.FC<DiscountBannerProps> = ({
                             playTapSound();
                             onOpenAuth();
                           }}
-                          className="motion-press cta-sheen w-full h-12 rounded-xl bg-[#FF7A00] hover:bg-[#E06800] text-white text-xs sm:text-sm font-extrabold inline-flex items-center justify-center gap-2 shadow-[0_10px_24px_-6px_rgba(255,122,0,0.52)] transition-colors whitespace-nowrap cursor-pointer"
+                          className="motion-press cta-sheen w-full min-h-[44px] py-2.5 px-4 rounded-xl bg-[#FF7A00] hover:bg-[#E06800] text-white text-xs sm:text-sm font-extrabold inline-flex items-center justify-center gap-2 text-center leading-snug shadow-[0_10px_24px_-6px_rgba(255,122,0,0.52)] transition-colors whitespace-normal sm:whitespace-nowrap cursor-pointer"
                         >
                           <LogIn className="w-4 h-4 text-white" />
                           <span>Sign In &amp; Claim {promoLabel} Off Now</span>
@@ -599,7 +599,7 @@ export const DiscountBanner: React.FC<DiscountBannerProps> = ({
                               value={name}
                               onChange={(e) => setName(e.target.value)}
                               placeholder="e.g. BUET Robotics Team"
-                              className="w-full h-9 sm:h-10 px-3 rounded-lg bg-white text-[#071A3D] text-sm placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#00CFFF]"
+                              className="w-full h-10 px-3 rounded-lg bg-white text-[#071A3D] text-base sm:text-sm placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#00CFFF]"
                             />
                           </div>
 
@@ -638,7 +638,7 @@ export const DiscountBanner: React.FC<DiscountBannerProps> = ({
                                       if (formError) setFormError('');
                                     }}
                                     placeholder={user.email}
-                                    className="w-full h-9 sm:h-10 pl-3 pr-8 rounded-lg bg-white text-[#071A3D] text-sm placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#00CFFF]"
+                                    className="w-full h-10 pl-3 pr-8 rounded-lg bg-white text-[#071A3D] text-base sm:text-sm placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#00CFFF]"
                                   />
                                   {emailMatchesSignedIn && (
                                     <Check
@@ -653,7 +653,7 @@ export const DiscountBanner: React.FC<DiscountBannerProps> = ({
                                 <span className="block text-[11px] font-medium text-slate-200 mb-1">
                                   Verified Mobile Account
                                 </span>
-                                <div className="w-full h-9 sm:h-10 px-3 rounded-lg bg-white/10 border border-white/25 text-white text-xs sm:text-sm font-mono flex items-center">
+                                <div className="w-full h-10 px-3 rounded-lg bg-white/10 border border-white/25 text-white text-xs sm:text-sm font-mono flex items-center">
                                   {user.phoneNumber}
                                 </div>
                               </>
@@ -670,7 +670,7 @@ export const DiscountBanner: React.FC<DiscountBannerProps> = ({
                         <button
                           type="submit"
                           disabled={checking}
-                          className="motion-press cta-sheen w-full h-12 rounded-xl bg-[#FF7A00] hover:bg-[#E06800] disabled:opacity-60 text-white text-xs sm:text-sm font-extrabold inline-flex items-center justify-center gap-2 shadow-[0_10px_24px_-6px_rgba(255,122,0,0.52)] transition-colors whitespace-nowrap cursor-pointer"
+                          className="motion-press cta-sheen w-full min-h-[44px] py-2.5 px-4 rounded-xl bg-[#FF7A00] hover:bg-[#E06800] disabled:opacity-60 text-white text-xs sm:text-sm font-extrabold inline-flex items-center justify-center gap-2 text-center leading-snug shadow-[0_10px_24px_-6px_rgba(255,122,0,0.52)] transition-colors whitespace-normal sm:whitespace-nowrap cursor-pointer"
                         >
                           <span>
                             {checking

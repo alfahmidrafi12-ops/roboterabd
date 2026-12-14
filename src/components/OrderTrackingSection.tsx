@@ -451,7 +451,7 @@ export const OrderTrackingSection: React.FC<OrderTrackingSectionProps> = ({
       id="order-tracking"
       className="bg-[#F5F8FC] min-[1500px]:bg-transparent min-h-[calc(100dvh-14rem)]"
     >
-      <div className="relative z-20 pointer-events-auto w-full max-w-[1440px] mx-auto bg-[#F5F8FC] min-[1500px]:border-x min-[1500px]:border-slate-200/90 px-4 sm:px-6 lg:px-10 py-6 sm:py-10 lg:py-12 space-y-6">
+      <div className="relative z-20 pointer-events-auto w-full max-w-[1440px] mx-auto bg-[#F5F8FC] min-[1500px]:border-x min-[1500px]:border-slate-200/90 px-3 sm:px-6 lg:px-10 py-4 sm:py-10 lg:py-12 space-y-4 sm:space-y-6">
         {onBackToStore && (
           <div className="animate-fade-in flex items-center">
             <button
@@ -468,7 +468,7 @@ export const OrderTrackingSection: React.FC<OrderTrackingSectionProps> = ({
           </div>
         )}
 
-        <div className="animate-pop-in bg-white rounded-2xl border border-slate-300/85 p-5 sm:p-8 lg:p-10 grid grid-cols-1 lg:grid-cols-12 gap-7 lg:gap-9 items-start">
+        <div className="animate-pop-in bg-white rounded-2xl border border-slate-300/85 p-4 sm:p-8 lg:p-10 grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-9 items-start">
           {/* Left Lookup Form & Orders */}
           <div className="lg:col-span-5 space-y-5">
             <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-[#071A3B] tracking-tight">
@@ -592,7 +592,7 @@ export const OrderTrackingSection: React.FC<OrderTrackingSectionProps> = ({
                       <button
                         type="button"
                         onClick={() => handleCopyTrackingLink(trackingResult.orderId)}
-                        className="motion-press inline-flex items-center gap-1 px-2 py-0.5 rounded bg-white border border-slate-300 text-[11px] font-semibold text-[#334155] hover:text-[#0866F5] hover:border-[#0866F5]/60 transition-all"
+                        className="motion-press inline-flex items-center gap-1 min-h-[32px] px-2.5 py-1 rounded bg-white border border-slate-300 text-[11px] font-semibold text-[#334155] hover:text-[#0866F5] hover:border-[#0866F5]/60 transition-all"
                       >
                         {copiedLink ? (
                           <Check className="w-3 h-3 text-emerald-600 animate-icon-pop" />
@@ -636,7 +636,7 @@ export const OrderTrackingSection: React.FC<OrderTrackingSectionProps> = ({
                       </span>
                     </div>
 
-                    <div className="relative pt-10 pb-7 px-2 sm:px-4">
+                    <div className="relative pt-10 pb-7 px-3 sm:px-4">
                       <div
                         className="absolute top-1 z-20 -translate-x-1/2 transition-[left] duration-1000 ease-[cubic-bezier(0.22,1,0.36,1)]"
                         style={{ left: `${carDisplayPct}%` }}
@@ -689,7 +689,7 @@ export const OrderTrackingSection: React.FC<OrderTrackingSectionProps> = ({
                               }`}
                             />
                             <span
-                              className={`text-[10px] font-mono font-semibold whitespace-nowrap ${
+                              className={`text-[9.5px] sm:text-[10px] font-mono font-semibold whitespace-nowrap ${
                                 reached ? 'text-white' : 'text-slate-400'
                               }`}
                             >
@@ -785,7 +785,7 @@ export const OrderTrackingSection: React.FC<OrderTrackingSectionProps> = ({
                         type="button"
                         onClick={() => handleDownloadManifestPdf(ownedOrderDetail)}
                         disabled={downloadingPdf}
-                        className="motion-press cta-sheen inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#071A3B] hover:bg-[#0D2B5E] disabled:opacity-60 text-white text-[11px] font-semibold transition-colors"
+                        className="motion-press cta-sheen inline-flex items-center gap-1.5 min-h-[40px] px-3.5 py-2 rounded-lg bg-[#071A3B] hover:bg-[#0D2B5E] disabled:opacity-60 text-white text-[11px] font-semibold transition-colors"
                       >
                         {downloadingPdf ? (
                           <Loader2 className="w-3.5 h-3.5 animate-spin text-[#00CFFF]" />
@@ -823,7 +823,7 @@ export const OrderTrackingSection: React.FC<OrderTrackingSectionProps> = ({
                     target="_blank"
                     rel="noopener noreferrer"
                     onClick={() => playTapSound()}
-                    className="motion-press inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#16A34A] hover:bg-[#15803D] text-white text-xs font-semibold transition-all"
+                    className="motion-press inline-flex items-center justify-center gap-1.5 min-h-[40px] px-4 py-2 rounded-lg bg-[#16A34A] hover:bg-[#15803D] text-white text-xs font-semibold transition-all"
                   >
                     <MessageCircle className="w-3.5 h-3.5" />
                     <span>WhatsApp</span>

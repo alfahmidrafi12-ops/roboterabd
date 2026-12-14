@@ -1903,7 +1903,10 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const currentTabMeta = allNavItems.find((i) => i.id === activeTab) || allNavItems[0];
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-1 sm:p-4">
+    <div
+      data-admin-panel="true"
+      className="fixed inset-0 z-50 flex items-center justify-center p-1 sm:p-4"
+    >
       <div
         className="fixed inset-0 bg-[#06142E]/75 backdrop-blur-sm"
         onClick={onClose}

@@ -351,7 +351,7 @@ export const CompareModal: React.FC<CompareModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-5"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-5"
       role="dialog"
       aria-modal="true"
       aria-labelledby="compare-modal-title"
@@ -364,9 +364,9 @@ export const CompareModal: React.FC<CompareModalProps> = ({
       />
 
       {/* Overlay Container */}
-      <div className="animate-modal-in relative z-10 w-full max-w-5xl max-h-[92vh] bg-white rounded-2xl border border-slate-200 shadow-2xl flex flex-col overflow-hidden">
+      <div className="animate-modal-in relative z-10 w-full max-w-5xl max-h-[92dvh] bg-white rounded-t-[24px] rounded-b-none sm:rounded-2xl border border-slate-200 shadow-2xl flex flex-col overflow-hidden">
         {/* Header */}
-        <div className="px-4 sm:px-6 py-4 border-b border-slate-200 bg-white flex flex-col sm:flex-row sm:items-center justify-between gap-3 shrink-0">
+        <div className="px-4 sm:px-6 py-3.5 sm:py-4 border-b border-slate-200 bg-white flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3 shrink-0">
           <div>
             <div className="inline-flex items-center gap-2 mb-0.5">
               <span className="h-[2px] w-4 bg-[#087BFF]" aria-hidden="true" />
@@ -433,18 +433,18 @@ export const CompareModal: React.FC<CompareModalProps> = ({
 
         {/* Scrollable Comparison Table */}
         <div className="flex-1 overflow-auto bg-white">
-          <table className="w-full border-collapse text-left min-w-[600px]">
+          <table className="w-full border-collapse text-left min-w-[500px] sm:min-w-[600px]">
             <thead>
               <tr className="border-b border-slate-200 align-top">
                 <th
                   scope="col"
-                  className="sticky left-0 z-20 w-[150px] sm:w-[190px] min-w-[150px] sm:min-w-[190px] bg-[#F8FAFC] border-r border-slate-200 p-4 align-bottom"
+                  className="sticky left-0 z-20 w-[112px] sm:w-[190px] min-w-[112px] sm:min-w-[190px] bg-[#F8FAFC] border-r border-slate-200 p-3 sm:p-4 align-bottom"
                 >
-                  <p className="font-mono text-[10.5px] font-bold uppercase tracking-[0.12em] text-[#64748B]">
+                  <p className="font-mono text-[10px] sm:text-[10.5px] font-bold uppercase tracking-[0.12em] text-[#64748B]">
                     Parameter
                   </p>
-                  <p className="text-xs text-[#475569] font-normal mt-1">
-                    Side-by-side component breakdown
+                  <p className="text-[11px] sm:text-xs text-[#475569] font-normal mt-1 leading-snug">
+                    Side-by-side breakdown
                   </p>
                 </th>
 
@@ -467,11 +467,11 @@ export const CompareModal: React.FC<CompareModalProps> = ({
                     <th
                       key={product.id}
                       scope="col"
-                      className="p-4 align-top font-normal border-r border-slate-100 last:border-r-0 min-w-[205px] w-[240px]"
+                      className="p-3 sm:p-4 align-top font-normal border-r border-slate-100 last:border-r-0 min-w-[172px] sm:min-w-[205px] w-[190px] sm:w-[240px]"
                     >
                       <div className="flex flex-col h-full justify-between gap-3">
                         <div>
-                          <div className="group card-scan relative h-28 rounded-xl bg-[#F7FAFE] border border-slate-200/80 p-3 flex items-center justify-center overflow-hidden mb-3">
+                          <div className="group card-scan relative h-24 sm:h-28 rounded-xl bg-[#F7FAFE] border border-slate-200/80 p-2.5 sm:p-3 flex items-center justify-center overflow-hidden mb-2.5 sm:mb-3">
                             <button
                               type="button"
                               onClick={() => onQuickViewProduct(product)}
@@ -485,7 +485,7 @@ export const CompareModal: React.FC<CompareModalProps> = ({
                               type="button"
                               onClick={() => onRemoveProduct(product.id)}
                               aria-label={`Remove ${product.name} from comparison`}
-                              className="motion-press absolute top-2 right-2 z-10 w-7 h-7 rounded-lg bg-white/95 border border-slate-200 text-[#64748B] hover:text-red-600 hover:border-red-200 flex items-center justify-center transition-colors"
+                              className="motion-press absolute top-1.5 right-1.5 sm:top-2 sm:right-2 z-10 w-8 h-8 sm:w-7 sm:h-7 rounded-lg bg-white/95 border border-slate-200 text-[#64748B] hover:text-red-600 hover:border-red-200 flex items-center justify-center transition-colors"
                             >
                               <X className="w-3.5 h-3.5" />
                             </button>
@@ -623,7 +623,7 @@ export const CompareModal: React.FC<CompareModalProps> = ({
                   >
                     <th
                       scope="row"
-                      className={`sticky left-0 z-10 border-r border-slate-200 px-4 py-3 text-xs font-semibold text-[#071A3D] align-top ${
+                      className={`sticky left-0 z-10 border-r border-slate-200 px-3 sm:px-4 py-2.5 sm:py-3 text-[11px] sm:text-xs font-semibold text-[#071A3D] align-top ${
                         row.hasDifference && products.length >= 2
                           ? 'bg-[#F3F8FF]'
                           : 'bg-[#F8FAFC]'
@@ -646,7 +646,7 @@ export const CompareModal: React.FC<CompareModalProps> = ({
                       return (
                         <td
                           key={`${row.key}-${product.id}`}
-                          className={`px-4 py-3 text-xs border-r border-slate-100 last:border-r-0 align-top ${
+                          className={`px-3 sm:px-4 py-2.5 sm:py-3 text-xs border-r border-slate-100 last:border-r-0 align-top ${
                             isMissing ? 'text-slate-400 font-mono' : 'text-[#334155] font-medium'
                           } ${row.key === 'sku' ? 'font-mono text-[11.5px]' : ''}`}
                         >
@@ -690,7 +690,7 @@ export const CompareModal: React.FC<CompareModalProps> = ({
         </div>
 
         {/* Footer */}
-        <div className="px-4 sm:px-6 py-3 border-t border-slate-200 bg-[#F8FAFC] flex items-center justify-between gap-3 shrink-0">
+        <div className="px-4 sm:px-6 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] border-t border-slate-200 bg-[#F8FAFC] flex items-center justify-between gap-3 shrink-0">
           <p className="text-[11px] text-[#64748B]">
             Blue-highlighted rows mark technical differences between selected hardware.
           </p>

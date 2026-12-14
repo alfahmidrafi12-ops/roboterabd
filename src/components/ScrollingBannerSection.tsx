@@ -147,7 +147,11 @@ export const ScrollingBannerSection: React.FC<ScrollingBannerSectionProps> = ({
     if (!activeBanner) return;
     playTapSound();
     if (resolvedLink?.kind === 'external') {
-      window.open(resolvedLink.href, '_blank', 'noopener,noreferrer');
+      const link = document.createElement('a');
+      link.href = resolvedLink.href;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      link.click();
       return;
     }
     if (resolvedLink?.kind === 'internal') {

@@ -120,50 +120,50 @@ export const MakerDealsStrip: React.FC<MakerDealsStripProps> = React.memo(({
                 aria-label={`View deal for ${product.name}`}
                 className="relative bg-white border border-slate-200/90 rounded-2xl p-2 flex flex-col justify-between gap-2 shadow-[0_3px_12px_-6px_rgba(7,26,61,0.09)] active:scale-[0.985] transition-transform cursor-pointer min-w-0 overflow-hidden"
               >
-                <div className="relative h-24 w-full rounded-xl bg-[#F5F8FC] border border-slate-200/70 flex flex-col justify-between overflow-hidden">
-                  <div className="flex items-center justify-between gap-1 px-1.5 pt-1.5 shrink-0">
-                    <div className="min-w-0">
-                      {discountPct > 0 ? (
-                        <span className="inline-block font-mono text-[9.5px] font-extrabold px-1.5 py-0.5 bg-[#FDE047] text-[#071A3D] rounded tabular-nums leading-none">
-                          -{discountPct}%
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center gap-0.5 text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-white/95 border border-slate-200 text-[#071A3D] leading-none">
-                          <Tag className="w-2.5 h-2.5 text-[#FF7A00]" />
-                          <span>DEAL</span>
-                        </span>
-                      )}
-                    </div>
-
-                    {onToggleWishlist && (
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          playTapSound();
-                          onToggleWishlist(product.id);
-                        }}
-                        aria-pressed={isWishlisted}
-                        aria-label={
-                          isWishlisted
-                            ? `Remove ${product.name} from wishlist`
-                            : `Save ${product.name} to wishlist`
-                        }
-                        className={`w-6 h-6 rounded-full flex items-center justify-center border transition-colors shrink-0 ${
-                          isWishlisted
-                            ? 'bg-[#071A3D] border-[#071A3D] text-white'
-                            : 'bg-white/95 border-slate-200 text-[#64748B]'
-                        }`}
-                      >
-                        <Heart
-                          key={isWishlisted ? 'saved' : 'unsaved'}
-                          className={`w-3 h-3 ${isWishlisted ? 'fill-current animate-heart-pop' : ''}`}
-                        />
-                      </button>
+                <div className="flex items-center justify-between gap-1 px-0.5 shrink-0">
+                  <div className="min-w-0">
+                    {discountPct > 0 ? (
+                      <span className="inline-flex items-center justify-center px-1.5 py-0.5 rounded-full bg-gradient-to-br from-[#FF8A1E] to-[#E55B00] text-white font-mono text-[9.5px] font-extrabold tabular-nums leading-none shadow-xs">
+                        -{discountPct}%
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-0.5 text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200 text-[#071A3D] leading-none">
+                        <Tag className="w-2.5 h-2.5 text-[#FF7A00]" />
+                        <span>DEAL</span>
+                      </span>
                     )}
                   </div>
 
-                  <div className="flex-1 min-h-0 w-full px-2 pb-1.5 flex items-center justify-center">
+                  {onToggleWishlist && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        playTapSound();
+                        onToggleWishlist(product.id);
+                      }}
+                      aria-pressed={isWishlisted}
+                      aria-label={
+                        isWishlisted
+                          ? `Remove ${product.name} from wishlist`
+                          : `Save ${product.name} to wishlist`
+                      }
+                      className={`w-7 h-7 rounded-full flex items-center justify-center border transition-colors shrink-0 ${
+                        isWishlisted
+                          ? 'bg-[#071A3D] border-[#071A3D] text-white'
+                          : 'bg-white border-slate-200 text-[#64748B]'
+                      }`}
+                    >
+                      <Heart
+                        key={isWishlisted ? 'saved' : 'unsaved'}
+                        className={`w-3.5 h-3.5 ${isWishlisted ? 'fill-current animate-heart-pop' : ''}`}
+                      />
+                    </button>
+                  )}
+                </div>
+
+                <div className="h-[112px] w-full rounded-xl bg-[#F8FAFC] border border-slate-100 p-1.5 overflow-hidden">
+                  <div className="w-full h-full rounded-lg bg-white border border-slate-200/80 p-1.5 flex items-center justify-center overflow-hidden">
                     {hasImage ? (
                       <img
                         src={product.imageUrl}
@@ -171,10 +171,10 @@ export const MakerDealsStrip: React.FC<MakerDealsStripProps> = React.memo(({
                         loading="eager"
                         decoding="async"
                         referrerPolicy="no-referrer"
-                        className="w-full h-full object-contain"
+                        className="max-w-full max-h-full w-auto h-auto object-contain"
                       />
                     ) : (
-                      <HardwareArtwork kind={product.artwork} className="w-11 h-11" />
+                      <HardwareArtwork kind={product.artwork} className="w-14 h-14" />
                     )}
                   </div>
                 </div>
@@ -273,7 +273,7 @@ export const MakerDealsStrip: React.FC<MakerDealsStripProps> = React.memo(({
                         <img
                           src={product.imageUrl}
                           alt={product.name}
-                          loading="eager"
+                          loading="lazy"
                           decoding="async"
                           referrerPolicy="no-referrer"
                           className="h-full w-full object-contain group-hover:scale-105 transition-transform duration-300"

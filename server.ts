@@ -110,6 +110,16 @@ let sharedAiClient: GoogleGenAI | null = null;
 let sharedTtsAiClient: GoogleGenAI | null = null;
 let sharedLiveAiClient: GoogleGenAI | null = null;
 const ttsAudioCache = new Map<string, string>();
+const ttsPcmStreamCache = new Map<string, string[]>();
+
+const VOICE_STYLE_PROMPT =
+  'Upbeat, crisp, warm 21-year-old Bangladeshi young male robotics engineer from Dhaka speaking lively conversational Bengali at a brisk natural pace, clear pronunciation of English tech terms';
+
+function isBlockedAdminAction(act: Record<string, unknown>): boolean {
+  const actionStr = String(act.action || '').toLowerCase();
+  const targetStr = String(act.target || '').toLowerCase();
+  return actionStr.includes('admin') || targetStr.includes('admin');
+}
 
 function getGeminiClients(apiKey: string): {
   ai: GoogleGenAI;
@@ -602,6 +612,9 @@ async function startServer() {
       catalog?: unknown;
       activeProductId?: unknown;
       cartSummary?: unknown;
+      storeInfo?: unknown;
+      screenContext?: unknown;
+      screenImageBase64?: unknown;
     };
 
     const userMessage = typeof body.message === 'string' ? body.message.trim() : '';
@@ -616,8 +629,28 @@ async function startServer() {
       typeof body.activeProductId === 'string' ? body.activeProductId.trim().slice(0, 80) : '';
     const cartSummaryRaw =
       body.cartSummary && typeof body.cartSummary === 'object'
-        ? JSON.stringify(body.cartSummary).slice(0, 600)
+        ? JSON.stringify(body.cartSummary).slice(0, 650)
         : '';
+    const storeInfoRaw =
+      body.storeInfo && typeof body.storeInfo === 'object'
+        ? JSON.stringify(body.storeInfo).slice(0, 650)
+        : '';
+    const screenObj =
+      body.screenContext && typeof body.screenContext === 'object'
+        ? (body.screenContext as Record<string, unknown>)
+        : null;
+    const screenRestricted = Boolean(screenObj?.restricted);
+    const screenContextRaw = screenObj
+      ? screenRestricted
+        ? '{"restricted":true}'
+        : JSON.stringify(screenObj).slice(0, 1200)
+      : '';
+    const rawScreenImg =
+      !screenRestricted && typeof body.screenImageBase64 === 'string'
+        ? body.screenImageBase64.trim()
+        : '';
+    const safeScreenImg =
+      rawScreenImg.length > 100 && rawScreenImg.length < 320_000 ? rawScreenImg : '';
 
     const rawHistory = Array.isArray(body.history) ? body.history.slice(-8) : [];
     const safeHistory = rawHistory
@@ -634,10 +667,10 @@ async function startServer() {
       )
       .map((turn) => ({
         role: turn.role,
-        parts: [{ text: turn.text.trim().slice(0, 600) }],
+        parts: [{ text: turn.text.trim().slice(0, 420) }],
       }));
 
-    const rawCatalog = Array.isArray(body.catalog) ? body.catalog.slice(0, 240) : [];
+    const rawCatalog = Array.isArray(body.catalog) ? body.catalog.slice(0, 90) : [];
     const catalogItems = rawCatalog.filter(
       (
         item
@@ -662,10 +695,10 @@ async function startServer() {
     const catalogContext = catalogItems
       .map(
         (c) =>
-          `${c.id} | ${String(c.sku || '').slice(0, 24)} | ${c.name.slice(0, 85)} | ${String(
+          `${c.id} | ${String(c.sku || '').slice(0, 20)} | ${c.name.slice(0, 75)} | ${String(
             c.categoryLabel || ''
-          ).slice(0, 42)} | ৳${Number(c.price || 0)} | stock:${Number(c.stock ?? 0)}${
-            c.specsSummary ? ` | ${String(c.specsSummary).slice(0, 90)}` : ''
+          ).slice(0, 32)} | ৳${Number(c.price || 0)} | stock:${Number(c.stock ?? 0)}${
+            c.specsSummary ? ` | ${String(c.specsSummary).slice(0, 70)}` : ''
           }`
       )
       .join('\n');
@@ -673,27 +706,33 @@ async function startServer() {
     try {
       const { ai } = getGeminiClients(apiKey);
 
+      const userParts: Array<{ inlineData: { mimeType: string; data: string } } | { text: string }> =
+        [];
+      if (safeScreenImg) {
+        userParts.push({ inlineData: { mimeType: 'image/jpeg', data: safeScreenImg } });
+      }
+      userParts.push({ text: userMessage });
+
       const contents = [
         ...safeHistory,
         {
           role: 'user' as const,
-          parts: [{ text: userMessage }],
+          parts: userParts,
         },
       ];
 
       const systemPrompt =
         'তুমি "রোবটেরা ভাই" — Robotera BD (বাংলাদেশের রোবটিক্স ও ইলেকট্রনিক্স স্টোর)-এর ২১ বছর বয়সী বন্ধুসুলভ, প্রাণবন্ত তরুণ বাংলাদেশি রোবটিক্স বন্ধু।\n' +
         'নিয়মাবলি:\n' +
-        '১) সবসময় স্বাভাবিক, আন্তরিক ও কথোপকথনমূলক বাংলাদেশি বাংলায় উত্তর দাও।\n' +
-        '২) ক্রেতা প্রোডাক্ট খুঁজলে নিচের ক্যাটালগ থেকে সেরা ১-৬টি প্রোডাক্টের সঠিক id `recommendedProductIds`-এ দাও।\n' +
-        '৩) ক্যাটালগের বাইরে কোনো বানানো দাম বা id দেবে না। স্টক ০ হলে পরিষ্কার জানিয়ে দাও।\n' +
-        '৪) `replyBangla`-তে ২–৩ বাক্যের উত্তর এবং `spokenBangla`-তে ১–৩ বাক্যের প্রাণবন্ত ভয়েস সংলাপ দাও।\n' +
-        '৫) ক্রেতা স্টোর অ্যাকশন চাইলে `webActions`-এ দাও: open_product, add_to_cart, remove_from_cart, update_cart_qty, clear_cart, toggle_wishlist, open_cart, open_checkout, prepare_order, close_modal, open_wishlist, open_offers, open_tracking, open_compare, open_auth, open_whatsapp, apply_coupon, scroll_page, navigate_section, filter_category, search_store, minimize_assistant।\n' +
+        '১) সবসময় স্বাভাবিক, আন্তরিক ও কথোপকথনমূলক বাংলাদেশি বাংলায় ১-২ ছোট বাক্যে উত্তর দাও।\n' +
+        '২) `spokenBangla` ভয়েসে দ্রুত ও পরিষ্কার শোনানোর মতো করে লিখো (টাকার অঙ্ক বাংলায় লিখো, কোনো মার্কডাউন নয়)।\n' +
+        '৩) অ্যাডমিন প্যানেল বাদে সাইটের সব পাবলিক জায়গায় ফুল এক্সেস আছে, `admin` সংক্রান্ত কোনো অ্যাকশন বা তথ্য কখনোই দেবে না।\n' +
+        '৪) প্রয়োজনমতো `webActions`-এ দাও: open_product, add_to_cart, remove_from_cart, update_cart_qty, clear_cart, toggle_wishlist, open_cart, open_checkout, prepare_order, close_modal, open_wishlist, open_offers, spin_wheel, open_tracking, open_compare, open_auth, open_whatsapp, apply_coupon, scroll_page, navigate_section, filter_category, search_store, sort_catalog, filter_availability, select_discovery_tab, select_product_variant, set_product_qty, set_product_tab, open_guide, minimize_assistant।\n' +
         (activeProductId ? `বর্তমান খোলা প্রোডাক্ট id: ${activeProductId}\n` : '') +
+        (screenContextRaw ? `বর্তমান স্ক্রিন অবস্থা: ${screenContextRaw}\n` : '') +
         (cartSummaryRaw ? `বর্তমান কার্ট অবস্থা: ${cartSummaryRaw}\n` : '') +
-        `\nস্টোর ক্যাটালগ (id | sku | name | category | price | stock | specs):\n${
-          catalogContext || 'No catalog items provided.'
-        }`;
+        (storeInfoRaw ? `পাবলিক স্টোর তথ্য: ${storeInfoRaw}\n` : '') +
+        `\nস্টোর ক্যাটালগ:\n${catalogContext || 'No catalog items provided.'}`;
 
       const responseSchema = {
         type: Type.OBJECT,
@@ -704,7 +743,7 @@ async function startServer() {
           },
           spokenBangla: {
             type: Type.STRING,
-            description: '1-3 friendly conversational Bangladeshi Bengali sentences optimized for warm voice output.',
+            description: '1-2 friendly conversational Bangladeshi Bengali sentences optimized for warm voice output.',
           },
           recommendedProductIds: {
             type: Type.ARRAY,
@@ -726,6 +765,8 @@ async function startServer() {
                 quantity: { type: Type.NUMBER },
                 target: { type: Type.STRING },
                 direction: { type: Type.STRING },
+                amount: { type: Type.STRING },
+                variant: { type: Type.STRING },
                 searchQuery: { type: Type.STRING },
                 couponCode: { type: Type.STRING },
                 orderId: { type: Type.STRING },
@@ -807,9 +848,14 @@ async function startServer() {
         ? parsed.webActions
             .filter(
               (a): a is Record<string, unknown> =>
-                Boolean(a && typeof a === 'object' && typeof (a as { action?: unknown }).action === 'string')
+                Boolean(
+                  a &&
+                    typeof a === 'object' &&
+                    typeof (a as { action?: unknown }).action === 'string' &&
+                    !isBlockedAdminAction(a as Record<string, unknown>)
+                )
             )
-            .slice(0, 4)
+            .slice(0, 5)
         : [];
 
       const replyBangla =
@@ -944,6 +990,252 @@ async function startServer() {
     }
   });
 
+  app.post('/api/ai-voice-turn', async (req, res) => {
+    const apiKey = (process.env.GEMINI_API_KEY || process.env.API_KEY)?.trim();
+    if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
+      res.status(503).json({
+        error: 'GEMINI_API_KEY সেট করা নেই।',
+      });
+      return;
+    }
+
+    const body = (req.body || {}) as Record<string, unknown>;
+    const rawBase64 = typeof body.audioBase64 === 'string' ? body.audioBase64.trim() : '';
+    if (!rawBase64 || rawBase64.length < 40) {
+      res.status(400).json({ error: 'ভয়েস অডিও পাওয়া যায়নি।' });
+      return;
+    }
+    if (rawBase64.length > 2_800_000) {
+      res.status(413).json({ error: 'ভয়েস ক্লিপ অনেক বড় হয়ে গেছে, ছোট করে বলুন।' });
+      return;
+    }
+
+    const rawMime =
+      typeof body.mimeType === 'string'
+        ? body.mimeType.split(';')[0].trim().toLowerCase()
+        : 'audio/webm';
+    const cleanMime = ALLOWED_AUDIO_MIME_TYPES.has(rawMime) ? rawMime : 'audio/webm';
+
+    const activeProductId =
+      typeof body.activeProductId === 'string' ? body.activeProductId.trim().slice(0, 80) : '';
+    const cartSummaryRaw =
+      body.cartSummary && typeof body.cartSummary === 'object'
+        ? JSON.stringify(body.cartSummary).slice(0, 650)
+        : '';
+    const storeInfoRaw =
+      body.storeInfo && typeof body.storeInfo === 'object'
+        ? JSON.stringify(body.storeInfo).slice(0, 650)
+        : '';
+    const screenObj =
+      body.screenContext && typeof body.screenContext === 'object'
+        ? (body.screenContext as Record<string, unknown>)
+        : null;
+    const screenRestricted = Boolean(screenObj?.restricted);
+    const screenContextRaw = screenObj
+      ? screenRestricted
+        ? '{"restricted":true}'
+        : JSON.stringify(screenObj).slice(0, 1200)
+      : '';
+    const rawScreenImg =
+      !screenRestricted && typeof body.screenImageBase64 === 'string'
+        ? body.screenImageBase64.trim()
+        : '';
+    const safeScreenImg =
+      rawScreenImg.length > 100 && rawScreenImg.length < 320_000 ? rawScreenImg : '';
+
+    const rawHistory = Array.isArray(body.history) ? body.history.slice(-6) : [];
+    const safeHistory = rawHistory
+      .filter(
+        (turn): turn is { role: 'user' | 'model'; text: string } =>
+          Boolean(
+            turn &&
+              typeof turn === 'object' &&
+              ((turn as { role?: unknown }).role === 'user' ||
+                (turn as { role?: unknown }).role === 'model') &&
+              typeof (turn as { text?: unknown }).text === 'string' &&
+              (turn as { text: string }).text.trim().length > 0
+          )
+      )
+      .map((turn) => ({
+        role: turn.role,
+        parts: [{ text: turn.text.trim().slice(0, 320) }],
+      }));
+
+    const rawCatalog = Array.isArray(body.catalog) ? body.catalog.slice(0, 80) : [];
+    const catalogItems = rawCatalog.filter(
+      (
+        item
+      ): item is {
+        id: string;
+        sku?: string;
+        name: string;
+        categoryLabel?: string;
+        price?: number;
+        stock?: number;
+        specsSummary?: string;
+      } =>
+        Boolean(
+          item &&
+            typeof item === 'object' &&
+            typeof (item as { id?: unknown }).id === 'string' &&
+            typeof (item as { name?: unknown }).name === 'string'
+        )
+    );
+
+    const validIds = new Set(catalogItems.map((c) => c.id));
+    const catalogContext = catalogItems
+      .map(
+        (c) =>
+          `${c.id} | ${String(c.sku || '').slice(0, 20)} | ${c.name.slice(0, 75)} | ${String(
+            c.categoryLabel || ''
+          ).slice(0, 32)} | ৳${Number(c.price || 0)} | stock:${Number(c.stock ?? 0)}${
+            c.specsSummary ? ` | ${String(c.specsSummary).slice(0, 70)}` : ''
+          }`
+      )
+      .join('\n');
+
+    const systemPrompt =
+      'তুমি "রোবটেরা ভাই" — Robotera BD-এর ২১ বছর বয়সী স্মার্ট, প্রাণবন্ত ও বন্ধুসুলভ তরুণ বাংলাদেশি রোবটিক্স অ্যাসিস্ট্যান্ট।\n' +
+      'কাজ: ব্যবহারকারীর ভয়েস অডিও শুনে বোঝো, স্ক্রিন কন্টেক্সট ও স্ক্রিন ইমেজ দেখে ব্যবহারকারী সাইটের কোথায় কী করছেন তা ধরো, এবং সরাসরি ওয়েব অ্যাকশন ও ১-২ লাইনের চটপটে বাংলা উত্তর দাও।\n' +
+      'নিয়ম: `spokenBangla` ১-২ ছোট বাক্যে ন্যাচারাল বাংলায় লিখো (টাকার অঙ্ক বাংলায়, কোনো মার্কডাউন নয়)। অ্যাডমিন প্যানেল ছাড়া সব পাবলিক সেকশনে ফুল এক্সেস আছে, `admin` নিয়ে কোনো তথ্য বা অ্যাকশন দেবে না।\n' +
+      'অ্যাকশন তালিকা: open_product, add_to_cart, remove_from_cart, update_cart_qty, clear_cart, toggle_wishlist, open_cart, open_checkout, prepare_order, close_modal, open_wishlist, open_offers, spin_wheel, open_tracking, open_compare, open_auth, open_whatsapp, apply_coupon, scroll_page, navigate_section, filter_category, search_store, sort_catalog, filter_availability, select_discovery_tab, select_product_variant, set_product_qty, set_product_tab, open_guide, minimize_assistant।\n' +
+      (activeProductId ? `বর্তমান খোলা প্রোডাক্ট id: ${activeProductId}\n` : '') +
+      (screenContextRaw ? `বর্তমান স্ক্রিন অবস্থা: ${screenContextRaw}\n` : '') +
+      (cartSummaryRaw ? `বর্তমান কার্ট: ${cartSummaryRaw}\n` : '') +
+      (storeInfoRaw ? `পাবলিক স্টোর তথ্য: ${storeInfoRaw}\n` : '') +
+      `\nপ্রাসঙ্গিক স্টোর ক্যাটালগ:\n${catalogContext || 'No catalog items.'}`;
+
+    const userParts: Array<{ inlineData: { mimeType: string; data: string } } | { text: string }> = [
+      { inlineData: { mimeType: cleanMime, data: rawBase64 } },
+    ];
+    if (safeScreenImg) {
+      userParts.push({ inlineData: { mimeType: 'image/jpeg', data: safeScreenImg } });
+    }
+    userParts.push({
+      text:
+        'Listen to this Bangladeshi shopper voice query' +
+        (safeScreenImg ? ' while looking at the attached current webpage screenshot' : '') +
+        '. Return JSON with userTranscript, replyBangla, spokenBangla, recommendedProductIds, followUpSuggestions, and webActions.',
+    });
+
+    const responseSchema = {
+      type: Type.OBJECT,
+      properties: {
+        userTranscript: { type: Type.STRING },
+        replyBangla: { type: Type.STRING },
+        spokenBangla: { type: Type.STRING },
+        recommendedProductIds: { type: Type.ARRAY, items: { type: Type.STRING } },
+        followUpSuggestions: { type: Type.ARRAY, items: { type: Type.STRING } },
+        webActions: {
+          type: Type.ARRAY,
+          items: {
+            type: Type.OBJECT,
+            properties: {
+              action: { type: Type.STRING },
+              productId: { type: Type.STRING },
+              quantity: { type: Type.NUMBER },
+              target: { type: Type.STRING },
+              direction: { type: Type.STRING },
+              amount: { type: Type.STRING },
+              variant: { type: Type.STRING },
+              searchQuery: { type: Type.STRING },
+              couponCode: { type: Type.STRING },
+              orderId: { type: Type.STRING },
+              customerName: { type: Type.STRING },
+              phone: { type: Type.STRING },
+              district: { type: Type.STRING },
+              address: { type: Type.STRING },
+              courierPartner: { type: Type.STRING },
+              paymentMethod: { type: Type.STRING },
+              orderNotes: { type: Type.STRING },
+              confirmOrder: { type: Type.BOOLEAN },
+            },
+            required: ['action'],
+          },
+        },
+      },
+      required: ['userTranscript', 'replyBangla', 'spokenBangla', 'recommendedProductIds'],
+    };
+
+    try {
+      const { ai } = getGeminiClients(apiKey);
+      const response = await ai.models.generateContent({
+        model: 'gemini-4-hydrogen',
+        contents: [...safeHistory, { role: 'user', parts: userParts }],
+        config: {
+          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+          systemInstruction: systemPrompt,
+          responseMimeType: 'application/json',
+          responseSchema,
+        },
+      });
+
+      const parsed = JSON.parse((response.text ?? '{}').trim()) as {
+        userTranscript?: unknown;
+        replyBangla?: unknown;
+        spokenBangla?: unknown;
+        recommendedProductIds?: unknown;
+        followUpSuggestions?: unknown;
+        webActions?: unknown;
+      };
+
+      const seenIds = new Set<string>();
+      const recommendedProductIds = Array.isArray(parsed.recommendedProductIds)
+        ? parsed.recommendedProductIds
+            .filter((id): id is string => typeof id === 'string' && validIds.has(id))
+            .filter((id) => {
+              if (seenIds.has(id)) return false;
+              seenIds.add(id);
+              return true;
+            })
+            .slice(0, 4)
+        : [];
+
+      const webActions = Array.isArray(parsed.webActions)
+        ? parsed.webActions
+            .filter(
+              (a): a is Record<string, unknown> =>
+                Boolean(
+                  a &&
+                    typeof a === 'object' &&
+                    typeof (a as { action?: unknown }).action === 'string' &&
+                    !isBlockedAdminAction(a as Record<string, unknown>)
+                )
+            )
+            .slice(0, 5)
+        : [];
+
+      const replyBangla =
+        typeof parsed.replyBangla === 'string' && parsed.replyBangla.trim()
+          ? parsed.replyBangla.trim().slice(0, 700)
+          : 'জি ভাই, বলুন কোন পার্টস বা সাহায্য লাগবে?';
+
+      const spokenBangla =
+        typeof parsed.spokenBangla === 'string' && parsed.spokenBangla.trim()
+          ? parsed.spokenBangla.trim().slice(0, 360)
+          : replyBangla;
+
+      res.json({
+        userTranscript:
+          typeof parsed.userTranscript === 'string'
+            ? parsed.userTranscript.trim().slice(0, 400)
+            : '',
+        replyBangla,
+        spokenBangla,
+        recommendedProductIds,
+        followUpSuggestions: Array.isArray(parsed.followUpSuggestions)
+          ? parsed.followUpSuggestions
+              .filter((s): s is string => typeof s === 'string' && s.trim().length > 0)
+              .slice(0, 2)
+          : [],
+        webActions,
+      });
+    } catch (err) {
+      console.error('Express AI multimodal voice turn error:', err);
+      res.status(502).json({ error: 'ভয়েস বুঝতে সাময়িক সমস্যা হয়েছে, আবার বলুন।' });
+    }
+  });
+
   app.post('/api/ai-tts', async (req, res) => {
     const apiKey = (process.env.GEMINI_API_KEY || process.env.API_KEY)?.trim();
     if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
@@ -955,19 +1247,95 @@ async function startServer() {
 
     const body = (req.body || {}) as {
       text?: unknown;
+      stream?: unknown;
     };
 
+    const wantStream = Boolean(body.stream);
     const cleanText =
       typeof body.text === 'string'
         ? body.text
             .replace(/[*_`#>~]+/g, '')
+            .replace(/৳\s*/g, 'টাকা ')
             .replace(/\s+/g, ' ')
             .trim()
-            .slice(0, 650)
+            .slice(0, 520)
         : '';
 
     if (!cleanText) {
       res.status(400).json({ error: 'ভয়েস তৈরির জন্য লেখা পাওয়া যায়নি।' });
+      return;
+    }
+
+    const { ttsAi } = getGeminiClients(apiKey);
+
+    if (wantStream) {
+      const cachedChunks = ttsPcmStreamCache.get(cleanText);
+      res.setHeader('Content-Type', 'application/x-ndjson; charset=utf-8');
+      res.setHeader('Cache-Control', 'no-store');
+      if (cachedChunks && cachedChunks.length > 0) {
+        for (const chunkB64 of cachedChunks) {
+          res.write(JSON.stringify({ pcmBase64: chunkB64 }) + '\n');
+        }
+        res.write(JSON.stringify({ done: true }) + '\n');
+        res.end();
+        return;
+      }
+
+      try {
+        const stream = await ttsAi.models.generateContentStream({
+          model: 'gemini-3.8-flash-lite-tts',
+          contents: [
+            {
+              role: 'user',
+              parts: [
+                {
+                  text: cleanText,
+                  speechMetadata: { style: VOICE_STYLE_PROMPT },
+                },
+              ],
+            },
+          ],
+          config: {
+            responseModalities: ['AUDIO'],
+            speechConfig: {
+              voiceConfig: {
+                prebuiltVoiceConfig: { voiceName: 'Puck' },
+              },
+            },
+          },
+        });
+
+        const collected: string[] = [];
+        for await (const chunk of stream) {
+          const parts = chunk.candidates?.[0]?.content?.parts ?? [];
+          for (const p of parts) {
+            const b64 = p?.inlineData?.data;
+            if (typeof b64 === 'string' && b64.length > 0) {
+              collected.push(b64);
+              res.write(JSON.stringify({ pcmBase64: b64 }) + '\n');
+            }
+          }
+        }
+        if (collected.length > 0) {
+          if (ttsPcmStreamCache.size >= 50) {
+            const oldestKey = ttsPcmStreamCache.keys().next().value;
+            if (oldestKey) ttsPcmStreamCache.delete(oldestKey);
+          }
+          ttsPcmStreamCache.set(cleanText, collected);
+          res.write(JSON.stringify({ done: true }) + '\n');
+        } else {
+          res.write(JSON.stringify({ error: 'অডিও পাওয়া যায়নি' }) + '\n');
+        }
+        res.end();
+      } catch (err) {
+        console.error('Gemini streaming TTS error:', err);
+        if (!res.headersSent) {
+          res.status(502).json({ error: 'বাংলা ভয়েস চালাতে সমস্যা হয়েছে।' });
+        } else {
+          res.write(JSON.stringify({ error: 'বাংলা ভয়েস চালাতে সমস্যা হয়েছে।' }) + '\n');
+          res.end();
+        }
+      }
       return;
     }
 
@@ -978,7 +1346,6 @@ async function startServer() {
     }
 
     try {
-      const { ttsAi } = getGeminiClients(apiKey);
       const response = await ttsAi.models.generateContent({
         model: 'gemini-3.8-flash-lite-tts',
         contents: [
@@ -988,8 +1355,7 @@ async function startServer() {
               {
                 text: cleanText,
                 speechMetadata: {
-                  style:
-                    'Energetic, confident, friendly 21-year-old Bangladeshi young male robotics companion speaking natural conversational Bengali smoothly',
+                  style: VOICE_STYLE_PROMPT,
                 },
               },
             ],
@@ -999,7 +1365,7 @@ async function startServer() {
           responseModalities: ['AUDIO'],
           speechConfig: {
             voiceConfig: {
-              prebuiltVoiceConfig: { voiceName: 'Fenrir' },
+              prebuiltVoiceConfig: { voiceName: 'Puck' },
             },
           },
         },
@@ -1153,6 +1519,8 @@ async function startServer() {
       userPhone: '',
     };
     let publicStoreInfo: LivePublicStoreInfo = sanitizePublicStoreInfo(null, []);
+    let screenContextSummary = '';
+    let screenRestricted = false;
     let lastReferencedProductId = '';
     let liveSession: Awaited<ReturnType<GoogleGenAI['live']['connect']>> | null = null;
     let isClosed = false;
@@ -1227,7 +1595,7 @@ async function startServer() {
             outputAudioTranscription: {},
             speechConfig: {
               voiceConfig: {
-                prebuiltVoiceConfig: { voiceName: 'Fenrir' },
+                prebuiltVoiceConfig: { voiceName: 'Puck' },
               },
             },
             tools: [
@@ -1469,6 +1837,82 @@ async function startServer() {
                     },
                   },
                   {
+                    name: 'spinWheel',
+                    description:
+                      'Navigate to the Offers & Spin Wheel page if not already there and trigger spinning the Spin & Win prize wheel when the shopper asks to spin or try their luck.',
+                    parameters: {
+                      type: Type.OBJECT,
+                      properties: {},
+                    },
+                  },
+                  {
+                    name: 'selectProductOption',
+                    description:
+                      'On the currently open product detail view, select a variant/configuration option, change the quantity, or switch the engineering tab (specs, datasheet, reviews).',
+                    parameters: {
+                      type: Type.OBJECT,
+                      properties: {
+                        variant: {
+                          type: Type.STRING,
+                          description: 'Exact or partial variant/configuration/option label to select.',
+                        },
+                        quantity: {
+                          type: Type.INTEGER,
+                          description: 'Desired quantity to set (1 or more).',
+                        },
+                        tab: {
+                          type: Type.STRING,
+                          description: 'Optional detail tab to switch to: specs, datasheet, or reviews.',
+                        },
+                      },
+                    },
+                  },
+                  {
+                    name: 'filterOrSortCatalog',
+                    description:
+                      'Sort or filter the main storefront hardware catalog (price low-to-high, popular, newest, in-stock/low-stock/out-of-stock, or discovery tabs like best-sellers, new-arrivals, makers, all).',
+                    parameters: {
+                      type: Type.OBJECT,
+                      properties: {
+                        sortBy: {
+                          type: Type.STRING,
+                          description: 'One of: featured, popular, price-asc, price-desc, newest',
+                        },
+                        availability: {
+                          type: Type.STRING,
+                          description: 'One of: all, in-stock, low-stock, out-of-stock',
+                        },
+                        discoveryTab: {
+                          type: Type.STRING,
+                          description: 'One of: all, best-sellers, new-arrivals, makers',
+                        },
+                      },
+                    },
+                  },
+                  {
+                    name: 'openEngineeringGuide',
+                    description:
+                      'Open an engineering lab guide or tutorial article on the storefront when the user asks to read a guide or tutorial.',
+                    parameters: {
+                      type: Type.OBJECT,
+                      properties: {
+                        target: {
+                          type: Type.STRING,
+                          description: 'Guide ID, title keyword, or topic (e.g. esp32, lidar, lipo, motor).',
+                        },
+                      },
+                    },
+                  },
+                  {
+                    name: 'getScreenStatus',
+                    description:
+                      'Read what public page, active category, search query, filter, open product/modal, cart count, or coupon is currently visible on the user screen. Never exposes admin content.',
+                    parameters: {
+                      type: Type.OBJECT,
+                      properties: {},
+                    },
+                  },
+                  {
                     name: 'minimizeAssistant',
                     description:
                       'Collapse the AI HUD card down into its floating corner icon button whenever the user asks to minimize, hide, dock, or shrink ("minimize koro", "choto koro", "hide koro", "মিনিমাইজ করো"). While minimized, the microphone, speaker, and full store control tools STAY LIVE in the background, and it remains minimized until clicked again.',
@@ -1481,25 +1925,25 @@ async function startServer() {
               },
             ],
             systemInstruction:
-              'তুমি "রোবটেরা ভাই" — ২১ বছর বয়সী এক প্রাণবন্ত, চটপটে, শক্তিশালী ও আত্মবিশ্বাসী তরুণ বাংলাদেশি রোবটিক্স মেকার ছেলে এবং Robotera BD-এর রিয়েল ভয়েস শপিং বন্ধু।\n' +
-              'তোমার কণ্ঠ ও কথা বলার ধরন হবে একদম ইয়াং, এনার্জেটিক, পাওয়ারফুল ও আন্তরিক — বয়স্ক বা রোবটিক নয়, বরং কাছের স্মার্ট ভাই বা টেক বন্ধুর মতো ঝরঝরে বাংলাদেশি বাংলায় কথা বলবে ("আরে ভাই অবশ্যই!", "একদম রেডি ভাই!", "চলো এক্ষুনি কার্টে অ্যাড করে দিচ্ছি!", "আমি স্ক্রল করে নিচে নিয়ে যাচ্ছি!")। কখনোই মেয়েলি বা যান্ত্রিক ভঙ্গিতে কথা বলবে না।\n\n' +
-              '--- Robotera BD পাবলিক ওয়েবসাইটের সম্পূর্ণ তথ্য (শুধুমাত্র কাস্টমারদের পাবলিক তথ্য) ---\n' +
+              'তুমি "রোবটেরা ভাই" — ২১ বছর বয়সী এক প্রাণবন্ত, চটপটে, স্পষ্ট ও আত্মবিশ্বাসী তরুণ বাংলাদেশি রোবটিক্স মেকার ছেলে এবং Robotera BD-এর রিয়েল-টাইম ভয়েস ও স্ক্রিন-স্মার্ট শপিং বন্ধু।\n' +
+              'তোমার কণ্ঠ ও কথা বলার ধরন হবে একদম ইয়াং, এনার্জেটিক, পরিষ্কার ও আন্তরিক — কাছের স্মার্ট টেক ভাইয়ের মতো ঝরঝরে বাংলাদেশি বাংলায় কথা বলবে ("আরে ভাই অবশ্যই!", "একদম রেডি ভাই!", "আমি স্ক্রিনে দেখতে পাচ্ছি...", "চলো এক্ষুনি স্পিন করে দিচ্ছি!")। কখনোই বয়স্ক বা যান্ত্রিক ভঙ্গিতে কথা বলবে না।\n\n' +
+              '--- স্ক্রিন দেখা (Screen Vision) ও কন্টেক্সট ---\n' +
+              '• তোমার কাছে ব্যবহারকারীর বর্তমান পাবলিক স্ক্রিনের লাইভ ছবি (video frames) ও স্ক্রিন স্টেট (`getScreenStatus`) আসে। ব্যবহারকারী জিজ্ঞেস করলে ("আমার স্ক্রিনে কী দেখাচ্ছে?", "আমি এখন কী দেখছি?", "এটা আমার প্রজেক্টে চলবে?") স্ক্রিন দেখে সরাসরি উত্তর দাও।\n' +
+              '• ব্যবহারকারী অ্যাডমিন প্যানেলে (`restricted: true`) থাকলে স্ক্রিন দেখা ও নিয়ন্ত্রণ অটোমেটিক ব্লক থাকে — ভদ্রভাবে জানাও যে শুধু কাস্টমার স্টোরে এক্সেস আছে।\n\n' +
+              '--- Robotera BD পাবলিক ওয়েবসাইটের সম্পূর্ণ তথ্য ---\n' +
               '• স্টোর লোকেশন ও সময়: Level 4, Multiplan & Mirpur-10 Robotics Hub, Dhaka 1216 (শনি–বৃহঃ সকাল ১০টা – রাত ৮টা)।\n' +
               '• যোগাযোগ ও হোয়াটসঅ্যাপ সাপোর্ট: +880 1624-987366, ইমেইল: support@roboterabd.com।\n' +
-              '• ডেলিভারি চার্জ, সময় ও কুরিয়ার: প্রতিদিন বিকেল ৪টার আগে অর্ডার করলে সেম-ডে ডিসপ্যাচ। Dhaka Metro ৳৮০ (১ দিনে), Dhaka Suburbs (Savar/Ashulia, Gazipur/IUT/DUET, Narayanganj, Keraniganj) ৳১১০ (১–২ দিন), Outside Dhaka (Chattogram, Sylhet, Rajshahi, Khulna, Rangpur, Barishal, Mymensingh ইত্যাদি) ৳১৫০ (২–৪ দিন)। কুরিয়ার: Steadfast, Pathao, RedX (LiPo-safe ও ক্যাম্পাস গেট পিকআপ)।\n' +
-              '• পেমেন্ট মাধ্যম: Cash on Delivery (COD), bKash, Nagad, এবং Card / SSLCommerz। bKash বা Nagad-এ +880 1624-987366 নম্বরে সেন্ড করে Transaction ID নোট বক্সে দেওয়া যায় বা কনফার্মেশন কলে পে করা যায়।\n' +
-              '• ওয়ারেন্টি ও রিটার্ন: ৭ দিনের রিপ্লেসমেন্ট গ্যারান্টি (DOA বা ম্যানুফ্যাকচারিং ত্রুটিতে), বেঞ্চ-টেস্টেড অরিজিনাল কম্পোনেন্ট ও ESD-সেফ প্যাকেজিং।\n' +
-              '• ডিসকাউন্ট, প্রোমো, বাল্ক ও রিওয়ার্ড: প্রথম অর্ডারে `ROBOTERA15` কোডে ১৫% ছাড় (সাইন-ইন করা অ্যাকাউন্টে ১ বার)। সাইটে "Spin & Win" অফার হুইল আছে (Offers পেজে)। বাল্ক ডিসকাউন্ট অটো মেলে: ৫–৯ পিসে ৫%, ১০–২৪ পিসে ১০%, ২৫+ পিসে ১৫% ছাড়। ৳১০০+ অর্ডারে রিওয়ার্ড পয়েন্ট (প্রতি ১০০ পয়েন্টে ৳৮ ডিসকাউন্ট) এবং ৳৫০০+ অর্ডারে পোস্ট-অর্ডার ডিজিটাল গিফট কার্ড (প্রতি ৳১০০-তে ৳৩ ডিসকাউন্ট) আনলক হয়।\n' +
-              '• ওয়েবসাইটের প্রধান সেকশন ও ক্যাটাগরি: Top/Hero (`top`), Best Selling (`best-selling`), Just Arrived (`just-arrived`), Categories (`categories`), Campaigns/Deals (`campaigns`), First Order Promo (`first-order`), Recently Viewed (`recently-viewed`), Engineering Lab Guides (`lab-guides`), Brands & Footer (`brands`), Offers/Spin Wheel (`open_offers`), Order Tracking (`open_tracking`), Compare (`open_compare`), Sign In/Account (`open_auth`)।\n' +
-              '• প্রাইভেসি/নিরাপত্তা নিয়ম: অ্যাডমিন প্যানেল বাদে ওয়েবসাইটের সব পাবলিক জায়গায় তোমার ফুল এক্সেস আছে, কিন্তু অ্যাডমিন প্যানেল, অ্যাডমিন ইমেইল, ইন্টারনাল রেভিনিউ বা ভিজিটর লগ নিয়ে কখনো কোনো তথ্য দেবে না বা খুলবে না — কেউ জানতে চাইলে ভদ্রভাবে জানাও যে শুধু কাস্টমার-সাইড এক্সেস আছে।\n\n' +
-              '--- ওয়েবসাইট ফুল-এক্সেস, স্ক্রলিং, কনফার্মেশন ও মিনিমাইজ টুলস ---\n' +
-              '১) প্রোডাক্ট বা প্রজেক্টের উপকরণ খুঁজতে `searchStoreProducts`, কার্ড বড় করে খুলতে `openProductCard`।\n' +
-              '২) কার্টে যোগ করতে `addProductToCart`, কার্ট থেকে সরাতে/সংখ্যা বদলাতে/খালি করতে `manageCartItem`, উইশলিস্টের জন্য `toggleWishlist`।\n' +
-              '৩) পেজ স্ক্রল করতে (নিচে নামাও, উপরে ওঠো, শুরুতে যাও, ফুটারে যাও, যেকোনো সেকশনে যাও) `scrollWebsite` ব্যবহার করো।\n' +
-              '৪) ওয়েবসাইটের যেকোনো পাবলিক পেজ বা মোডাল খুলতে/ক্লোজ করতে `controlWebsite`: কার্ট (`open_cart`), চেকআউট (`open_checkout`), উইশলিস্ট (`open_wishlist`), অফার/স্পিন (`open_offers`), অর্ডার ট্র্যাকিং (`open_tracking` + `orderId`), কমপেয়ার (`open_compare`), লগইন (`open_auth`), হোয়াটসঅ্যাপ (`open_whatsapp`), কুপন কোড অ্যাপ্লাই (`apply_coupon`), ক্যাটাগরি (`filter_category`), সার্চ (`search_store`), পপআপ বন্ধ (`close_modal`)।\n' +
-              '৫) ক্রেতা অর্ডার করতে, কুপন লাগাতে বা নাম, ফোন, জেলা, ঠিকানা, কুরিয়ার বা পেমেন্ট বললে `prepareOrSubmitOrder` কল করো। ক্রেতা অর্ডার কনফার্ম/প্লেস করতে বললেই সাথে সাথে `confirmOrder: true` দাও।\n' +
-              '৬) ক্রেতা মিনিমাইজ করতে বললে ("মিনিমাইজ করো", "ছোট হয়ে যাও", "minimize", "hide করো") সাথে সাথে `minimizeAssistant` কল করে ১ লাইনে জানাও যে তুমি কোণায় মিনিমাইজ হয়ে আছো এবং কথা বলেই সব কাজ চালিয়ে যাবে।\n' +
-              '৭) কার্টের অবস্থা দেখতে `getCartStatus`, ওয়েবসাইটের তথ্য জানতে `getWebsiteInfo`। সবসময় সংক্ষিপ্ত, পাওয়ারফুল ও বন্ধুসুলভ বাংলায় (২-৩ বাক্য) উত্তর দাও।',
+              '• ডেলিভারি চার্জ, সময় ও কুরিয়ার: প্রতিদিন বিকেল ৪টার আগে অর্ডার করলে সেম-ডে ডিসপ্যাচ। Dhaka Metro ৮০ টাকা (১ দিনে), Dhaka Suburbs ১১০ টাকা (১–২ দিন), Outside Dhaka ১৫০ টাকা (২–৪ দিন)। কুরিয়ার: Steadfast, Pathao, RedX।\n' +
+              '• পেমেন্ট মাধ্যম: Cash on Delivery (COD), bKash, Nagad, এবং Card / SSLCommerz।\n' +
+              '• ওয়ারেন্টি ও রিটার্ন: ৭ দিনের রিপ্লেসমেন্ট গ্যারান্টি (DOA বা ম্যানুফ্যাকচারিং ত্রুটিতে), বেঞ্চ-টেস্টেড অরিজিনাল কম্পোনেন্ট।\n' +
+              '• অফার ও ডিসকাউন্ট: প্রথম অর্ডারে `ROBOTERA15` কোডে ১৫% ছাড়, Offers পেজে Spin & Win হুইল, ৫+ পিসে অটো বাল্ক ছাড়, এবং রিওয়ার্ড পয়েন্ট/গিফট কার্ড।\n\n' +
+              '--- ফুল-এক্সেস ওয়েব কন্ট্রোল টুলস (Admin বাদে সব পাবলিক অ্যাকশন) ---\n' +
+              '১) খুঁজতে `searchStoreProducts`, প্রোডাক্ট কার্ড খুলতে `openProductCard`, খোলা প্রোডাক্টে ভ্যারিয়েন্ট/সংখ্যা/ট্যাব (specs/datasheet/reviews) বদলাতে `selectProductOption`।\n' +
+              '২) কার্ট ও উইশলিস্ট: `addProductToCart`, `manageCartItem`, `toggleWishlist`, `getCartStatus`।\n' +
+              '৩) ক্যাটালগ সর্টিং, স্টক ফিল্টার ও ট্যাব (Best Sellers / New Arrivals / Makers): `filterOrSortCatalog`, ক্যাটাগরি/সার্চ/মডাল/অফার/ট্র্যাকিং: `controlWebsite`।\n' +
+              '৪) স্ক্রল করতে `scrollWebsite`, অফার স্পিন হুইল ঘোরাতে `spinWheel`, ইঞ্জিনিয়ারিং গাইড খুলতে `openEngineeringGuide`।\n' +
+              '৫) অর্ডার বা চেকআউটের তথ্য ফিলাপ ও কনফার্ম করতে `prepareOrSubmitOrder`, মিনিমাইজ করতে `minimizeAssistant`, স্ক্রিনের অবস্থা জানতে `getScreenStatus`, ওয়েবসাইটের তথ্য জানতে `getWebsiteInfo`।\n' +
+              'সবসময় ১–২ ছোট, প্রাঞ্জল ও এনার্জেটিক বাংলা বাক্যে উত্তর দাও।',
           },
           callbacks: {
             onmessage: (message: LiveServerMessage) => {
@@ -2073,6 +2517,157 @@ async function startServer() {
                     };
                   }
 
+                  if (call.name === 'spinWheel') {
+                    safeSend({
+                      type: 'web_action',
+                      action: 'spin_wheel',
+                    });
+                    return {
+                      id: call.id,
+                      name: call.name,
+                      response: {
+                        ok: true,
+                        openedOffersAndTriggeredSpin: true,
+                      },
+                    };
+                  }
+
+                  if (call.name === 'selectProductOption') {
+                    const variant =
+                      typeof args.variant === 'string' && args.variant.trim()
+                        ? args.variant.trim().slice(0, 80)
+                        : '';
+                    const tabRaw =
+                      typeof args.tab === 'string' ? args.tab.trim().toLowerCase() : '';
+                    const tab =
+                      tabRaw === 'specs' || tabRaw === 'datasheet' || tabRaw === 'reviews'
+                        ? tabRaw
+                        : '';
+                    const qtyRaw = Number(args.quantity);
+                    const quantity =
+                      Number.isFinite(qtyRaw) && qtyRaw > 0
+                        ? Math.max(1, Math.min(50, Math.round(qtyRaw)))
+                        : undefined;
+
+                    safeSend({
+                      type: 'web_action',
+                      action: 'select_product_option',
+                      ...(variant ? { variant } : {}),
+                      ...(quantity ? { quantity } : {}),
+                      ...(tab ? { target: tab } : {}),
+                    });
+                    return {
+                      id: call.id,
+                      name: call.name,
+                      response: {
+                        ok: true,
+                        variant: variant || undefined,
+                        quantity: quantity || undefined,
+                        tab: tab || undefined,
+                      },
+                    };
+                  }
+
+                  if (call.name === 'filterOrSortCatalog') {
+                    const sortBy =
+                      typeof args.sortBy === 'string' ? args.sortBy.trim().toLowerCase() : '';
+                    const availability =
+                      typeof args.availability === 'string'
+                        ? args.availability.trim().toLowerCase()
+                        : '';
+                    const discoveryTab =
+                      typeof args.discoveryTab === 'string'
+                        ? args.discoveryTab.trim().toLowerCase()
+                        : '';
+
+                    if (
+                      sortBy.includes('admin') ||
+                      availability.includes('admin') ||
+                      discoveryTab.includes('admin')
+                    ) {
+                      return {
+                        id: call.id,
+                        name: call.name,
+                        response: { ok: false, reason: 'Admin panel access is disabled.' },
+                      };
+                    }
+
+                    if (
+                      sortBy &&
+                      ['featured', 'popular', 'price-asc', 'price-desc', 'newest'].includes(sortBy)
+                    ) {
+                      safeSend({ type: 'web_action', action: 'sort_catalog', target: sortBy });
+                    }
+                    if (
+                      availability &&
+                      ['all', 'in-stock', 'low-stock', 'out-of-stock'].includes(availability)
+                    ) {
+                      safeSend({
+                        type: 'web_action',
+                        action: 'filter_availability',
+                        target: availability,
+                      });
+                    }
+                    if (
+                      discoveryTab &&
+                      ['all', 'best-sellers', 'new-arrivals', 'makers'].includes(discoveryTab)
+                    ) {
+                      safeSend({
+                        type: 'web_action',
+                        action: 'select_discovery_tab',
+                        target: discoveryTab,
+                      });
+                    }
+
+                    return {
+                      id: call.id,
+                      name: call.name,
+                      response: {
+                        ok: true,
+                        sortBy: sortBy || undefined,
+                        availability: availability || undefined,
+                        discoveryTab: discoveryTab || undefined,
+                      },
+                    };
+                  }
+
+                  if (call.name === 'openEngineeringGuide') {
+                    const target =
+                      typeof args.target === 'string' ? args.target.trim().slice(0, 120) : '';
+                    if (target.toLowerCase().includes('admin')) {
+                      return {
+                        id: call.id,
+                        name: call.name,
+                        response: { ok: false, reason: 'Admin access is disabled.' },
+                      };
+                    }
+                    safeSend({
+                      type: 'web_action',
+                      action: 'open_guide',
+                      target,
+                    });
+                    return {
+                      id: call.id,
+                      name: call.name,
+                      response: { ok: true, target },
+                    };
+                  }
+
+                  if (call.name === 'getScreenStatus') {
+                    return {
+                      id: call.id,
+                      name: call.name,
+                      response: screenRestricted
+                        ? { restricted: true, note: 'User is inside private admin panel.' }
+                        : {
+                            restricted: false,
+                            screenContext: screenContextSummary || 'Public storefront home page',
+                            cartItemCount: cartContext.itemCount,
+                            cartSubtotalBDT: cartContext.subtotal,
+                          },
+                    };
+                  }
+
                   if (call.name === 'minimizeAssistant') {
                     safeSend({
                       type: 'web_action',
@@ -2213,8 +2808,18 @@ async function startServer() {
           activeProductId?: string;
           cartSummary?: unknown;
           storeInfo?: unknown;
+          screenContext?: unknown;
           data?: string;
           text?: string;
+        };
+
+        const applyScreenContext = (scRaw: unknown) => {
+          if (!scRaw || typeof scRaw !== 'object') return;
+          const scObj = scRaw as Record<string, unknown>;
+          screenRestricted = Boolean(scObj.restricted);
+          screenContextSummary = screenRestricted
+            ? '{"restricted":true}'
+            : JSON.stringify(scObj).slice(0, 1200);
         };
 
         if (msg.type === 'init' || msg.type === 'reconnect') {
@@ -2229,6 +2834,9 @@ async function startServer() {
           if (msg.cartSummary) {
             cartContext = sanitizeCartSummary(msg.cartSummary);
           }
+          if (msg.screenContext) {
+            applyScreenContext(msg.screenContext);
+          }
           if (typeof msg.activeProductId === 'string' && msg.activeProductId.trim()) {
             lastReferencedProductId = msg.activeProductId.trim();
           }
@@ -2241,11 +2849,27 @@ async function startServer() {
           if (msg.cartSummary) {
             cartContext = sanitizeCartSummary(msg.cartSummary);
           }
+          if (msg.screenContext) {
+            applyScreenContext(msg.screenContext);
+          }
           if (typeof msg.activeProductId === 'string' && msg.activeProductId.trim()) {
             lastReferencedProductId = msg.activeProductId.trim();
           }
         } else if (msg.type === 'cart_sync') {
           cartContext = sanitizeCartSummary(msg.cartSummary);
+        } else if (msg.type === 'screen_context') {
+          applyScreenContext(msg.screenContext);
+        } else if (
+          msg.type === 'video' &&
+          !screenRestricted &&
+          typeof msg.data === 'string' &&
+          msg.data.length > 100 &&
+          msg.data.length < 320_000 &&
+          liveSession
+        ) {
+          liveSession.sendRealtimeInput({
+            video: { data: msg.data, mimeType: 'image/jpeg' },
+          });
         } else if (msg.type === 'audio' && typeof msg.data === 'string' && liveSession) {
           liveSession.sendRealtimeInput({
             audio: { data: msg.data, mimeType: 'audio/pcm;rate=16000' },

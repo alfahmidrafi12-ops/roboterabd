@@ -74,7 +74,7 @@ export const CategoryPageView: React.FC<CategoryPageViewProps> = ({
       aria-label={`${category.name} department catalog`}
       className="bg-[#F4F6FA] min-[1500px]:bg-transparent"
     >
-      <div className="relative z-20 pointer-events-auto w-full max-w-[1440px] mx-auto bg-[#F4F6FA] min-[1500px]:border-x min-[1500px]:border-slate-200/90 px-3 sm:px-6 lg:px-8 pt-4 sm:pt-6 pb-12 sm:pb-16">
+      <div className="relative z-20 pointer-events-auto w-full max-w-[1440px] mx-auto bg-[#F4F6FA] min-[1500px]:border-x min-[1500px]:border-slate-200/90 px-3 sm:px-6 lg:px-8 pt-4 sm:pt-6 pb-8 sm:pb-16">
         {/* Compact Top Back & Breadcrumb Bar */}
         <div className="flex flex-wrap items-center justify-between gap-2.5 mb-3.5 sm:mb-4">
           <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">

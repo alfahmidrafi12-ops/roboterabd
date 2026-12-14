@@ -6,7 +6,32 @@ interface VercelReq {
 }
 
 interface VercelRes {
-  status: (code: number) => { json: (body: unknown) => void };
+  setHeader: (name: string, value: string) => void;
+  status: (code: number) => { json: (body: unknown) => void; send?: (body: unknown) => void };
+  write?: (chunk: string) => boolean;
+  end?: () => void;
+  headersSent?: boolean;
+}
+
+let cachedTtsKey = '';
+let sharedTtsAi: GoogleGenAI | null = null;
+const wavCache = new Map<string, { audioBase64: string; mimeType: string }>();
+const pcmStreamCache = new Map<string, string[]>();
+
+function getTtsClient(apiKey: string): GoogleGenAI {
+  if (!sharedTtsAi || cachedTtsKey !== apiKey) {
+    cachedTtsKey = apiKey;
+    sharedTtsAi = new GoogleGenAI({
+      apiKey,
+      apiVersion: 'v1beta',
+      httpOptions: {
+        headers: {
+          'User-Agent': 'aistudio-build',
+        },
+      },
+    });
+  }
+  return sharedTtsAi;
 }
 
 function parseJsonBody(raw: unknown): Record<string, unknown> {
@@ -26,6 +51,9 @@ function parseJsonBody(raw: unknown): Record<string, unknown> {
   return {};
 }
 
+const VOICE_STYLE_PROMPT =
+  'Upbeat, crisp, warm 21-year-old Bangladeshi young male robotics engineer from Dhaka speaking lively conversational Bengali at a brisk natural pace, clear pronunciation of English tech terms';
+
 export default async function handler(req: VercelReq, res: VercelRes): Promise<void> {
   if (req.method !== 'POST') {
     res.status(405).json({ error: 'Method not allowed' });
@@ -39,9 +67,15 @@ export default async function handler(req: VercelReq, res: VercelRes): Promise<v
   }
 
   const body = parseJsonBody(req.body);
+  const wantStream = Boolean(body.stream) && typeof res.write === 'function' && typeof res.end === 'function';
   const cleanText =
     typeof body.text === 'string'
-      ? body.text.replace(/[*_`#>~]+/g, '').replace(/\s+/g, ' ').trim().slice(0, 650)
+      ? body.text
+          .replace(/[*_`#>~]+/g, '')
+          .replace(/৳\s*/g, 'টাকা ')
+          .replace(/\s+/g, ' ')
+          .trim()
+          .slice(0, 520)
       : '';
 
   if (!cleanText) {
@@ -49,17 +83,96 @@ export default async function handler(req: VercelReq, res: VercelRes): Promise<v
     return;
   }
 
-  try {
-    const ttsAi = new GoogleGenAI({
-      apiKey,
-      apiVersion: 'v1beta',
-      httpOptions: {
-        headers: {
-          'User-Agent': 'aistudio-build',
-        },
-      },
-    });
+  const ttsAi = getTtsClient(apiKey);
 
+  if (wantStream) {
+    const cachedChunks = pcmStreamCache.get(cleanText);
+    res.setHeader('Content-Type', 'application/x-ndjson; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+
+    if (cachedChunks && cachedChunks.length > 0) {
+      for (const c of cachedChunks) {
+        res.write!(JSON.stringify({ pcmBase64: c }) + '\n');
+      }
+      res.write!(JSON.stringify({ done: true }) + '\n');
+      res.end!();
+      return;
+    }
+
+    try {
+      const stream = await ttsAi.models.generateContentStream({
+        model: 'gemini-3.8-flash-lite-tts',
+        contents: [
+          {
+            role: 'user',
+            parts: [
+              {
+                text: cleanText,
+                speechMetadata: {
+                  style: VOICE_STYLE_PROMPT,
+                },
+              },
+            ],
+          },
+        ],
+        config: {
+          responseModalities: ['AUDIO'],
+          speechConfig: {
+            voiceConfig: {
+              prebuiltVoiceConfig: { voiceName: 'Puck' },
+            },
+          },
+        },
+      });
+
+      const collected: string[] = [];
+      for await (const chunk of stream) {
+        const parts = chunk.candidates?.[0]?.content?.parts ?? [];
+        for (const p of parts) {
+          const b64 = p?.inlineData?.data;
+          if (typeof b64 === 'string' && b64.length > 0) {
+            collected.push(b64);
+            res.write!(JSON.stringify({ pcmBase64: b64 }) + '\n');
+          }
+        }
+      }
+
+      if (collected.length > 0) {
+        if (pcmStreamCache.size >= 50) {
+          const oldest = pcmStreamCache.keys().next().value;
+          if (oldest) pcmStreamCache.delete(oldest);
+        }
+        pcmStreamCache.set(cleanText, collected);
+        res.write!(JSON.stringify({ done: true }) + '\n');
+      } else {
+        res.write!(JSON.stringify({ error: 'অডিও পাওয়া যায়নি' }) + '\n');
+      }
+      res.end!();
+      return;
+    } catch (err: unknown) {
+      console.error('Vercel streaming TTS error:', err);
+      if (!res.headersSent) {
+        res.status(502).json({ error: 'বাংলা ভয়েস চালাতে সমস্যা হয়েছে।' });
+      } else {
+        try {
+          res.write!(JSON.stringify({ error: 'বাংলা ভয়েস চালাতে সমস্যা হয়েছে।' }) + '\n');
+          res.end!();
+        } catch {
+          // Ignore close failure
+        }
+      }
+      return;
+    }
+  }
+
+  const cachedWav = wavCache.get(cleanText);
+  if (cachedWav) {
+    res.status(200).json(cachedWav);
+    return;
+  }
+
+  try {
     const response = await ttsAi.models.generateContent({
       model: 'gemini-3.8-flash-lite-tts',
       contents: [
@@ -69,8 +182,7 @@ export default async function handler(req: VercelReq, res: VercelRes): Promise<v
             {
               text: cleanText,
               speechMetadata: {
-                style:
-                  'Energetic, confident, friendly 21-year-old Bangladeshi young male robotics companion speaking natural conversational Bengali smoothly',
+                style: VOICE_STYLE_PROMPT,
               },
             },
           ],
@@ -80,7 +192,7 @@ export default async function handler(req: VercelReq, res: VercelRes): Promise<v
         responseModalities: ['AUDIO'],
         speechConfig: {
           voiceConfig: {
-            prebuiltVoiceConfig: { voiceName: 'Fenrir' },
+            prebuiltVoiceConfig: { voiceName: 'Puck' },
           },
         },
       },
@@ -96,7 +208,14 @@ export default async function handler(req: VercelReq, res: VercelRes): Promise<v
       return;
     }
 
-    res.status(200).json({ audioBase64: base64Audio, mimeType: rawMime });
+    if (wavCache.size >= 50) {
+      const oldest = wavCache.keys().next().value;
+      if (oldest) wavCache.delete(oldest);
+    }
+    const payload = { audioBase64: base64Audio, mimeType: rawMime };
+    wavCache.set(cleanText, payload);
+
+    res.status(200).json(payload);
   } catch (err: unknown) {
     console.error('Vercel TTS error:', err);
     res.status(502).json({ error: 'বাংলা ভয়েস চালাতে সমস্যা হয়েছে।' });

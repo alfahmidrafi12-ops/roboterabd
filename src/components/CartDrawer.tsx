@@ -975,7 +975,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
       >
         {/* Drawer Header */}
         <div className="bg-gradient-to-r from-[#F1F5F9] via-[#F5F8FC] to-[#EEF4FF] border-b border-slate-200 shrink-0">
-          <div className="px-5 sm:px-6 py-4 flex items-center justify-between gap-2">
+          <div className="px-4 sm:px-6 pt-[max(0.875rem,env(safe-area-inset-top))] pb-3 sm:py-4 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2.5 min-w-0">
               {step === 'checkout' && !submitting && (
                 <button
@@ -985,7 +985,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                     setStep('cart');
                   }}
                   aria-label="Back to cart"
-                  className="motion-press p-1.5 -ml-1.5 rounded-lg text-[#64748B] hover:text-[#101828] hover:bg-white transition-colors"
+                  className="motion-press w-9 h-9 -ml-1.5 rounded-lg text-[#64748B] hover:text-[#101828] hover:bg-white inline-flex items-center justify-center transition-colors shrink-0"
                 >
                   <ArrowLeft className="w-4 h-4" />
                 </button>
@@ -1044,7 +1044,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                     playTapSound();
                     onClearCart();
                   }}
-                  className="motion-press px-2.5 py-1 rounded-lg text-[11px] font-semibold text-[#64748B] hover:text-red-600 hover:bg-red-50 border border-transparent hover:border-red-200 transition-colors"
+                  className="motion-press px-2.5 py-1.5 rounded-lg text-[11px] font-semibold text-[#64748B] hover:text-red-600 hover:bg-red-50 border border-transparent hover:border-red-200 transition-colors"
                 >
                   Clear
                 </button>
@@ -1054,7 +1054,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                 onClick={handleResetAndClose}
                 disabled={submitting}
                 aria-label="Close cart drawer"
-                className="motion-press p-1.5 rounded-lg text-[#64748B] hover:text-[#101828] hover:bg-white transition-colors disabled:opacity-40"
+                className="motion-press w-9 h-9 rounded-lg text-[#64748B] hover:text-[#101828] hover:bg-white inline-flex items-center justify-center transition-colors disabled:opacity-40"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -1092,7 +1092,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
 
         {/* Body Content */}
         {step === 'receipt' && receipt ? (
-          <div className="flex-1 overflow-y-auto p-5 sm:p-6 space-y-4">
+          <div className="flex-1 overflow-y-auto p-4 sm:p-6 pb-[max(1.25rem,env(safe-area-inset-bottom))] space-y-4">
             {/* Multi-Layer Animated Hardware Order Confirmation Hero */}
             <OrderConfirmedHero
               receipt={receipt}
@@ -1348,8 +1348,8 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
           </div>
         ) : step === 'cart' ? (
           <>
-            <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-3 bg-[#F8FAFC]/65">
-              <div className="space-y-3">
+            <div className="flex-1 overflow-y-auto p-3.5 sm:p-5 space-y-2.5 sm:space-y-3 bg-[#F8FAFC]/65">
+              <div className="space-y-2.5 sm:space-y-3">
                 {items.map((item, idx) => {
                   const outOfStock = item.product.stock <= 0;
                   const totalForProd = cartQtyByProductId.get(item.product.id) ?? item.quantity;
@@ -1359,9 +1359,9 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                     <div
                       key={`${item.product.id}-${item.variant ?? ''}`}
                       style={{ animationDelay: `${Math.min(idx * 45, 220)}ms` }}
-                      className="animate-cart-enter group rounded-2xl border border-slate-200/90 hover:border-[#087BFF]/45 bg-white p-4 shadow-[0_4px_14px_-8px_rgba(7,26,61,0.08)] hover:shadow-[0_12px_24px_-12px_rgba(8,123,255,0.16)] transition-all duration-200 flex gap-4"
+                      className="animate-cart-enter group rounded-2xl border border-slate-200/90 hover:border-[#087BFF]/45 bg-white p-3 sm:p-4 shadow-[0_4px_14px_-8px_rgba(7,26,61,0.08)] hover:shadow-[0_12px_24px_-12px_rgba(8,123,255,0.16)] transition-all duration-200 flex gap-3 sm:gap-4"
                     >
-                      <div className="w-20 h-20 rounded-xl bg-[#F5F8FC] border border-slate-200/80 p-2 shrink-0 flex items-center justify-center overflow-hidden">
+                      <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-xl bg-[#F5F8FC] border border-slate-200/80 p-1.5 sm:p-2 shrink-0 flex items-center justify-center overflow-hidden">
                         <HardwareArtwork
                           kind={item.product.artwork}
                           imageUrl={item.product.imageUrl}
@@ -1384,7 +1384,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                             type="button"
                             onClick={() => onRemoveItem(item.product.id, item.variant)}
                             aria-label={`Remove ${item.product.name}`}
-                            className="group/del motion-press text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg p-1.5 shrink-0 transition-colors"
+                            className="group/del motion-press text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg p-2 shrink-0 transition-colors"
                           >
                             <Trash2 className="w-4 h-4 animate-trash-nudge" />
                           </button>
@@ -1404,14 +1404,14 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                         )}
 
                         <div className="mt-2.5 flex items-center justify-between gap-2">
-                          <div className="flex items-center border border-slate-200 rounded-xl bg-[#F5F8FC] h-8 overflow-hidden">
+                          <div className="flex items-center border border-slate-200 rounded-xl bg-[#F5F8FC] h-9 sm:h-8 overflow-hidden">
                             <button
                               type="button"
                               onClick={() => onUpdateQty(item.product.id, item.variant, -1)}
                               aria-label="Decrease item quantity"
-                              className="motion-press w-7 h-full flex items-center justify-center text-[#475569] hover:text-[#071A3D] hover:bg-white transition-colors"
+                              className="motion-press w-8 sm:w-7 h-full flex items-center justify-center text-[#475569] hover:text-[#071A3D] hover:bg-white transition-colors"
                             >
-                              <Minus className="w-3 h-3" />
+                              <Minus className="w-3.5 h-3.5 sm:w-3 sm:h-3" />
                             </button>
                             <span
                               key={item.quantity}
@@ -1424,9 +1424,9 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                               disabled={atStockLimit}
                               onClick={() => onUpdateQty(item.product.id, item.variant, 1)}
                               aria-label="Increase item quantity"
-                              className="motion-press w-7 h-full flex items-center justify-center text-[#475569] hover:text-[#071A3D] hover:bg-white transition-colors disabled:opacity-35 disabled:cursor-not-allowed"
+                              className="motion-press w-8 sm:w-7 h-full flex items-center justify-center text-[#475569] hover:text-[#071A3D] hover:bg-white transition-colors disabled:opacity-35 disabled:cursor-not-allowed"
                             >
-                              <Plus className="w-3 h-3" />
+                              <Plus className="w-3.5 h-3.5 sm:w-3 sm:h-3" />
                             </button>
                           </div>
 
@@ -1492,12 +1492,12 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                       value={couponInput}
                       onChange={(e) => setCouponInput(e.target.value)}
                       placeholder="Promo code"
-                      className="flex-1 h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs font-mono uppercase placeholder:normal-case placeholder:font-sans focus:outline-none focus:ring-2 focus:ring-[#0866F5]"
+                      className="flex-1 min-w-0 h-10 sm:h-9 px-3 rounded-lg border border-slate-200 bg-white text-base sm:text-xs font-mono uppercase placeholder:normal-case placeholder:font-sans focus:outline-none focus:ring-2 focus:ring-[#0866F5]"
                     />
                     <button
                       type="submit"
                       disabled={checkingCoupon}
-                      className="h-9 px-3.5 rounded-lg bg-[#071A3B] text-white text-xs font-semibold hover:bg-[#0866F5] disabled:opacity-50 transition-colors"
+                      className="h-10 sm:h-9 px-4 sm:px-3.5 rounded-lg bg-[#071A3B] text-white text-xs font-semibold hover:bg-[#0866F5] disabled:opacity-50 transition-colors shrink-0"
                     >
                       {checkingCoupon ? '...' : 'Apply'}
                     </button>
@@ -1565,7 +1565,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                           setRedeemedRewardPoints((prev) => Math.max(0, prev - 100));
                         }}
                         aria-label="Decrease redeemed points by 100"
-                        className="w-6 h-6 rounded-md border border-slate-200 bg-[#F5F8FC] hover:bg-slate-200 text-[#071A3D] font-mono text-xs font-bold disabled:opacity-35"
+                        className="w-8 h-8 sm:w-6 sm:h-6 rounded-md border border-slate-200 bg-[#F5F8FC] hover:bg-slate-200 text-[#071A3D] font-mono text-xs font-bold disabled:opacity-35"
                       >
                         -
                       </button>
@@ -1582,7 +1582,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                           );
                         }}
                         aria-label="Increase redeemed points by 100"
-                        className="w-6 h-6 rounded-md border border-slate-200 bg-[#F5F8FC] hover:bg-slate-200 text-[#071A3D] font-mono text-xs font-bold disabled:opacity-35"
+                        className="w-8 h-8 sm:w-6 sm:h-6 rounded-md border border-slate-200 bg-[#F5F8FC] hover:bg-slate-200 text-[#071A3D] font-mono text-xs font-bold disabled:opacity-35"
                       >
                         +
                       </button>
@@ -1593,7 +1593,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
             </div>
 
             {/* Minimal Cart Footer Summary */}
-            <div className="px-5 sm:px-6 py-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] border-t border-slate-200 bg-[#F5F8FC] space-y-3 shrink-0">
+            <div className="px-4 sm:px-6 py-3.5 sm:py-4 pb-[max(1rem,env(safe-area-inset-bottom))] border-t border-slate-200 bg-[#F5F8FC] space-y-3 shrink-0">
               <div className="space-y-1.5 text-xs">
                 <div className="flex justify-between text-[#64748B]">
                   <span>{t(language, 'cart.subtotal')}</span>
@@ -1718,7 +1718,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
               />
             )}
 
-            <div className="animate-slide-down flex-1 overflow-y-auto p-5 space-y-4 bg-[#FAFBFD]">
+            <div className="animate-slide-down flex-1 overflow-y-auto p-4 sm:p-5 space-y-3.5 sm:space-y-4 bg-[#FAFBFD]">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label htmlFor="chk-name" className="block text-xs font-semibold text-[#101828] mb-1">
@@ -1732,7 +1732,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                     value={customerName}
                     onChange={(e) => setCustomerName(e.target.value)}
                     placeholder="Md. Fahim Chowdhury"
-                    className="w-full h-10 px-3.5 rounded-lg border border-slate-200 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-[#0866F5] transition-colors"
+                    className="w-full h-11 sm:h-10 px-3.5 rounded-lg border border-slate-200 bg-white text-base sm:text-sm focus:outline-none focus:ring-2 focus:ring-[#0866F5] transition-colors"
                   />
                 </div>
 
@@ -1748,7 +1748,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                     value={phone}
                     onChange={(e) => setPhone(e.target.value)}
                     placeholder="017XXXXXXXX"
-                    className="w-full h-10 px-3.5 rounded-lg border border-slate-200 bg-white text-sm font-mono focus:outline-none focus:ring-2 focus:ring-[#0866F5] transition-colors"
+                    className="w-full h-11 sm:h-10 px-3.5 rounded-lg border border-slate-200 bg-white text-base sm:text-sm font-mono focus:outline-none focus:ring-2 focus:ring-[#0866F5] transition-colors"
                   />
                 </div>
               </div>
@@ -1762,7 +1762,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                     id="chk-district"
                     value={district}
                     onChange={(e) => setDistrict(e.target.value)}
-                    className="w-full h-10 px-3 rounded-lg border border-slate-200 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#0866F5] transition-colors"
+                    className="w-full h-11 sm:h-10 px-3 rounded-lg border border-slate-200 text-base sm:text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#0866F5] transition-colors"
                   >
                     {BD_DELIVERY_ZONES.map((z) => (
                       <option key={z.id} value={z.name}>
@@ -1774,7 +1774,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                     value={courierPartner}
                     onChange={(e) => setCourierPartner(e.target.value as CourierPartner)}
                     aria-label="Courier Partner"
-                    className="w-full h-10 px-3 rounded-lg border border-slate-200 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#0866F5] transition-colors"
+                    className="w-full h-11 sm:h-10 px-3 rounded-lg border border-slate-200 text-base sm:text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#0866F5] transition-colors"
                   >
                     {COURIER_PARTNERS.map((c) => (
                       <option key={c.id} value={c.id}>
@@ -1857,7 +1857,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                   value={address}
                   onChange={(e) => setAddress(e.target.value)}
                   placeholder="House, Road, Area / Campus Hall"
-                  className="w-full p-3 rounded-lg border border-slate-200 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-[#0866F5] transition-colors"
+                  className="w-full p-3 rounded-lg border border-slate-200 bg-white text-base sm:text-sm focus:outline-none focus:ring-2 focus:ring-[#0866F5] transition-colors"
                 />
                 {locationNote && (
                   <p className="mt-1 text-[11px] text-[#0F766E]">{locationNote}</p>
@@ -1917,12 +1917,12 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                       ? 'TxID (e.g. 9AB4K21M)'
                       : 'Delivery time or landmark'
                   }
-                  className="w-full h-10 px-3.5 rounded-lg border border-slate-200 bg-white text-xs focus:outline-none focus:ring-2 focus:ring-[#0866F5]"
+                  className="w-full h-11 sm:h-10 px-3.5 rounded-lg border border-slate-200 bg-white text-base sm:text-xs focus:outline-none focus:ring-2 focus:ring-[#0866F5]"
                 />
               </div>
             </div>
 
-            <div className="p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] border-t border-slate-200 bg-white space-y-3 shrink-0">
+            <div className="p-4 sm:p-5 pb-[max(1rem,env(safe-area-inset-bottom))] border-t border-slate-200 bg-white space-y-3 shrink-0">
               {checkoutError && (
                 <p className="animate-pop-in text-xs text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
                   {checkoutError}

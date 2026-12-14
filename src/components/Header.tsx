@@ -365,15 +365,15 @@ export const Header: React.FC<HeaderProps> = ({
             scrolled ? 'border-slate-200/95' : 'border-slate-200/80'
           }`}
         >
-          {/* Thicker Header Bar: 64px mobile / 82px desktop */}
-          <div className="max-w-[1440px] mx-auto px-3 md:px-6 lg:px-8 h-16 md:h-[82px] flex items-center justify-between gap-2.5 md:gap-5 lg:gap-6">
+          {/* Compact Header Bar: 56px mobile / 82px desktop */}
+          <div className="max-w-[1440px] mx-auto px-3 md:px-6 lg:px-8 h-14 md:h-[82px] flex items-center justify-between gap-2 md:gap-5 lg:gap-6">
             {/* Zone 1: Menu Trigger + Brand Lockup */}
             <div className="flex items-center gap-1.5 md:gap-2.5 shrink-0">
               <button
                 type="button"
                 onClick={onOpenSidebar}
                 aria-label="Open department categories menu"
-                className="motion-press group w-9 h-9 md:w-10 md:h-10 inline-flex items-center justify-center rounded-xl text-[#071A3D] hover:text-[#087BFF] hover:bg-[#F3F7FC] border border-transparent hover:border-slate-200/80 transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087BFF]"
+                className="motion-press group w-10 h-10 inline-flex items-center justify-center rounded-xl text-[#071A3D] hover:text-[#087BFF] hover:bg-[#F3F7FC] border border-transparent hover:border-slate-200/80 transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087BFF]"
               >
                 <Menu className="motion-icon-tilt w-5 h-5" />
               </button>
@@ -697,7 +697,7 @@ export const Header: React.FC<HeaderProps> = ({
                   }}
                   aria-label="Toggle product search"
                   aria-expanded={mobileSearchOpen}
-                  className={`motion-press w-9 h-9 rounded-xl inline-flex items-center justify-center border transition-colors shrink-0 ${
+                  className={`motion-press w-10 h-10 rounded-xl inline-flex items-center justify-center border transition-colors shrink-0 ${
                     mobileSearchOpen || hasActiveSearchFilters
                       ? 'text-[#087BFF] bg-[#EFF6FF] border-[#087BFF]/45'
                       : 'bg-[#F3F7FC] border-slate-200/90 text-[#071A3D]'
@@ -720,7 +720,7 @@ export const Header: React.FC<HeaderProps> = ({
                     onOpenWishlist();
                   }}
                   aria-label={`Saved items (${wishlistCount})`}
-                  className="group/heart motion-press relative w-9 h-9 md:w-11 md:h-11 inline-flex items-center justify-center rounded-xl text-[#071A3D] hover:text-[#087BFF] bg-[#F3F7FC] md:bg-transparent hover:bg-[#F3F7FC] border border-slate-200/70 md:border-transparent transition-all duration-200 shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087BFF]"
+                  className="group/heart motion-press relative w-10 h-10 md:w-11 md:h-11 inline-flex items-center justify-center rounded-xl text-[#071A3D] hover:text-[#087BFF] bg-[#F3F7FC] md:bg-transparent hover:bg-[#F3F7FC] border border-slate-200/70 md:border-transparent transition-all duration-200 shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087BFF]"
                 >
                   <Heart
                     className={`icon-hover-beat w-[18px] h-[18px] md:w-5 md:h-5 ${
@@ -782,7 +782,7 @@ export const Header: React.FC<HeaderProps> = ({
                     onOpenCart();
                   }}
                   aria-label={`Open shopping cart (${cartCount} items)`}
-                  className={`cta-sheen motion-press group/cart relative inline-flex items-center gap-1.5 md:gap-2 px-2.5 md:px-4 h-9 md:h-11 rounded-xl bg-[#071A3D] hover:bg-[#0B2554] border text-white text-xs md:text-sm font-semibold transition-all duration-200 whitespace-nowrap shrink-0 shadow-[0_6px_16px_-6px_rgba(7,26,61,0.45)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087BFF] focus-visible:ring-offset-2 cursor-pointer ${
+                  className={`cta-sheen motion-press group/cart relative inline-flex items-center gap-1.5 md:gap-2 px-2.5 md:px-4 h-10 md:h-11 rounded-xl bg-[#071A3D] hover:bg-[#0B2554] border text-white text-xs md:text-sm font-semibold transition-all duration-200 whitespace-nowrap shrink-0 shadow-[0_6px_16px_-6px_rgba(7,26,61,0.45)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087BFF] focus-visible:ring-offset-2 cursor-pointer ${
                     cartPulsing
                       ? 'border-[#00CFFF] shadow-[0_0_22px_rgba(0,207,255,0.4)]'
                       : 'border-[#16366E] hover:border-[#00CFFF]/60'
@@ -1005,7 +1005,7 @@ export const Header: React.FC<HeaderProps> = ({
           {showNewsTicker && (
             <div
               aria-label="Store news and hardware updates"
-              className="ticker-container relative w-full h-7 md:h-9 bg-[#071A3D] text-[#F5F8FF] border-t border-[#16346B]/80 border-b border-[rgba(100,150,255,0.2)] overflow-hidden"
+              className="ticker-container relative w-full h-6 md:h-9 bg-[#071A3D] text-[#F5F8FF] border-t border-[#16346B]/80 border-b border-[rgba(100,150,255,0.2)] overflow-hidden"
             >
               <div className="max-w-[1440px] mx-auto h-full flex items-center relative">
                 <div className="relative z-10 h-full px-2 md:px-4 bg-[#0A1428] border-r border-[rgba(100,150,255,0.22)] flex items-center gap-1 md:gap-1.5 shrink-0">
@@ -1061,12 +1061,12 @@ export const Header: React.FC<HeaderProps> = ({
         {mobileSearchOpen && (
           <div
             className={`md:hidden animate-slide-down border-b border-slate-200/90 bg-white shadow-[0_18px_36px_-14px_rgba(7,26,61,0.16)] overflow-y-auto overscroll-contain ${
-              showNewsTicker ? 'max-h-[calc(100dvh-5.75rem)]' : 'max-h-[calc(100dvh-4rem)]'
+              showNewsTicker ? 'max-h-[calc(100dvh-5rem)]' : 'max-h-[calc(100dvh-3.5rem)]'
             }`}
           >
             <div className="max-w-[1440px] mx-auto px-3.5 py-3 space-y-2.5">
               <form onSubmit={handleSearchSubmit} className="flex flex-col gap-2">
-                <div className="relative flex items-center bg-[#F5F8FC] border border-slate-200/90 rounded-xl pl-3 pr-1.5 h-10 focus-within:bg-white focus-within:ring-2 focus-within:ring-[#087BFF] focus-within:border-[#087BFF] transition-colors">
+                <div className="relative flex items-center bg-[#F5F8FC] border border-slate-200/90 rounded-xl pl-3 pr-1 h-11 focus-within:bg-white focus-within:ring-2 focus-within:ring-[#087BFF] focus-within:border-[#087BFF] transition-colors">
                   <Search className="w-4 h-4 text-[#64748B] shrink-0 mr-2" />
                   <input
                     type="text"
@@ -1081,9 +1081,9 @@ export const Header: React.FC<HeaderProps> = ({
                       type="button"
                       onClick={() => onSearchChange('')}
                       aria-label="Clear search query"
-                      className="text-slate-400 hover:text-[#071A3D] p-1.5 shrink-0"
+                      className="text-slate-400 hover:text-[#071A3D] p-2 shrink-0"
                     >
-                      <X className="w-3.5 h-3.5" />
+                      <X className="w-4 h-4" />
                     </button>
                   )}
                   <div className="h-5 w-px bg-slate-200/90 mx-1 shrink-0" aria-hidden="true" />
@@ -1093,12 +1093,12 @@ export const Header: React.FC<HeaderProps> = ({
                     disabled={photoSearchState?.loading}
                     aria-label="Search by photo"
                     title="Search by photo"
-                    className="w-7 h-7 rounded-lg inline-flex items-center justify-center bg-white border border-slate-200/80 text-[#071A3D] active:bg-[#EFF6FF] active:text-[#087BFF] disabled:opacity-65 transition-colors shrink-0"
+                    className="w-9 h-9 rounded-lg inline-flex items-center justify-center bg-white border border-slate-200/80 text-[#071A3D] active:bg-[#EFF6FF] active:text-[#087BFF] disabled:opacity-65 transition-colors shrink-0"
                   >
                     {photoSearchState?.loading ? (
-                      <Loader2 className="w-3.5 h-3.5 animate-spin text-[#087BFF]" />
+                      <Loader2 className="w-4 h-4 animate-spin text-[#087BFF]" />
                     ) : (
-                      <Camera className="w-3.5 h-3.5" />
+                      <Camera className="w-4 h-4" />
                     )}
                   </button>
                 </div>
@@ -1152,7 +1152,7 @@ export const Header: React.FC<HeaderProps> = ({
                           setMobileSearchOpen(false);
                           onSelectProduct(product);
                         }}
-                        className="w-full px-3 py-2 flex items-center gap-2.5 text-left active:bg-[#F5F8FC]"
+                        className="w-full px-3 py-2.5 min-h-[48px] flex items-center gap-2.5 text-left active:bg-[#F5F8FC]"
                       >
                         <div className="w-10 h-10 rounded-lg bg-[#F3F7FC] p-1 shrink-0 overflow-hidden">
                           <HardwareArtwork
@@ -1182,7 +1182,7 @@ export const Header: React.FC<HeaderProps> = ({
 
       <div
         aria-hidden="true"
-        className={`w-full shrink-0 ${showNewsTicker ? 'h-[94px] md:h-[120px]' : 'h-[66px] md:h-[84px]'}`}
+        className={`w-full shrink-0 ${showNewsTicker ? 'h-[82px] md:h-[120px]' : 'h-[58px] md:h-[84px]'}`}
         style={barHeight !== null ? { height: `${barHeight}px` } : undefined}
       />
     </>
