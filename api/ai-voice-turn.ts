@@ -28,10 +28,37 @@ let sharedAi: GoogleGenAI | null = null;
 let cachedTtsKey = '';
 let sharedTtsAi: GoogleGenAI | null = null;
 const inlineTtsPcmCache = new Map<string, string[]>();
-let ttsBlockedUntil = 0;
+let flashLiteBlockedUntil = 0;
+let flashLiteTtsBlockedUntil = 0;
+let flashTtsBlockedUntil = 0;
 
 const VOICE_STYLE_PROMPT =
   'Upbeat, crisp, warm 21-year-old Bangladeshi young male robotics engineer from Dhaka speaking lively conversational Bengali at a brisk natural pace, clear pronunciation of English tech terms';
+
+function tryParseJsonObject(raw: string): Record<string, unknown> {
+  const trimmed = raw.trim().replace(/^```(?:json)?\s*/i, '').replace(/```$/i, '').trim();
+  if (!trimmed) return {};
+  try {
+    const parsed = JSON.parse(trimmed);
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+      ? (parsed as Record<string, unknown>)
+      : {};
+  } catch {
+    const start = trimmed.indexOf('{');
+    const end = trimmed.lastIndexOf('}');
+    if (start >= 0 && end > start) {
+      try {
+        const sliced = JSON.parse(trimmed.slice(start, end + 1));
+        return sliced && typeof sliced === 'object' && !Array.isArray(sliced)
+          ? (sliced as Record<string, unknown>)
+          : {};
+      } catch {
+        return {};
+      }
+    }
+    return {};
+  }
+}
 
 function getAiClient(apiKey: string): GoogleGenAI {
   if (!sharedAi || cachedAiKey !== apiKey) {
@@ -142,7 +169,7 @@ export default async function handler(req: VercelReq, res: VercelRes): Promise<v
   const cleanMime = ALLOWED_AUDIO_MIME_TYPES.has(rawMime) ? rawMime : 'audio/webm';
 
   // Instant 0ms silence rejection on WAV captures before making any AI API call
-  if (cleanMime === 'audio/wav' && measureWavRms(rawBase64) < 0.0025) {
+  if (cleanMime === 'audio/wav' && measureWavRms(rawBase64) < 0.0015) {
     const emptyPayload = {
       userTranscript: '',
       emptyAudio: true,
@@ -248,7 +275,7 @@ export default async function handler(req: VercelReq, res: VercelRes): Promise<v
   const systemPrompt =
     'তুমি "রোবটেরা ভাই" (Robotera BD-এর চটপটে ২১ বছর বয়সী বাংলাদেশি রোবটিক্স অ্যাসিস্ট্যান্ট)।\n' +
     '১) দাম/ডিসকাউন্ট/স্টক শুধু নিচের ক্যাটালগ ও `স্ক্রিন` থেকে হুবহু বলবে। কথা না থাকলে `userTranscript` খালি রাখবে।\n' +
-    '২) `spokenBangla` ১ ছোট চটপটে বাংলা বাক্যে দাও (মার্কডাউন নয়, অঙ্কে দাম যেমন "১৩৯৯ টাকা", শুধু বাংলা ও প্রয়োজনীয় ইংরেজি শব্দ)। অ্যাডমিন প্যানেলে এক্সেস নেই।\n' +
+    '২) `spokenBangla` ১ ছোট চটপটে বাংলা বাক্যে (১৫–২০ শব্দের মধ্যে) দাও (মার্কডাউন নয়, অঙ্কে দাম যেমন "১৩৯৯ টাকা", শুধু বাংলা ও প্রয়োজনীয় ইংরেজি শব্দ)। অ্যাডমিন প্যানেলে এক্সেস নেই।\n' +
     '৩) স্টোর: Multiplan & Mirpur-10, Dhaka 1216 (১০–৮টা), +8801624987366। ডেলিভারি: ঢাকা ৮০, সাবআর্ব ১১০, সারাদেশ ১৫০ টাকা। কোড `ROBOTERA15` (১৫% ছাড়)।\n' +
     '৪) `webActions`: open_product(productId), add_to_cart(productId,quantity), remove_from_cart, update_cart_qty, clear_cart, toggle_wishlist, open_cart, open_checkout, prepare_order, close_modal, open_wishlist, open_offers, spin_wheel, open_tracking, open_compare, open_auth, open_whatsapp, apply_coupon, scroll_page(direction,target,amount), navigate_section, filter_category, search_store, sort_catalog, filter_availability, select_discovery_tab, select_product_variant, set_product_qty, set_product_tab, open_guide, minimize_assistant।\n' +
     (activeProductId ? `খোলা প্রোডাক্ট: ${activeProductId}\n` : '') +
@@ -294,7 +321,7 @@ export default async function handler(req: VercelReq, res: VercelRes): Promise<v
       userParts.push({ inlineData: { mimeType: 'image/jpeg', data: safeScreenImg } });
     }
     userParts.push({
-      text: 'Listen carefully to the Bangla/English audio and return JSON immediately. Put userTranscript empty string if silence/noise.',
+      text: 'Listen carefully to the Bangla/English audio and return JSON immediately. Put userTranscript empty string only if silence/noise.',
     });
 
     const singleHopSchema = {
@@ -308,38 +335,61 @@ export default async function handler(req: VercelReq, res: VercelRes): Promise<v
       required: ['userTranscript', 'spokenBangla', 'recommendedProductIds'],
     };
 
-    let modelResp;
-    try {
-      modelResp = await ai.models.generateContent({
-        model: 'gemini-3.5-flash-lite',
-        contents: [...safeHistory, { role: 'user', parts: userParts }],
-        config: {
-          temperature: 0.1,
-          maxOutputTokens: 175,
-          systemInstruction: systemPrompt,
-          responseMimeType: 'application/json',
-          responseSchema: singleHopSchema,
-        },
-      });
-    } catch (primaryErr: unknown) {
-      const st = Number((primaryErr as { status?: number })?.status || 0);
-      if (st === 400 || st === 403) {
-        throw primaryErr;
-      }
-      modelResp = await ai.models.generateContent({
+    const callHydrogen = () =>
+      ai.models.generateContent({
         model: 'gemini-4-hydrogen',
         contents: [...safeHistory, { role: 'user', parts: userParts }],
         config: {
+          abortSignal: AbortSignal.timeout(8000),
           thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-          maxOutputTokens: 200,
+          maxOutputTokens: 1024,
           systemInstruction: systemPrompt,
           responseMimeType: 'application/json',
           responseSchema: singleHopSchema,
         },
       });
+
+    const callFlashLite = () =>
+      ai.models.generateContent({
+        model: 'gemini-3.5-flash-lite',
+        contents: [...safeHistory, { role: 'user', parts: userParts }],
+        config: {
+          abortSignal: AbortSignal.timeout(6500),
+          temperature: 0,
+          maxOutputTokens: 1024,
+          systemInstruction: systemPrompt,
+          responseMimeType: 'application/json',
+          responseSchema: singleHopSchema,
+        },
+      });
+
+    let modelResp;
+    if (Date.now() >= flashLiteBlockedUntil) {
+      try {
+        modelResp = await callFlashLite();
+      } catch (primaryErr: unknown) {
+        const st = Number((primaryErr as { status?: number })?.status || 0);
+        const msg = String((primaryErr as { message?: string })?.message || '');
+        if (st === 400 || st === 403) {
+          throw primaryErr;
+        }
+        if (st === 429 || msg.includes('RESOURCE_EXHAUSTED')) {
+          flashLiteBlockedUntil = Date.now() + 45_000;
+          modelResp = await callHydrogen();
+        } else {
+          // Transient 503/timeout: quick 1x retry on 3.5-flash-lite before falling back to 20-RPD hydrogen
+          try {
+            modelResp = await callFlashLite();
+          } catch {
+            modelResp = await callHydrogen();
+          }
+        }
+      }
+    } else {
+      modelResp = await callHydrogen();
     }
 
-    const parsed = JSON.parse((modelResp.text ?? '{}').trim()) as {
+    const parsed = tryParseJsonObject(modelResp.text ?? '{}') as {
       userTranscript?: unknown;
       spokenBangla?: unknown;
       recommendedProductIds?: unknown;
@@ -349,7 +399,12 @@ export default async function handler(req: VercelReq, res: VercelRes): Promise<v
     const userTranscript =
       typeof parsed.userTranscript === 'string' ? parsed.userTranscript.trim().slice(0, 400) : '';
     const cleanedTranscript = userTranscript.replace(/[.\s\n\r_-]+/g, '');
-    if (cleanedTranscript.length < 2) {
+    const rawSpoken =
+      typeof parsed.spokenBangla === 'string'
+        ? parsed.spokenBangla.replace(/[^\u0964\u0965\u0980-\u09FF\x20-\x7E]/g, '').replace(/\s+/g, ' ').trim()
+        : '';
+
+    if (cleanedTranscript.length === 0 && rawSpoken.length === 0) {
       const emptyPayload = {
         userTranscript: '',
         emptyAudio: true,
@@ -362,6 +417,7 @@ export default async function handler(req: VercelReq, res: VercelRes): Promise<v
       if (wantStream) {
         res.setHeader('Content-Type', 'application/x-ndjson; charset=utf-8');
         res.setHeader('Cache-Control', 'no-store');
+        (res as unknown as { flushHeaders?: () => void }).flushHeaders?.();
         res.write!(JSON.stringify({ type: 'reply', ...emptyPayload }) + '\n');
         res.write!(JSON.stringify({ type: 'done' }) + '\n');
         res.end!();
@@ -397,10 +453,6 @@ export default async function handler(req: VercelReq, res: VercelRes): Promise<v
           .slice(0, 5)
       : [];
 
-    const rawSpoken =
-      typeof parsed.spokenBangla === 'string'
-        ? parsed.spokenBangla.replace(/[^\u0964\u0965\u0980-\u09FF\x20-\x7E]/g, '').replace(/\s+/g, ' ').trim()
-        : '';
     const spokenBangla = rawSpoken
       ? rawSpoken.slice(0, 320)
       : 'জি ভাই, বলুন কোন পার্টস বা সাহায্য লাগবে?';
@@ -422,6 +474,7 @@ export default async function handler(req: VercelReq, res: VercelRes): Promise<v
     res.setHeader('Content-Type', 'application/x-ndjson; charset=utf-8');
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('X-Content-Type-Options', 'nosniff');
+    (res as unknown as { flushHeaders?: () => void }).flushHeaders?.();
     res.write!(JSON.stringify({ type: 'reply', ...replyPayload }) + '\n');
 
     if (skipTts) {
@@ -447,19 +500,23 @@ export default async function handler(req: VercelReq, res: VercelRes): Promise<v
       return;
     }
 
-    if (Date.now() < ttsBlockedUntil) {
-      res.write!(JSON.stringify({ type: 'tts_fallback', status: 503 }) + '\n');
+    const nowTs = Date.now();
+    const ttsCandidates = (['gemini-3.8-flash-lite-tts', 'gemini-3.8-flash-tts'] as const).filter(
+      (m) => (m === 'gemini-3.8-flash-lite-tts' ? nowTs >= flashLiteTtsBlockedUntil : nowTs >= flashTtsBlockedUntil)
+    );
+
+    if (ttsCandidates.length === 0) {
+      res.write!(JSON.stringify({ type: 'tts_fallback', status: 429 }) + '\n');
       res.write!(JSON.stringify({ type: 'done' }) + '\n');
       res.end!();
       return;
     }
 
     const ttsAi = getTtsClient(apiKey);
-    const ttsModels = ['gemini-3.8-flash-lite-tts', 'gemini-3.8-flash-tts'] as const;
     let ttsSuccess = false;
     let lastTtsErr: unknown = null;
 
-    for (const ttsModel of ttsModels) {
+    for (const ttsModel of ttsCandidates) {
       try {
         const ttsStream = await ttsAi.models.generateContentStream({
           model: ttsModel,
@@ -477,6 +534,7 @@ export default async function handler(req: VercelReq, res: VercelRes): Promise<v
             },
           ],
           config: {
+            abortSignal: AbortSignal.timeout(3500),
             responseModalities: ['AUDIO'],
             speechConfig: {
               voiceConfig: {
@@ -510,12 +568,18 @@ export default async function handler(req: VercelReq, res: VercelRes): Promise<v
         lastTtsErr = ttsErr;
         const st = Number((ttsErr as { status?: number })?.status || 0);
         const msg = String((ttsErr as { message?: string })?.message || '');
-        if (st === 429 || msg.includes('RESOURCE_EXHAUSTED')) {
-          ttsBlockedUntil = Date.now() + 45_000;
-          break;
-        }
-        if (st === 503 || msg.includes('UNAVAILABLE')) {
-          ttsBlockedUntil = Date.now() + 15_000;
+        const blockMs =
+          st === 429 || msg.includes('RESOURCE_EXHAUSTED')
+            ? 45_000
+            : st === 503 || msg.includes('UNAVAILABLE') || (ttsErr as { name?: string })?.name === 'TimeoutError'
+            ? 15_000
+            : 0;
+        if (blockMs > 0) {
+          if (ttsModel === 'gemini-3.8-flash-lite-tts') {
+            flashLiteTtsBlockedUntil = Date.now() + blockMs;
+          } else {
+            flashTtsBlockedUntil = Date.now() + blockMs;
+          }
         }
         console.error(`Vercel inline TTS stream error (${ttsModel}):`, ttsErr);
       }

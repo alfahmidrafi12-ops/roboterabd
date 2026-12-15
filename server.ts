@@ -119,7 +119,34 @@ let sharedTtsAiClient: GoogleGenAI | null = null;
 let sharedLiveAiClient: GoogleGenAI | null = null;
 const ttsAudioCache = new Map<string, string>();
 const ttsPcmStreamCache = new Map<string, string[]>();
-let expressTtsBlockedUntil = 0;
+let expressFlashLiteBlockedUntil = 0;
+let expressLiteTtsBlockedUntil = 0;
+let expressFlashTtsBlockedUntil = 0;
+
+function tryParseJsonObject(raw: string): Record<string, unknown> {
+  const trimmed = raw.trim().replace(/^```(?:json)?\s*/i, '').replace(/```$/i, '').trim();
+  if (!trimmed) return {};
+  try {
+    const parsed = JSON.parse(trimmed);
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+      ? (parsed as Record<string, unknown>)
+      : {};
+  } catch {
+    const start = trimmed.indexOf('{');
+    const end = trimmed.lastIndexOf('}');
+    if (start >= 0 && end > start) {
+      try {
+        const sliced = JSON.parse(trimmed.slice(start, end + 1));
+        return sliced && typeof sliced === 'object' && !Array.isArray(sliced)
+          ? (sliced as Record<string, unknown>)
+          : {};
+      } catch {
+        return {};
+      }
+    }
+    return {};
+  }
+}
 
 const VOICE_STYLE_PROMPT =
   'Upbeat, crisp, warm 21-year-old Bangladeshi young male robotics engineer from Dhaka speaking lively conversational Bengali at a brisk natural pace, clear pronunciation of English tech terms';
@@ -813,39 +840,60 @@ async function startServer() {
         required: ['replyBangla', 'spokenBangla', 'recommendedProductIds', 'followUpSuggestions'],
       };
 
-      let response;
-      try {
-        response = await ai.models.generateContent({
-          model: 'gemini-3.5-flash-lite',
-          contents,
-          config: {
-            temperature: 0.1,
-            maxOutputTokens: 240,
-            systemInstruction: systemPrompt,
-            responseMimeType: 'application/json',
-            responseSchema,
-          },
-        });
-      } catch (primaryErr: unknown) {
-        const primaryStatus = Number((primaryErr as { status?: number })?.status || 0);
-        if (primaryStatus === 400 || primaryStatus === 403) {
-          throw primaryErr;
-        }
-        response = await ai.models.generateContent({
+      const callHydrogenAssistant = () =>
+        ai.models.generateContent({
           model: 'gemini-4-hydrogen',
           contents,
           config: {
+            abortSignal: AbortSignal.timeout(8000),
             thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-            maxOutputTokens: 260,
+            maxOutputTokens: 1024,
             systemInstruction: systemPrompt,
             responseMimeType: 'application/json',
             responseSchema,
           },
         });
+
+      const callFlashLiteAssistant = () =>
+        ai.models.generateContent({
+          model: 'gemini-3.5-flash-lite',
+          contents,
+          config: {
+            abortSignal: AbortSignal.timeout(5500),
+            temperature: 0,
+            maxOutputTokens: 1024,
+            systemInstruction: systemPrompt,
+            responseMimeType: 'application/json',
+            responseSchema,
+          },
+        });
+
+      let response;
+      if (Date.now() >= expressFlashLiteBlockedUntil) {
+        try {
+          response = await callFlashLiteAssistant();
+        } catch (primaryErr: unknown) {
+          const primaryStatus = Number((primaryErr as { status?: number })?.status || 0);
+          const msg = String((primaryErr as { message?: string })?.message || '');
+          if (primaryStatus === 400 || primaryStatus === 403) {
+            throw primaryErr;
+          }
+          if (primaryStatus === 429 || msg.includes('RESOURCE_EXHAUSTED')) {
+            expressFlashLiteBlockedUntil = Date.now() + 45_000;
+            response = await callHydrogenAssistant();
+          } else {
+            try {
+              response = await callFlashLiteAssistant();
+            } catch {
+              response = await callHydrogenAssistant();
+            }
+          }
+        }
+      } else {
+        response = await callHydrogenAssistant();
       }
 
-      const rawJson = (response.text ?? '{}').trim();
-      const parsed = JSON.parse(rawJson) as {
+      const parsed = tryParseJsonObject(response.text ?? '{}') as {
         replyBangla?: unknown;
         spokenBangla?: unknown;
         recommendedProductIds?: unknown;
@@ -1071,7 +1119,7 @@ async function startServer() {
         : 'audio/webm';
     const cleanMime = ALLOWED_AUDIO_MIME_TYPES.has(rawMime) ? rawMime : 'audio/webm';
 
-    if (cleanMime === 'audio/wav' && measureWavRms(rawBase64) < 0.0025) {
+    if (cleanMime === 'audio/wav' && measureWavRms(rawBase64) < 0.0015) {
       const emptyPayload = {
         userTranscript: '',
         emptyAudio: true,
@@ -1175,7 +1223,7 @@ async function startServer() {
     const systemPrompt =
       'তুমি "রোবটেরা ভাই" (Robotera BD-এর চটপটে ২১ বছর বয়সী বাংলাদেশি রোবটিক্স অ্যাসিস্ট্যান্ট)।\n' +
       '১) দাম/ডিসকাউন্ট/স্টক শুধু নিচের ক্যাটালগ ও `স্ক্রিন` থেকে হুবহু বলবে। কথা না থাকলে `userTranscript` খালি রাখবে।\n' +
-      '২) `spokenBangla` ১ ছোট চটপটে বাংলা বাক্যে দাও (মার্কডাউন নয়, অঙ্কে দাম যেমন "১৩৯৯ টাকা", শুধু বাংলা ও প্রয়োজনীয় ইংরেজি শব্দ)। অ্যাডমিন প্যানেলে এক্সেস নেই।\n' +
+      '২) `spokenBangla` ১ ছোট চটপটে বাংলা বাক্যে (১৫–২০ শব্দের মধ্যে) দাও (মার্কডাউন নয়, অঙ্কে দাম যেমন "১৩৯৯ টাকা", শুধু বাংলা ও প্রয়োজনীয় ইংরেজি শব্দ)। অ্যাডমিন প্যানেলে এক্সেস নেই।\n' +
       '৩) স্টোর: Multiplan & Mirpur-10, Dhaka 1216 (১০–৮টা), +8801624987366। ডেলিভারি: ঢাকা ৮০, সাবআর্ব ১১০, সারাদেশ ১৫০ টাকা। কোড `ROBOTERA15` (১৫% ছাড়)।\n' +
       '৪) `webActions`: open_product(productId), add_to_cart(productId,quantity), remove_from_cart, update_cart_qty, clear_cart, toggle_wishlist, open_cart, open_checkout, prepare_order, close_modal, open_wishlist, open_offers, spin_wheel, open_tracking, open_compare, open_auth, open_whatsapp, apply_coupon, scroll_page(direction,target,amount), navigate_section, filter_category, search_store, sort_catalog, filter_availability, select_discovery_tab, select_product_variant, set_product_qty, set_product_tab, open_guide, minimize_assistant।\n' +
       (activeProductId ? `খোলা প্রোডাক্ট: ${activeProductId}\n` : '') +
@@ -1221,7 +1269,7 @@ async function startServer() {
         userParts.push({ inlineData: { mimeType: 'image/jpeg', data: safeScreenImg } });
       }
       userParts.push({
-        text: 'Listen carefully to the Bangla/English audio and return JSON immediately. Put userTranscript empty string if silence/noise.',
+        text: 'Listen carefully to the Bangla/English audio and return JSON immediately. Put userTranscript empty string only if silence/noise.',
       });
 
       const singleHopSchema = {
@@ -1235,38 +1283,60 @@ async function startServer() {
         required: ['userTranscript', 'spokenBangla', 'recommendedProductIds'],
       };
 
-      let modelResp;
-      try {
-        modelResp = await ai.models.generateContent({
-          model: 'gemini-3.5-flash-lite',
-          contents: [...safeHistory, { role: 'user', parts: userParts }],
-          config: {
-            temperature: 0.1,
-            maxOutputTokens: 175,
-            systemInstruction: systemPrompt,
-            responseMimeType: 'application/json',
-            responseSchema: singleHopSchema,
-          },
-        });
-      } catch (primaryErr: unknown) {
-        const st = Number((primaryErr as { status?: number })?.status || 0);
-        if (st === 400 || st === 403) {
-          throw primaryErr;
-        }
-        modelResp = await ai.models.generateContent({
+      const callHydrogenVoice = () =>
+        ai.models.generateContent({
           model: 'gemini-4-hydrogen',
           contents: [...safeHistory, { role: 'user', parts: userParts }],
           config: {
+            abortSignal: AbortSignal.timeout(8000),
             thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-            maxOutputTokens: 200,
+            maxOutputTokens: 1024,
             systemInstruction: systemPrompt,
             responseMimeType: 'application/json',
             responseSchema: singleHopSchema,
           },
         });
+
+      const callFlashLiteVoice = () =>
+        ai.models.generateContent({
+          model: 'gemini-3.5-flash-lite',
+          contents: [...safeHistory, { role: 'user', parts: userParts }],
+          config: {
+            abortSignal: AbortSignal.timeout(6500),
+            temperature: 0,
+            maxOutputTokens: 1024,
+            systemInstruction: systemPrompt,
+            responseMimeType: 'application/json',
+            responseSchema: singleHopSchema,
+          },
+        });
+
+      let modelResp;
+      if (Date.now() >= expressFlashLiteBlockedUntil) {
+        try {
+          modelResp = await callFlashLiteVoice();
+        } catch (primaryErr: unknown) {
+          const st = Number((primaryErr as { status?: number })?.status || 0);
+          const msg = String((primaryErr as { message?: string })?.message || '');
+          if (st === 400 || st === 403) {
+            throw primaryErr;
+          }
+          if (st === 429 || msg.includes('RESOURCE_EXHAUSTED')) {
+            expressFlashLiteBlockedUntil = Date.now() + 45_000;
+            modelResp = await callHydrogenVoice();
+          } else {
+            try {
+              modelResp = await callFlashLiteVoice();
+            } catch {
+              modelResp = await callHydrogenVoice();
+            }
+          }
+        }
+      } else {
+        modelResp = await callHydrogenVoice();
       }
 
-      const parsed = JSON.parse((modelResp.text ?? '{}').trim()) as {
+      const parsed = tryParseJsonObject(modelResp.text ?? '{}') as {
         userTranscript?: unknown;
         spokenBangla?: unknown;
         recommendedProductIds?: unknown;
@@ -1276,7 +1346,12 @@ async function startServer() {
       const userTranscript =
         typeof parsed.userTranscript === 'string' ? parsed.userTranscript.trim().slice(0, 400) : '';
       const cleanedTranscript = userTranscript.replace(/[.\s\n\r_-]+/g, '');
-      if (cleanedTranscript.length < 2) {
+      const rawSpoken =
+        typeof parsed.spokenBangla === 'string'
+          ? parsed.spokenBangla.replace(/[^\u0964\u0965\u0980-\u09FF\x20-\x7E]/g, '').replace(/\s+/g, ' ').trim()
+          : '';
+
+      if (cleanedTranscript.length === 0 && rawSpoken.length === 0) {
         const emptyPayload = {
           userTranscript: '',
           emptyAudio: true,
@@ -1289,6 +1364,7 @@ async function startServer() {
         if (wantStream) {
           res.setHeader('Content-Type', 'application/x-ndjson; charset=utf-8');
           res.setHeader('Cache-Control', 'no-store');
+          res.flushHeaders?.();
           res.write(JSON.stringify({ type: 'reply', ...emptyPayload }) + '\n');
           res.write(JSON.stringify({ type: 'done' }) + '\n');
           res.end();
@@ -1324,10 +1400,6 @@ async function startServer() {
             .slice(0, 5)
         : [];
 
-      const rawSpoken =
-        typeof parsed.spokenBangla === 'string'
-          ? parsed.spokenBangla.replace(/[^\u0964\u0965\u0980-\u09FF\x20-\x7E]/g, '').replace(/\s+/g, ' ').trim()
-          : '';
       const spokenBangla = rawSpoken
         ? rawSpoken.slice(0, 320)
         : 'জি ভাই, বলুন কোন পার্টস বা সাহায্য লাগবে?';
@@ -1348,6 +1420,7 @@ async function startServer() {
 
       res.setHeader('Content-Type', 'application/x-ndjson; charset=utf-8');
       res.setHeader('Cache-Control', 'no-store');
+      res.flushHeaders?.();
       res.write(JSON.stringify({ type: 'reply', ...replyPayload }) + '\n');
 
       if (skipTts) {
@@ -1373,18 +1446,22 @@ async function startServer() {
         return;
       }
 
-      if (Date.now() < expressTtsBlockedUntil) {
-        res.write(JSON.stringify({ type: 'tts_fallback', status: 503 }) + '\n');
+      const nowTs = Date.now();
+      const ttsCandidates = (['gemini-3.8-flash-lite-tts', 'gemini-3.8-flash-tts'] as const).filter(
+        (m) => (m === 'gemini-3.8-flash-lite-tts' ? nowTs >= expressLiteTtsBlockedUntil : nowTs >= expressFlashTtsBlockedUntil)
+      );
+
+      if (ttsCandidates.length === 0) {
+        res.write(JSON.stringify({ type: 'tts_fallback', status: 429 }) + '\n');
         res.write(JSON.stringify({ type: 'done' }) + '\n');
         res.end();
         return;
       }
 
-      const ttsModels = ['gemini-3.8-flash-lite-tts', 'gemini-3.8-flash-tts'] as const;
       let ttsSuccess = false;
       let lastTtsErr: unknown = null;
 
-      for (const ttsModel of ttsModels) {
+      for (const ttsModel of ttsCandidates) {
         try {
           const ttsStream = await ttsAi.models.generateContentStream({
             model: ttsModel,
@@ -1400,6 +1477,7 @@ async function startServer() {
               },
             ],
             config: {
+              abortSignal: AbortSignal.timeout(3500),
               responseModalities: ['AUDIO'],
               speechConfig: {
                 voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Puck' } },
@@ -1431,12 +1509,18 @@ async function startServer() {
           lastTtsErr = ttsErr;
           const st = Number((ttsErr as { status?: number })?.status || 0);
           const msg = String((ttsErr as { message?: string })?.message || '');
-          if (st === 429 || msg.includes('RESOURCE_EXHAUSTED')) {
-            expressTtsBlockedUntil = Date.now() + 45_000;
-            break;
-          }
-          if (st === 503 || msg.includes('UNAVAILABLE')) {
-            expressTtsBlockedUntil = Date.now() + 15_000;
+          const blockMs =
+            st === 429 || msg.includes('RESOURCE_EXHAUSTED')
+              ? 45_000
+              : st === 503 || msg.includes('UNAVAILABLE') || (ttsErr as { name?: string })?.name === 'TimeoutError'
+              ? 15_000
+              : 0;
+          if (blockMs > 0) {
+            if (ttsModel === 'gemini-3.8-flash-lite-tts') {
+              expressLiteTtsBlockedUntil = Date.now() + blockMs;
+            } else {
+              expressFlashTtsBlockedUntil = Date.now() + blockMs;
+            }
           }
           console.error(`Express inline TTS stream error (${ttsModel}):`, ttsErr);
         }

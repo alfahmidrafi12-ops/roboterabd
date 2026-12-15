@@ -12,6 +12,32 @@ interface VercelRes {
 
 let cachedAiKey = '';
 let sharedAi: GoogleGenAI | null = null;
+let flashLiteBlockedUntil = 0;
+
+function tryParseJsonObject(raw: string): Record<string, unknown> {
+  const trimmed = raw.trim().replace(/^```(?:json)?\s*/i, '').replace(/```$/i, '').trim();
+  if (!trimmed) return {};
+  try {
+    const parsed = JSON.parse(trimmed);
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+      ? (parsed as Record<string, unknown>)
+      : {};
+  } catch {
+    const start = trimmed.indexOf('{');
+    const end = trimmed.lastIndexOf('}');
+    if (start >= 0 && end > start) {
+      try {
+        const sliced = JSON.parse(trimmed.slice(start, end + 1));
+        return sliced && typeof sliced === 'object' && !Array.isArray(sliced)
+          ? (sliced as Record<string, unknown>)
+          : {};
+      } catch {
+        return {};
+      }
+    }
+    return {};
+  }
+}
 
 function getAiClient(apiKey: string): GoogleGenAI {
   if (!sharedAi || cachedAiKey !== apiKey) {
@@ -244,38 +270,60 @@ export default async function handler(req: VercelReq, res: VercelRes): Promise<v
       required: ['replyBangla', 'spokenBangla', 'recommendedProductIds', 'followUpSuggestions'],
     };
 
-    let response;
-    try {
-      response = await ai.models.generateContent({
-        model: 'gemini-3.5-flash-lite',
-        contents,
-        config: {
-          temperature: 0.1,
-          maxOutputTokens: 240,
-          systemInstruction: systemPrompt,
-          responseMimeType: 'application/json',
-          responseSchema,
-        },
-      });
-    } catch (primaryErr: unknown) {
-      const primaryStatus = Number((primaryErr as { status?: number })?.status || 0);
-      if (primaryStatus === 400 || primaryStatus === 403) {
-        throw primaryErr;
-      }
-      response = await ai.models.generateContent({
+    const callHydrogen = () =>
+      ai.models.generateContent({
         model: 'gemini-4-hydrogen',
         contents,
         config: {
+          abortSignal: AbortSignal.timeout(8000),
           thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-          maxOutputTokens: 260,
+          maxOutputTokens: 1024,
           systemInstruction: systemPrompt,
           responseMimeType: 'application/json',
           responseSchema,
         },
       });
+
+    const callFlashLite = () =>
+      ai.models.generateContent({
+        model: 'gemini-3.5-flash-lite',
+        contents,
+        config: {
+          abortSignal: AbortSignal.timeout(5500),
+          temperature: 0,
+          maxOutputTokens: 1024,
+          systemInstruction: systemPrompt,
+          responseMimeType: 'application/json',
+          responseSchema,
+        },
+      });
+
+    let response;
+    if (Date.now() >= flashLiteBlockedUntil) {
+      try {
+        response = await callFlashLite();
+      } catch (primaryErr: unknown) {
+        const primaryStatus = Number((primaryErr as { status?: number })?.status || 0);
+        const msg = String((primaryErr as { message?: string })?.message || '');
+        if (primaryStatus === 400 || primaryStatus === 403) {
+          throw primaryErr;
+        }
+        if (primaryStatus === 429 || msg.includes('RESOURCE_EXHAUSTED')) {
+          flashLiteBlockedUntil = Date.now() + 45_000;
+          response = await callHydrogen();
+        } else {
+          try {
+            response = await callFlashLite();
+          } catch {
+            response = await callHydrogen();
+          }
+        }
+      }
+    } else {
+      response = await callHydrogen();
     }
 
-    const parsed = JSON.parse((response.text ?? '{}').trim()) as {
+    const parsed = tryParseJsonObject(response.text ?? '{}') as {
       replyBangla?: unknown;
       spokenBangla?: unknown;
       recommendedProductIds?: unknown;
