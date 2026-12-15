@@ -623,27 +623,44 @@ export function speakWithBrowserFallback(text: string): Promise<boolean> {
         voices.find((v) => v.lang.toLowerCase().startsWith('bn-bd')) ||
         voices.find((v) => v.lang.toLowerCase().startsWith('bn'));
 
-      if (!bnVoice && voices.length > 0) {
-        // Without a Bengali voice installed, English/default voices cannot read Bengali script cleanly
+      if (!bnVoice) {
+        // Without an installed Bengali voice, browser speechSynthesis stalls or cannot read Bengali script cleanly
         resolve(false);
         return;
       }
 
       const utter = new SpeechSynthesisUtterance(clean);
-      utter.lang = bnVoice?.lang || 'bn-BD';
-      if (bnVoice) utter.voice = bnVoice;
-      utter.rate = 1.04;
+      utter.lang = bnVoice.lang || 'bn-BD';
+      utter.voice = bnVoice;
+      utter.rate = 1.08;
       utter.pitch = 1.0;
 
       let settled = false;
+      let startCheckTimer = 0;
       const done = (ok: boolean) => {
         if (settled) return;
         settled = true;
         window.clearTimeout(guard);
+        if (startCheckTimer) window.clearTimeout(startCheckTimer);
         resolve(ok);
       };
 
-      const guard = window.setTimeout(() => done(true), 12_000);
+      const maxWaitMs = Math.min(5500, Math.max(2200, clean.length * 85));
+      const guard = window.setTimeout(() => {
+        try {
+          synth.cancel();
+        } catch {
+          // Ignore cancel error
+        }
+        done(true);
+      }, maxWaitMs);
+
+      startCheckTimer = window.setTimeout(() => {
+        if (!settled && !synth.speaking && !synth.pending) {
+          done(false);
+        }
+      }, 450);
+
       utter.onend = () => done(true);
       utter.onerror = () => done(false);
       synth.speak(utter);

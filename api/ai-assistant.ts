@@ -13,6 +13,7 @@ interface VercelRes {
 let cachedAiKey = '';
 let sharedAi: GoogleGenAI | null = null;
 let flashLiteBlockedUntil = 0;
+let hydrogenBlockedUntil = 0;
 
 function tryParseJsonObject(raw: string): Record<string, unknown> {
   const trimmed = raw.trim().replace(/^```(?:json)?\s*/i, '').replace(/```$/i, '').trim();
@@ -273,33 +274,47 @@ export default async function handler(req: VercelReq, res: VercelRes): Promise<v
         model: 'gemini-4-hydrogen',
         contents,
         config: {
-          abortSignal: AbortSignal.timeout(5000),
+          abortSignal: AbortSignal.timeout(3800),
           thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-          maxOutputTokens: 768,
+          maxOutputTokens: 512,
           systemInstruction: systemPrompt,
           responseMimeType: 'application/json',
           responseSchema,
         },
       });
 
-    const callFlashLite = () =>
+    const callFlashLite = (timeoutMs = 4800) =>
       ai.models.generateContent({
         model: 'gemini-3.5-flash-lite',
         contents,
         config: {
-          abortSignal: AbortSignal.timeout(5500),
+          abortSignal: AbortSignal.timeout(timeoutMs),
           temperature: 0,
-          maxOutputTokens: 768,
+          maxOutputTokens: 512,
           systemInstruction: systemPrompt,
           responseMimeType: 'application/json',
           responseSchema,
         },
       });
 
-    let response;
-    if (Date.now() >= flashLiteBlockedUntil) {
+    const callHydrogenWithCooldown = async () => {
       try {
-        response = await callFlashLite();
+        return await callHydrogen();
+      } catch (hErr: unknown) {
+        const hStatus = Number((hErr as { status?: number })?.status || 0);
+        const hMsg = String((hErr as { message?: string })?.message || '');
+        if (hStatus === 429 || hMsg.includes('RESOURCE_EXHAUSTED')) {
+          hydrogenBlockedUntil = Date.now() + 300_000;
+        }
+        throw hErr;
+      }
+    };
+
+    let response;
+    const nowMs = Date.now();
+    if (nowMs >= flashLiteBlockedUntil) {
+      try {
+        response = await callFlashLite(4800);
       } catch (primaryErr: unknown) {
         const primaryStatus = Number((primaryErr as { status?: number })?.status || 0);
         const msg = String((primaryErr as { message?: string })?.message || '');
@@ -308,18 +323,33 @@ export default async function handler(req: VercelReq, res: VercelRes): Promise<v
         }
         if (primaryStatus === 429 || msg.includes('RESOURCE_EXHAUSTED')) {
           flashLiteBlockedUntil = Date.now() + 45_000;
-          response = await callHydrogen();
+          if (Date.now() < hydrogenBlockedUntil) {
+            throw primaryErr;
+          }
+          response = await callHydrogenWithCooldown();
         } else {
           await new Promise((r) => setTimeout(r, 100));
           try {
-            response = await callFlashLite();
-          } catch {
-            response = await callHydrogen();
+            response = await callFlashLite(3000);
+          } catch (retryErr: unknown) {
+            const rSt = Number((retryErr as { status?: number })?.status || 0);
+            const rMsg = String((retryErr as { message?: string })?.message || '');
+            if (rSt === 429 || rMsg.includes('RESOURCE_EXHAUSTED')) {
+              flashLiteBlockedUntil = Date.now() + 45_000;
+            }
+            if (Date.now() < hydrogenBlockedUntil) {
+              throw retryErr;
+            }
+            response = await callHydrogenWithCooldown();
           }
         }
       }
+    } else if (nowMs < hydrogenBlockedUntil) {
+      const rateErr = new Error('RESOURCE_EXHAUSTED') as Error & { status?: number };
+      rateErr.status = 429;
+      throw rateErr;
     } else {
-      response = await callHydrogen();
+      response = await callHydrogenWithCooldown();
     }
 
     const parsed = tryParseJsonObject(response.text ?? '{}') as {

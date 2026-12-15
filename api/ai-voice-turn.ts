@@ -29,6 +29,7 @@ let cachedTtsKey = '';
 let sharedTtsAi: GoogleGenAI | null = null;
 const inlineTtsPcmCache = new Map<string, string[]>();
 let flashLiteBlockedUntil = 0;
+let hydrogenBlockedUntil = 0;
 let flashLiteTtsBlockedUntil = 0;
 let flashTtsBlockedUntil = 0;
 
@@ -340,33 +341,47 @@ export default async function handler(req: VercelReq, res: VercelRes): Promise<v
         model: 'gemini-4-hydrogen',
         contents: [...safeHistory, { role: 'user', parts: userParts }],
         config: {
-          abortSignal: AbortSignal.timeout(5000),
+          abortSignal: AbortSignal.timeout(3800),
           thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-          maxOutputTokens: 768,
+          maxOutputTokens: 512,
           systemInstruction: systemPrompt,
           responseMimeType: 'application/json',
           responseSchema: singleHopSchema,
         },
       });
 
-    const callFlashLite = () =>
+    const callFlashLite = (timeoutMs = 4800) =>
       ai.models.generateContent({
         model: 'gemini-3.5-flash-lite',
         contents: [...safeHistory, { role: 'user', parts: userParts }],
         config: {
-          abortSignal: AbortSignal.timeout(5500),
+          abortSignal: AbortSignal.timeout(timeoutMs),
           temperature: 0,
-          maxOutputTokens: 768,
+          maxOutputTokens: 512,
           systemInstruction: systemPrompt,
           responseMimeType: 'application/json',
           responseSchema: singleHopSchema,
         },
       });
 
-    let modelResp;
-    if (Date.now() >= flashLiteBlockedUntil) {
+    const callHydrogenWithCooldown = async () => {
       try {
-        modelResp = await callFlashLite();
+        return await callHydrogen();
+      } catch (hErr: unknown) {
+        const hStatus = Number((hErr as { status?: number })?.status || 0);
+        const hMsg = String((hErr as { message?: string })?.message || '');
+        if (hStatus === 429 || hMsg.includes('RESOURCE_EXHAUSTED')) {
+          hydrogenBlockedUntil = Date.now() + 300_000;
+        }
+        throw hErr;
+      }
+    };
+
+    let modelResp;
+    const nowMs = Date.now();
+    if (nowMs >= flashLiteBlockedUntil) {
+      try {
+        modelResp = await callFlashLite(4800);
       } catch (primaryErr: unknown) {
         const st = Number((primaryErr as { status?: number })?.status || 0);
         const msg = String((primaryErr as { message?: string })?.message || '');
@@ -375,18 +390,33 @@ export default async function handler(req: VercelReq, res: VercelRes): Promise<v
         }
         if (st === 429 || msg.includes('RESOURCE_EXHAUSTED')) {
           flashLiteBlockedUntil = Date.now() + 45_000;
-          modelResp = await callHydrogen();
+          if (Date.now() < hydrogenBlockedUntil) {
+            throw primaryErr;
+          }
+          modelResp = await callHydrogenWithCooldown();
         } else {
           await new Promise((r) => setTimeout(r, 100));
           try {
-            modelResp = await callFlashLite();
-          } catch {
-            modelResp = await callHydrogen();
+            modelResp = await callFlashLite(3000);
+          } catch (retryErr: unknown) {
+            const rSt = Number((retryErr as { status?: number })?.status || 0);
+            const rMsg = String((retryErr as { message?: string })?.message || '');
+            if (rSt === 429 || rMsg.includes('RESOURCE_EXHAUSTED')) {
+              flashLiteBlockedUntil = Date.now() + 45_000;
+            }
+            if (Date.now() < hydrogenBlockedUntil) {
+              throw retryErr;
+            }
+            modelResp = await callHydrogenWithCooldown();
           }
         }
       }
+    } else if (nowMs < hydrogenBlockedUntil) {
+      const rateErr = new Error('RESOURCE_EXHAUSTED') as Error & { status?: number };
+      rateErr.status = 429;
+      throw rateErr;
     } else {
-      modelResp = await callHydrogen();
+      modelResp = await callHydrogenWithCooldown();
     }
 
     const parsed = tryParseJsonObject(modelResp.text ?? '{}') as {
@@ -534,7 +564,7 @@ export default async function handler(req: VercelReq, res: VercelRes): Promise<v
             },
           ],
           config: {
-            abortSignal: AbortSignal.timeout(2500),
+            abortSignal: AbortSignal.timeout(2200),
             responseModalities: ['AUDIO'],
             speechConfig: {
               voiceConfig: {
@@ -568,11 +598,15 @@ export default async function handler(req: VercelReq, res: VercelRes): Promise<v
         lastTtsErr = ttsErr;
         const st = Number((ttsErr as { status?: number })?.status || 0);
         const msg = String((ttsErr as { message?: string })?.message || '');
+        const isTimeout =
+          (ttsErr as { name?: string })?.name === 'TimeoutError' ||
+          (ttsErr as { name?: string })?.name === 'AbortError' ||
+          msg.toLowerCase().includes('timeout');
         const blockMs =
-          st === 429 || msg.includes('RESOURCE_EXHAUSTED')
-            ? 45_000
-            : st === 503 || msg.includes('UNAVAILABLE') || (ttsErr as { name?: string })?.name === 'TimeoutError'
-            ? 15_000
+          st === 429 || msg.includes('RESOURCE_EXHAUSTED') || isTimeout
+            ? 60_000
+            : st === 503 || msg.includes('UNAVAILABLE')
+            ? 20_000
             : 0;
         if (blockMs > 0) {
           if (ttsModel === 'gemini-3.8-flash-lite-tts') {

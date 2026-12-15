@@ -17,6 +17,8 @@ let cachedTtsKey = '';
 let sharedTtsAi: GoogleGenAI | null = null;
 const wavCache = new Map<string, { audioBase64: string; mimeType: string }>();
 const pcmStreamCache = new Map<string, string[]>();
+let flashLiteTtsBlockedUntil = 0;
+let flashTtsBlockedUntil = 0;
 
 function getTtsClient(apiKey: string): GoogleGenAI {
   if (!sharedTtsAi || cachedTtsKey !== apiKey) {
@@ -84,7 +86,30 @@ export default async function handler(req: VercelReq, res: VercelRes): Promise<v
   }
 
   const ttsAi = getTtsClient(apiKey);
-  const ttsModels = ['gemini-3.8-flash-lite-tts', 'gemini-3.8-flash-tts'] as const;
+  const nowTs = Date.now();
+  const ttsModels = (['gemini-3.8-flash-lite-tts', 'gemini-3.8-flash-tts'] as const).filter((m) =>
+    m === 'gemini-3.8-flash-lite-tts' ? nowTs >= flashLiteTtsBlockedUntil : nowTs >= flashTtsBlockedUntil
+  );
+
+  const markTtsCooldown = (model: 'gemini-3.8-flash-lite-tts' | 'gemini-3.8-flash-tts', err: unknown) => {
+    const st = Number((err as { status?: number })?.status || 0);
+    const msg = String((err as { message?: string })?.message || '');
+    const name = String((err as { name?: string })?.name || '');
+    const isTimeout = name === 'TimeoutError' || name === 'AbortError' || msg.toLowerCase().includes('timeout');
+    const blockMs =
+      st === 429 || msg.includes('RESOURCE_EXHAUSTED') || isTimeout
+        ? 60_000
+        : st === 503 || msg.includes('UNAVAILABLE')
+        ? 20_000
+        : 0;
+    if (blockMs > 0) {
+      if (model === 'gemini-3.8-flash-lite-tts') {
+        flashLiteTtsBlockedUntil = Date.now() + blockMs;
+      } else {
+        flashTtsBlockedUntil = Date.now() + blockMs;
+      }
+    }
+  };
 
   if (wantStream) {
     const cachedChunks = pcmStreamCache.get(cleanText);
@@ -97,6 +122,11 @@ export default async function handler(req: VercelReq, res: VercelRes): Promise<v
       }
       res.write!(JSON.stringify({ done: true }) + '\n');
       res.end!();
+      return;
+    }
+
+    if (ttsModels.length === 0) {
+      res.status(429).json({ error: 'TTS_QUOTA_EXCEEDED' });
       return;
     }
 
@@ -120,7 +150,7 @@ export default async function handler(req: VercelReq, res: VercelRes): Promise<v
             },
           ],
           config: {
-            abortSignal: AbortSignal.timeout(2500),
+            abortSignal: AbortSignal.timeout(2200),
             responseModalities: ['AUDIO'],
             speechConfig: {
               voiceConfig: {
@@ -160,6 +190,7 @@ export default async function handler(req: VercelReq, res: VercelRes): Promise<v
         }
       } catch (err: unknown) {
         lastErr = err;
+        markTtsCooldown(model, err);
         console.error(`Vercel streaming TTS error (${model}):`, err);
         if (headersWritten) {
           try {
@@ -189,6 +220,11 @@ export default async function handler(req: VercelReq, res: VercelRes): Promise<v
     return;
   }
 
+  if (ttsModels.length === 0) {
+    res.status(429).json({ error: 'TTS_QUOTA_EXCEEDED' });
+    return;
+  }
+
   let lastUnaryErr: unknown = null;
   for (const model of ttsModels) {
     try {
@@ -208,7 +244,7 @@ export default async function handler(req: VercelReq, res: VercelRes): Promise<v
           },
         ],
         config: {
-          abortSignal: AbortSignal.timeout(2500),
+          abortSignal: AbortSignal.timeout(2200),
           responseModalities: ['AUDIO'],
           speechConfig: {
             voiceConfig: {
@@ -235,6 +271,7 @@ export default async function handler(req: VercelReq, res: VercelRes): Promise<v
       }
     } catch (err: unknown) {
       lastUnaryErr = err;
+      markTtsCooldown(model, err);
       console.error(`Vercel TTS error (${model}):`, err);
     }
   }

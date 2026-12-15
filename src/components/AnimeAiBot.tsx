@@ -347,9 +347,9 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
   const ttsStreamActiveRef = useRef(false);
   const lastAiSpeechEndAtRef = useRef(0);
   const lastSentScreenStructKeyRef = useRef('');
-  const lastScreenContextSentAtRef = useRef(0);
   const speechActiveRef = useRef(false);
   const lastVoiceDetectedAtRef = useRef(0);
+  const wsLastVoiceAtRef = useRef(0);
   const speechStartAtRef = useRef(0);
   const httpProcessingRef = useRef(false);
   const nextPlaybackTimeRef = useRef(0);
@@ -481,36 +481,15 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
     ].join('|');
   }, [screenContext]);
 
-  // Sync structured screenContext JSON cleanly without periodic main-thread canvas JPEG overhead
+  // Sync structured screenContext JSON ONLY on structural UI transitions (prevents mid-speech Live context updates)
   useEffect(() => {
     if (!isOpen || !screenContext) return;
     const ws = wsRef.current;
     if (!ws || ws.readyState !== WebSocket.OPEN) return;
-
-    const sendContext = () => {
-      const activeWs = wsRef.current;
-      const latestScreen = screenContextRef.current;
-      if (!activeWs || activeWs.readyState !== WebSocket.OPEN || !latestScreen) return;
-      const summary = captureVisibleScreenSummary(latestScreen) || latestScreen;
-      activeWs.send(JSON.stringify({ type: 'screen_context', screenContext: summary }));
-      lastScreenContextSentAtRef.current = Date.now();
-    };
-
-    const structChanged = screenStructuralKey !== lastSentScreenStructKeyRef.current;
-    if (structChanged) {
-      lastSentScreenStructKeyRef.current = screenStructuralKey;
-      sendContext();
-      return;
-    }
-
-    const elapsed = Date.now() - lastScreenContextSentAtRef.current;
-    if (elapsed >= 1500) {
-      sendContext();
-      return;
-    }
-
-    const timer = window.setTimeout(sendContext, Math.max(150, 1500 - elapsed));
-    return () => window.clearTimeout(timer);
+    if (screenStructuralKey === lastSentScreenStructKeyRef.current) return;
+    lastSentScreenStructKeyRef.current = screenStructuralKey;
+    const summary = captureVisibleScreenSummary(screenContext) || screenContext;
+    ws.send(JSON.stringify({ type: 'screen_context', screenContext: summary }));
   }, [isOpen, connState, screenContext, screenStructuralKey]);
 
   const showFallbackReply = (text: string) => {
@@ -607,6 +586,7 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
     pcmRecordedRef.current = [];
     pcmRecordedSamplesRef.current = 0;
     utterancePeakRmsRef.current = 0;
+    wsLastVoiceAtRef.current = 0;
     bargeInHitsRef.current = 0;
     speechActiveRef.current = false;
     httpProcessingRef.current = false;
@@ -915,7 +895,7 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
       .getUserMedia({
         audio: {
           echoCancellation: true,
-          noiseSuppression: false,
+          noiseSuppression: true,
           autoGainControl: true,
           channelCount: 1,
         },
@@ -1047,9 +1027,9 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
     pcmRecordedRef.current = [];
     pcmRecordedSamplesRef.current = 0;
     bargeInHitsRef.current = 0;
-    const preRollMaxFrames = Math.max(4, Math.ceil((inputCtx.sampleRate * 0.28) / 1024));
-    const maxHttpSamples = Math.max(Math.floor(inputCtx.sampleRate * 6.5), 16000 * 6.5);
-    const minHttpSamples = Math.max(Math.floor(inputCtx.sampleRate * 0.18), 2880);
+    const preRollMaxFrames = Math.max(4, Math.ceil((inputCtx.sampleRate * 0.25) / 1024));
+    const maxHttpSamples = Math.max(Math.floor(inputCtx.sampleRate * 5), 16000 * 5);
+    const minHttpSamples = Math.max(Math.floor(inputCtx.sampleRate * 0.16), 2560);
 
     processor.onaudioprocess = (e) => {
       if (sessionNonceRef.current !== targetNonce) return;
@@ -1186,7 +1166,7 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
         const silenceElapsed = now - lastVoiceDetectedAtRef.current;
         const speechElapsed = now - speechStartAtRef.current;
 
-        if (silenceElapsed > 360 || speechElapsed > 6500 || pcmRecordedSamplesRef.current >= maxHttpSamples) {
+        if (silenceElapsed > 330 || speechElapsed > 5000 || pcmRecordedSamplesRef.current >= maxHttpSamples) {
           speechActiveRef.current = false;
           utterancePeakRmsRef.current = 0;
           const captured = pcmRecordedRef.current.splice(0);
@@ -1207,8 +1187,19 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
       const activeWs = wsRef.current;
       if (activeWs && activeWs.readyState === WebSocket.OPEN) {
         const now = Date.now();
-        // Keep a continuous 16kHz PCM clock during brief greet hold or soft speaker bleed so Gemini VAD never stalls
-        if (now < greetHoldUntilRef.current || (aiSpeakingRef.current && rms < 0.008)) {
+        if (!aiSpeakingRef.current && rms < Math.max(0.025, noiseFloorRef.current * 2.2)) {
+          noiseFloorRef.current = Math.min(
+            0.02,
+            Math.max(0.001, noiseFloorRef.current * 0.94 + rms * 0.06)
+          );
+        }
+        const wsSpeechThreshold = Math.max(0.0042, Math.min(0.028, noiseFloorRef.current * 1.85 + 0.0012));
+        if (rms > wsSpeechThreshold) {
+          wsLastVoiceAtRef.current = now;
+        }
+        const idleSilent = now - wsLastVoiceAtRef.current > 320;
+        // Stream pure zero-PCM when user is silent so fan/room noise never delays Live API END_OF_SPEECH detection
+        if (now < greetHoldUntilRef.current || (aiSpeakingRef.current && rms < 0.012) || idleSilent) {
           activeWs.send(
             JSON.stringify({
               type: 'audio',
@@ -1409,7 +1400,7 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
       } catch {
         // Ignore
       }
-    }, 11_000);
+    }, 9_000);
     httpProcessingRef.current = true;
     setSearchingUi(true);
 
@@ -1613,20 +1604,10 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
             showFallbackReply(STATIC_GREETING_TEXT);
           }
         } else {
-          // Preserve Free Tier Gemini TTS quota for user questions: greet immediately with caption + browser voice
+          // Greet immediately with caption without blocking mic input if browser has no Bengali voice
           showFallbackReply(STATIC_GREETING_TEXT);
           if (sessionNonceRef.current === targetNonce && httpTurnSeqRef.current === greetSeq) {
-            aiSpeakingRef.current = true;
-            setAiSpeaking(true);
-            try {
-              await speakWithBrowserFallback(STATIC_GREETING_TEXT);
-            } finally {
-              if (httpTurnSeqRef.current === greetSeq) {
-                lastAiSpeechEndAtRef.current = Date.now();
-                aiSpeakingRef.current = false;
-                setAiSpeaking(false);
-              }
-            }
+            void speakWithBrowserFallback(STATIC_GREETING_TEXT);
           }
         }
       }

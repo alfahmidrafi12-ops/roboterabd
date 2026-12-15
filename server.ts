@@ -120,6 +120,7 @@ let sharedLiveAiClient: GoogleGenAI | null = null;
 const ttsAudioCache = new Map<string, string>();
 const ttsPcmStreamCache = new Map<string, string[]>();
 let expressFlashLiteBlockedUntil = 0;
+let expressHydrogenBlockedUntil = 0;
 let expressLiteTtsBlockedUntil = 0;
 let expressFlashTtsBlockedUntil = 0;
 
@@ -843,33 +844,47 @@ async function startServer() {
           model: 'gemini-4-hydrogen',
           contents,
           config: {
-            abortSignal: AbortSignal.timeout(5000),
+            abortSignal: AbortSignal.timeout(3800),
             thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-            maxOutputTokens: 768,
+            maxOutputTokens: 512,
             systemInstruction: systemPrompt,
             responseMimeType: 'application/json',
             responseSchema,
           },
         });
 
-      const callFlashLiteAssistant = () =>
+      const callFlashLiteAssistant = (timeoutMs = 4800) =>
         ai.models.generateContent({
           model: 'gemini-3.5-flash-lite',
           contents,
           config: {
-            abortSignal: AbortSignal.timeout(5500),
+            abortSignal: AbortSignal.timeout(timeoutMs),
             temperature: 0,
-            maxOutputTokens: 768,
+            maxOutputTokens: 512,
             systemInstruction: systemPrompt,
             responseMimeType: 'application/json',
             responseSchema,
           },
         });
 
-      let response;
-      if (Date.now() >= expressFlashLiteBlockedUntil) {
+      const callHydrogenAssistantWithCooldown = async () => {
         try {
-          response = await callFlashLiteAssistant();
+          return await callHydrogenAssistant();
+        } catch (hErr: unknown) {
+          const hSt = Number((hErr as { status?: number })?.status || 0);
+          const hMsg = String((hErr as { message?: string })?.message || '');
+          if (hSt === 429 || hMsg.includes('RESOURCE_EXHAUSTED')) {
+            expressHydrogenBlockedUntil = Date.now() + 300_000;
+          }
+          throw hErr;
+        }
+      };
+
+      let response;
+      const nowAssistantMs = Date.now();
+      if (nowAssistantMs >= expressFlashLiteBlockedUntil) {
+        try {
+          response = await callFlashLiteAssistant(4800);
         } catch (primaryErr: unknown) {
           const primaryStatus = Number((primaryErr as { status?: number })?.status || 0);
           const msg = String((primaryErr as { message?: string })?.message || '');
@@ -878,18 +893,33 @@ async function startServer() {
           }
           if (primaryStatus === 429 || msg.includes('RESOURCE_EXHAUSTED')) {
             expressFlashLiteBlockedUntil = Date.now() + 45_000;
-            response = await callHydrogenAssistant();
+            if (Date.now() < expressHydrogenBlockedUntil) {
+              throw primaryErr;
+            }
+            response = await callHydrogenAssistantWithCooldown();
           } else {
             await new Promise((r) => setTimeout(r, 100));
             try {
-              response = await callFlashLiteAssistant();
-            } catch {
-              response = await callHydrogenAssistant();
+              response = await callFlashLiteAssistant(3000);
+            } catch (retryErr: unknown) {
+              const rSt = Number((retryErr as { status?: number })?.status || 0);
+              const rMsg = String((retryErr as { message?: string })?.message || '');
+              if (rSt === 429 || rMsg.includes('RESOURCE_EXHAUSTED')) {
+                expressFlashLiteBlockedUntil = Date.now() + 45_000;
+              }
+              if (Date.now() < expressHydrogenBlockedUntil) {
+                throw retryErr;
+              }
+              response = await callHydrogenAssistantWithCooldown();
             }
           }
         }
+      } else if (nowAssistantMs < expressHydrogenBlockedUntil) {
+        const rateErr = new Error('RESOURCE_EXHAUSTED') as Error & { status?: number };
+        rateErr.status = 429;
+        throw rateErr;
       } else {
-        response = await callHydrogenAssistant();
+        response = await callHydrogenAssistantWithCooldown();
       }
 
       const parsed = tryParseJsonObject(response.text ?? '{}') as {
@@ -1287,33 +1317,47 @@ async function startServer() {
           model: 'gemini-4-hydrogen',
           contents: [...safeHistory, { role: 'user', parts: userParts }],
           config: {
-            abortSignal: AbortSignal.timeout(5000),
+            abortSignal: AbortSignal.timeout(3800),
             thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-            maxOutputTokens: 768,
+            maxOutputTokens: 512,
             systemInstruction: systemPrompt,
             responseMimeType: 'application/json',
             responseSchema: singleHopSchema,
           },
         });
 
-      const callFlashLiteVoice = () =>
+      const callFlashLiteVoice = (timeoutMs = 4800) =>
         ai.models.generateContent({
           model: 'gemini-3.5-flash-lite',
           contents: [...safeHistory, { role: 'user', parts: userParts }],
           config: {
-            abortSignal: AbortSignal.timeout(5500),
+            abortSignal: AbortSignal.timeout(timeoutMs),
             temperature: 0,
-            maxOutputTokens: 768,
+            maxOutputTokens: 512,
             systemInstruction: systemPrompt,
             responseMimeType: 'application/json',
             responseSchema: singleHopSchema,
           },
         });
 
-      let modelResp;
-      if (Date.now() >= expressFlashLiteBlockedUntil) {
+      const callHydrogenVoiceWithCooldown = async () => {
         try {
-          modelResp = await callFlashLiteVoice();
+          return await callHydrogenVoice();
+        } catch (hErr: unknown) {
+          const hSt = Number((hErr as { status?: number })?.status || 0);
+          const hMsg = String((hErr as { message?: string })?.message || '');
+          if (hSt === 429 || hMsg.includes('RESOURCE_EXHAUSTED')) {
+            expressHydrogenBlockedUntil = Date.now() + 300_000;
+          }
+          throw hErr;
+        }
+      };
+
+      let modelResp;
+      const nowVoiceMs = Date.now();
+      if (nowVoiceMs >= expressFlashLiteBlockedUntil) {
+        try {
+          modelResp = await callFlashLiteVoice(4800);
         } catch (primaryErr: unknown) {
           const st = Number((primaryErr as { status?: number })?.status || 0);
           const msg = String((primaryErr as { message?: string })?.message || '');
@@ -1322,18 +1366,33 @@ async function startServer() {
           }
           if (st === 429 || msg.includes('RESOURCE_EXHAUSTED')) {
             expressFlashLiteBlockedUntil = Date.now() + 45_000;
-            modelResp = await callHydrogenVoice();
+            if (Date.now() < expressHydrogenBlockedUntil) {
+              throw primaryErr;
+            }
+            modelResp = await callHydrogenVoiceWithCooldown();
           } else {
             await new Promise((r) => setTimeout(r, 100));
             try {
-              modelResp = await callFlashLiteVoice();
-            } catch {
-              modelResp = await callHydrogenVoice();
+              modelResp = await callFlashLiteVoice(3000);
+            } catch (retryErr: unknown) {
+              const rSt = Number((retryErr as { status?: number })?.status || 0);
+              const rMsg = String((retryErr as { message?: string })?.message || '');
+              if (rSt === 429 || rMsg.includes('RESOURCE_EXHAUSTED')) {
+                expressFlashLiteBlockedUntil = Date.now() + 45_000;
+              }
+              if (Date.now() < expressHydrogenBlockedUntil) {
+                throw retryErr;
+              }
+              modelResp = await callHydrogenVoiceWithCooldown();
             }
           }
         }
+      } else if (nowVoiceMs < expressHydrogenBlockedUntil) {
+        const rateErr = new Error('RESOURCE_EXHAUSTED') as Error & { status?: number };
+        rateErr.status = 429;
+        throw rateErr;
       } else {
-        modelResp = await callHydrogenVoice();
+        modelResp = await callHydrogenVoiceWithCooldown();
       }
 
       const parsed = tryParseJsonObject(modelResp.text ?? '{}') as {
@@ -1477,7 +1536,7 @@ async function startServer() {
               },
             ],
             config: {
-              abortSignal: AbortSignal.timeout(2500),
+              abortSignal: AbortSignal.timeout(2200),
               responseModalities: ['AUDIO'],
               speechConfig: {
                 voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Puck' } },
@@ -1509,11 +1568,13 @@ async function startServer() {
           lastTtsErr = ttsErr;
           const st = Number((ttsErr as { status?: number })?.status || 0);
           const msg = String((ttsErr as { message?: string })?.message || '');
+          const name = String((ttsErr as { name?: string })?.name || '');
+          const isTimeout = name === 'TimeoutError' || name === 'AbortError' || msg.toLowerCase().includes('timeout');
           const blockMs =
-            st === 429 || msg.includes('RESOURCE_EXHAUSTED')
-              ? 45_000
-              : st === 503 || msg.includes('UNAVAILABLE') || (ttsErr as { name?: string })?.name === 'TimeoutError'
-              ? 15_000
+            st === 429 || msg.includes('RESOURCE_EXHAUSTED') || isTimeout
+              ? 60_000
+              : st === 503 || msg.includes('UNAVAILABLE')
+              ? 20_000
               : 0;
           if (blockMs > 0) {
             if (ttsModel === 'gemini-3.8-flash-lite-tts') {
@@ -1572,7 +1633,30 @@ async function startServer() {
     }
 
     const { ttsAi } = getGeminiClients(apiKey);
-    const ttsModels = ['gemini-3.8-flash-lite-tts', 'gemini-3.8-flash-tts'] as const;
+    const nowTtsTs = Date.now();
+    const ttsModels = (['gemini-3.8-flash-lite-tts', 'gemini-3.8-flash-tts'] as const).filter((m) =>
+      m === 'gemini-3.8-flash-lite-tts' ? nowTtsTs >= expressLiteTtsBlockedUntil : nowTtsTs >= expressFlashTtsBlockedUntil
+    );
+
+    const markExpressTtsCooldown = (model: 'gemini-3.8-flash-lite-tts' | 'gemini-3.8-flash-tts', err: unknown) => {
+      const st = Number((err as { status?: number })?.status || 0);
+      const msg = String((err as { message?: string })?.message || '');
+      const name = String((err as { name?: string })?.name || '');
+      const isTimeout = name === 'TimeoutError' || name === 'AbortError' || msg.toLowerCase().includes('timeout');
+      const blockMs =
+        st === 429 || msg.includes('RESOURCE_EXHAUSTED') || isTimeout
+          ? 60_000
+          : st === 503 || msg.includes('UNAVAILABLE')
+          ? 20_000
+          : 0;
+      if (blockMs > 0) {
+        if (model === 'gemini-3.8-flash-lite-tts') {
+          expressLiteTtsBlockedUntil = Date.now() + blockMs;
+        } else {
+          expressFlashTtsBlockedUntil = Date.now() + blockMs;
+        }
+      }
+    };
 
     if (wantStream) {
       const cachedChunks = ttsPcmStreamCache.get(cleanText);
@@ -1584,6 +1668,11 @@ async function startServer() {
         }
         res.write(JSON.stringify({ done: true }) + '\n');
         res.end();
+        return;
+      }
+
+      if (ttsModels.length === 0) {
+        res.status(429).json({ error: 'TTS_QUOTA_EXCEEDED' });
         return;
       }
 
@@ -1605,6 +1694,7 @@ async function startServer() {
               },
             ],
             config: {
+              abortSignal: AbortSignal.timeout(2200),
               responseModalities: ['AUDIO'],
               speechConfig: {
                 voiceConfig: {
@@ -1642,6 +1732,7 @@ async function startServer() {
           }
         } catch (err) {
           lastStreamErr = err;
+          markExpressTtsCooldown(model, err);
           console.error(`Gemini streaming TTS error (${model}):`, err);
           if (headersWritten) {
             res.write(JSON.stringify({ error: 'বাংলা ভয়েস চালাতে সমস্যা হয়েছে।' }) + '\n');
@@ -1668,6 +1759,11 @@ async function startServer() {
       return;
     }
 
+    if (ttsModels.length === 0) {
+      res.status(429).json({ error: 'TTS_QUOTA_EXCEEDED' });
+      return;
+    }
+
     let lastUnaryErr: unknown = null;
     for (const model of ttsModels) {
       try {
@@ -1687,6 +1783,7 @@ async function startServer() {
             },
           ],
           config: {
+            abortSignal: AbortSignal.timeout(2200),
             responseModalities: ['AUDIO'],
             speechConfig: {
               voiceConfig: {
@@ -1713,6 +1810,7 @@ async function startServer() {
         }
       } catch (err: unknown) {
         lastUnaryErr = err;
+        markExpressTtsCooldown(model, err);
         console.error(`Gemini Bangla TTS error (${model}):`, err);
       }
     }
@@ -1847,6 +1945,9 @@ async function startServer() {
     let screenRestricted = false;
     let lastReferencedProductId = '';
     let lastCatalogDigest = '';
+    let lastSentCartDigest = '';
+    let lastSentScreenStructKey = '';
+    let lastContextUpdateAt = 0;
     let liveSession: Awaited<ReturnType<GoogleGenAI['live']['connect']>> | null = null;
     let isClosed = false;
     let connecting = false;
@@ -3147,9 +3248,40 @@ async function startServer() {
             : JSON.stringify(scObj).slice(0, 1200);
         };
 
+        const getCartDigest = (c: LiveCartSummary): string =>
+          `${c.itemCount}:${c.subtotal}:${c.userSignedIn}:${c.items.map((i) => `${i.name}x${i.quantity}`).join(',')}`;
+
+        const getScreenStructKey = (scRaw: unknown): string => {
+          if (!scRaw || typeof scRaw !== 'object') return '';
+          const obj = scRaw as Record<string, unknown>;
+          if (obj.restricted) return 'restricted';
+          return JSON.stringify({
+            page: obj.page ?? obj.activeTab ?? '',
+            modal: obj.activeModal ?? obj.openModal ?? '',
+            product: obj.activeProductId ?? obj.productId ?? '',
+            category: obj.selectedCategory ?? obj.category ?? '',
+            search: obj.searchQuery ?? '',
+          });
+        };
+
+        const pushThrottledContextUpdate = (forceImmediate = false) => {
+          if (!liveSession) return;
+          const now = Date.now();
+          if (!forceImmediate && now - lastContextUpdateAt < 2500) {
+            return;
+          }
+          lastContextUpdateAt = now;
+          try {
+            liveSession.sendContextUpdate({ systemInstruction: buildLiveSystemInstruction() });
+          } catch {
+            // Ignore transient context update errors
+          }
+        };
+
         if (msg.type === 'init' || msg.type === 'reconnect') {
           if (msg.catalog) {
             catalogItems = sanitizeCatalogEntries(msg.catalog);
+            lastCatalogDigest = getCatalogDigest(catalogItems);
           }
           if (msg.storeInfo) {
             publicStoreInfo = sanitizePublicStoreInfo(msg.storeInfo, catalogItems);
@@ -3158,9 +3290,11 @@ async function startServer() {
           }
           if (msg.cartSummary) {
             cartContext = sanitizeCartSummary(msg.cartSummary);
+            lastSentCartDigest = getCartDigest(cartContext);
           }
           if (msg.screenContext) {
             applyScreenContext(msg.screenContext);
+            lastSentScreenStructKey = getScreenStructKey(msg.screenContext);
           }
           if (typeof msg.activeProductId === 'string' && msg.activeProductId.trim()) {
             lastReferencedProductId = msg.activeProductId.trim();
@@ -3183,30 +3317,21 @@ async function startServer() {
           const nextDigest = getCatalogDigest(catalogItems);
           if (liveSession && nextDigest && nextDigest !== lastCatalogDigest) {
             lastCatalogDigest = nextDigest;
-            try {
-              liveSession.sendContextUpdate({ systemInstruction: buildLiveSystemInstruction() });
-            } catch {
-              // Ignore transient context update errors
-            }
+            pushThrottledContextUpdate(true);
           }
         } else if (msg.type === 'cart_sync') {
           cartContext = sanitizeCartSummary(msg.cartSummary);
-          if (liveSession) {
-            try {
-              liveSession.sendContextUpdate({ systemInstruction: buildLiveSystemInstruction() });
-            } catch {
-              // Ignore transient context update errors
-            }
+          const nextCartDigest = getCartDigest(cartContext);
+          if (liveSession && nextCartDigest !== lastSentCartDigest) {
+            lastSentCartDigest = nextCartDigest;
+            pushThrottledContextUpdate(true);
           }
         } else if (msg.type === 'screen_context') {
-          const prevScreen = screenContextSummary;
+          const nextStructKey = getScreenStructKey(msg.screenContext);
           applyScreenContext(msg.screenContext);
-          if (liveSession && screenContextSummary !== prevScreen) {
-            try {
-              liveSession.sendContextUpdate({ systemInstruction: buildLiveSystemInstruction() });
-            } catch {
-              // Ignore transient context update errors
-            }
+          if (liveSession && nextStructKey && nextStructKey !== lastSentScreenStructKey) {
+            lastSentScreenStructKey = nextStructKey;
+            pushThrottledContextUpdate(false);
           }
         } else if (
           msg.type === 'video' &&
@@ -3230,7 +3355,7 @@ async function startServer() {
                 role: 'user',
                 parts: [
                   {
-                    text: 'মাত্র ৪-৬ শব্দে চটপটে স্বাগতম জানাও: "হ্যালো ভাই! আমি রোবটেরা ভাই, কী লাগবে?"',
+                    text: 'মাত্র ৪ শব্দে বলো: "হ্যালো ভাই! বলো কী লাগবে?"',
                   },
                 ],
               },
