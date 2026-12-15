@@ -120,6 +120,7 @@ export default async function handler(req: VercelReq, res: VercelRes): Promise<v
             },
           ],
           config: {
+            abortSignal: AbortSignal.timeout(2500),
             responseModalities: ['AUDIO'],
             speechConfig: {
               voiceConfig: {
@@ -207,6 +208,7 @@ export default async function handler(req: VercelReq, res: VercelRes): Promise<v
           },
         ],
         config: {
+          abortSignal: AbortSignal.timeout(2500),
           responseModalities: ['AUDIO'],
           speechConfig: {
             voiceConfig: {

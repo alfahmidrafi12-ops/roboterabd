@@ -268,15 +268,15 @@ export default async function handler(req: VercelReq, res: VercelRes): Promise<v
       const orig = Number(c.originalPrice || 0);
       const discountTxt =
         orig > price ? ` (-${Math.round(((orig - price) / orig) * 100)}%)` : '';
-      return `${c.id}|${c.name.slice(0, 55)}|${String(c.categoryLabel || '').slice(0, 18)}|৳${price}${discountTxt}|stk:${Number(c.stock ?? 0)}`;
+      return `${c.id}|${c.name.slice(0, 55)}|${String(c.categoryLabel || '').slice(0, 18)}|${price} BDT${discountTxt}|stk:${Number(c.stock ?? 0)}`;
     })
     .join('\n');
 
   const systemPrompt =
     'তুমি "রোবটেরা ভাই" (Robotera BD-এর চটপটে ২১ বছর বয়সী বাংলাদেশি রোবটিক্স অ্যাসিস্ট্যান্ট)।\n' +
     '১) দাম/ডিসকাউন্ট/স্টক শুধু নিচের ক্যাটালগ ও `স্ক্রিন` থেকে হুবহু বলবে। কথা না থাকলে `userTranscript` খালি রাখবে।\n' +
-    '২) `spokenBangla` ১ ছোট চটপটে বাংলা বাক্যে (১৫–২০ শব্দের মধ্যে) দাও (মার্কডাউন নয়, অঙ্কে দাম যেমন "১৩৯৯ টাকা", শুধু বাংলা ও প্রয়োজনীয় ইংরেজি শব্দ)। অ্যাডমিন প্যানেলে এক্সেস নেই।\n' +
-    '৩) স্টোর: Multiplan & Mirpur-10, Dhaka 1216 (১০–৮টা), +8801624987366। ডেলিভারি: ঢাকা ৮০, সাবআর্ব ১১০, সারাদেশ ১৫০ টাকা। কোড `ROBOTERA15` (১৫% ছাড়)।\n' +
+    '২) `spokenBangla` মাত্র ১ ছোট চটপটে বাংলা বাক্যে (সর্বোচ্চ ৮–১২ শব্দে) সরাসরি দাও। দাম ইংরেজি ডিজিটে হুবহু ক্যাটালগ থেকে লিখবে (যেমন "650 টাকা", বাংলা ডিজিটে রূপান্তর করবে না)। অ্যাডমিন প্যানেলে এক্সেস নেই।\n' +
+    '৩) স্টোর: Multiplan & Mirpur-10, Dhaka 1216 (১০–৮টা), +8801624987366। ডেলিভারি: ঢাকা 80, সাবআর্ব 110, সারাদেশ 150 টাকা। কোড `ROBOTERA15` (15% ছাড়)।\n' +
     '৪) `webActions`: open_product(productId), add_to_cart(productId,quantity), remove_from_cart, update_cart_qty, clear_cart, toggle_wishlist, open_cart, open_checkout, prepare_order, close_modal, open_wishlist, open_offers, spin_wheel, open_tracking, open_compare, open_auth, open_whatsapp, apply_coupon, scroll_page(direction,target,amount), navigate_section, filter_category, search_store, sort_catalog, filter_availability, select_discovery_tab, select_product_variant, set_product_qty, set_product_tab, open_guide, minimize_assistant।\n' +
     (activeProductId ? `খোলা প্রোডাক্ট: ${activeProductId}\n` : '') +
     (screenContextRaw ? `স্ক্রিন: ${screenContextRaw}\n` : '') +
@@ -328,11 +328,11 @@ export default async function handler(req: VercelReq, res: VercelRes): Promise<v
       type: Type.OBJECT,
       properties: {
         userTranscript: { type: Type.STRING },
-        spokenBangla: { type: Type.STRING },
         recommendedProductIds: { type: Type.ARRAY, items: { type: Type.STRING } },
+        spokenBangla: { type: Type.STRING },
         webActions: actionSchema,
       },
-      required: ['userTranscript', 'spokenBangla', 'recommendedProductIds'],
+      required: ['userTranscript', 'recommendedProductIds', 'spokenBangla'],
     };
 
     const callHydrogen = () =>
@@ -340,9 +340,9 @@ export default async function handler(req: VercelReq, res: VercelRes): Promise<v
         model: 'gemini-4-hydrogen',
         contents: [...safeHistory, { role: 'user', parts: userParts }],
         config: {
-          abortSignal: AbortSignal.timeout(8000),
+          abortSignal: AbortSignal.timeout(5000),
           thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-          maxOutputTokens: 1024,
+          maxOutputTokens: 768,
           systemInstruction: systemPrompt,
           responseMimeType: 'application/json',
           responseSchema: singleHopSchema,
@@ -354,9 +354,9 @@ export default async function handler(req: VercelReq, res: VercelRes): Promise<v
         model: 'gemini-3.5-flash-lite',
         contents: [...safeHistory, { role: 'user', parts: userParts }],
         config: {
-          abortSignal: AbortSignal.timeout(6500),
+          abortSignal: AbortSignal.timeout(5500),
           temperature: 0,
-          maxOutputTokens: 1024,
+          maxOutputTokens: 768,
           systemInstruction: systemPrompt,
           responseMimeType: 'application/json',
           responseSchema: singleHopSchema,
@@ -377,7 +377,7 @@ export default async function handler(req: VercelReq, res: VercelRes): Promise<v
           flashLiteBlockedUntil = Date.now() + 45_000;
           modelResp = await callHydrogen();
         } else {
-          // Transient 503/timeout: quick 1x retry on 3.5-flash-lite before falling back to 20-RPD hydrogen
+          await new Promise((r) => setTimeout(r, 100));
           try {
             modelResp = await callFlashLite();
           } catch {
@@ -534,7 +534,7 @@ export default async function handler(req: VercelReq, res: VercelRes): Promise<v
             },
           ],
           config: {
-            abortSignal: AbortSignal.timeout(3500),
+            abortSignal: AbortSignal.timeout(2500),
             responseModalities: ['AUDIO'],
             speechConfig: {
               voiceConfig: {

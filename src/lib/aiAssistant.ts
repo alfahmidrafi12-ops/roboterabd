@@ -32,9 +32,9 @@ export interface CompactCatalogEntry {
 }
 
 export const STATIC_GREETING_TEXT =
-  'আসসালামু আলাইকুম ভাই! আমি রোবটেরা ভাই, বলুন কোন পার্টস লাগবে বা কীভাবে সাহায্য করব?';
+  'আসসালামু আলাইকুম ভাই! আমি রোবটেরা ভাই, কী লাগবে বলুন?';
 
-const GREETING_AUDIO_CACHE_KEY = 'robotera_ai_greeting_wav_v3';
+const GREETING_AUDIO_CACHE_KEY = 'robotera_ai_greeting_wav_v4';
 
 export function buildLiveCatalogPayload(products: Product[]): CompactCatalogEntry[] {
   return products.slice(0, 260).map((product) => ({
@@ -353,7 +353,8 @@ function normalizeVoiceTurnPayload(payload: Record<string, unknown>): AiVoiceTur
 }
 
 export async function askVoiceTurnStreaming(params: {
-  audioBlob: Blob;
+  audioBlob?: Blob;
+  audioBase64?: string;
   mimeType?: string;
   history: AiChatHistoryTurn[];
   products: Product[];
@@ -366,7 +367,12 @@ export async function askVoiceTurnStreaming(params: {
   onReply: (reply: AiVoiceTurnResponse) => void;
   onPcmChunk: (pcmBase64: string) => void;
 }): Promise<{ reply: AiVoiceTurnResponse; receivedAudio: boolean; ttsFallbackStatus?: number }> {
-  const audioBase64 = await blobToBase64(params.audioBlob);
+  const audioBase64 =
+    typeof params.audioBase64 === 'string' && params.audioBase64
+      ? params.audioBase64
+      : params.audioBlob
+      ? await blobToBase64(params.audioBlob)
+      : '';
   if (!audioBase64) {
     throw new Error('ভয়েস রেকর্ড খালি ছিল, আবার বলুন।');
   }
@@ -385,7 +391,7 @@ export async function askVoiceTurnStreaming(params: {
     params.products,
     querySeed,
     params.activeProductId,
-    55
+    45
   );
 
   const response = await fetch('/api/ai-voice-turn', {
@@ -394,8 +400,8 @@ export async function askVoiceTurnStreaming(params: {
     signal: params.signal,
     body: JSON.stringify({
       audioBase64,
-      mimeType: params.mimeType || params.audioBlob.type || 'audio/wav',
-      history: params.history.slice(-4),
+      mimeType: params.mimeType || params.audioBlob?.type || 'audio/wav',
+      history: params.history.slice(-3),
       catalog: compactCatalog,
       activeProductId: params.activeProductId,
       cartSummary: params.cartSummary,
@@ -703,7 +709,7 @@ export async function askBengaliAiAssistant(params: {
     params.products,
     trimmed,
     params.activeProductId,
-    90
+    55
   );
 
   const response = await fetch('/api/ai-assistant', {

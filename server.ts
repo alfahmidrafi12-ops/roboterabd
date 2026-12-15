@@ -743,14 +743,12 @@ async function startServer() {
         const price = Number(c.price || 0);
         const orig = Number(c.originalPrice || 0);
         const discountTxt =
-          orig > price ? ` (was ৳${orig}, -${Math.round(((orig - price) / orig) * 100)}%)` : '';
+          orig > price ? ` (was ${orig} BDT, -${Math.round(((orig - price) / orig) * 100)}%)` : '';
         const variantsTxt =
           Array.isArray(c.variants) && c.variants.length > 0
             ? ` | opt:${c.variants.slice(0, 2).join('/')}`
             : '';
-        return `${c.id} | ${String(c.sku || '').slice(0, 18)} | ${c.name.slice(0, 68)} | ${String(
-          c.categoryLabel || ''
-        ).slice(0, 24)} | ৳${price}${discountTxt} | stock:${Number(c.stock ?? 0)}${variantsTxt}`;
+        return `${c.id} | ${c.name.slice(0, 68)} | ${String(c.categoryLabel || '').slice(0, 24)} | ${price} BDT${discountTxt} | stock:${Number(c.stock ?? 0)}${variantsTxt}`;
       })
       .join('\n');
 
@@ -776,9 +774,9 @@ async function startServer() {
         'তুমি "রোবটেরা ভাই" — Robotera BD (বাংলাদেশের রোবটিক্স ও ইলেকট্রনিক্স স্টোর)-এর ২১ বছর বয়সী বন্ধুসুলভ, প্রাণবন্ত তরুণ বাংলাদেশি রোবটিক্স বন্ধু।\n' +
         'নিয়মাবলি:\n' +
         '১) সবসময় স্বাভাবিক, আন্তরিক ও কথোপকথনমূলক বাংলাদেশি বাংলায় ১-২ ছোট বাক্যে উত্তর দাও।\n' +
-        '২) দাম, ডিসকাউন্ট, ভ্যারিয়েন্ট বা স্টক কখনোই অনুমান করবে না — শুধু নিচের ক্যাটালগ ও `বর্তমান স্ক্রিন অবস্থা` থেকে হুবহু ১০০% সঠিক তথ্য ও সংখ্যা দাও।\n' +
-        '৩) `spokenBangla` ভয়েসে দ্রুত ও পরিষ্কার শোনানোর মতো ১-২ ছোট বাক্যে লিখো (কোনো মার্কডাউন বা বিদেশি অক্ষর নয়, দাম হুবহু অঙ্কে লিখো যেমন "১৩৯৯ টাকা", শুধু বাংলা ও প্রয়োজনীয় ইংরেজি শব্দ ব্যবহার করবে)।\n' +
-        '৪) স্টোর লোকেশন: Level 4, Multiplan & Mirpur-10 Robotics Hub, Dhaka 1216 (শনি–বৃহঃ ১০টা–৮টা)। ফোন/হোয়াটসঅ্যাপ: +880 1624-987366। ডেলিভারি: ঢাকা ৮০ টাকা, সাবআর্ব ১১০ টাকা, সারাদেশ ১৫০ টাকা। প্রথম অর্ডারে কোড ROBOTERA15 (১৫% ছাড়)।\n' +
+        '২) দাম, ডিসকাউন্ট, ভ্যারিয়েন্ট বা স্টক কখনোই অনুমান করবে না — নিচের ক্যাটালগ ও `বর্তমান স্ক্রিন অবস্থা` থেকে হুবহু ১০০% সঠিক সংখ্যা লিখবে। দাম ইংরেজি ডিজিটে হুবহু ক্যাটালগ থেকে লিখবে (যেমন "650 টাকা", "1399 টাকা" — বাংলা ডিজিটে রূপান্তর করবে না)।\n' +
+        '৩) `spokenBangla` ভয়েসে দ্রুত ও পরিষ্কার শোনানোর মতো ১ ছোট বাক্যে লিখো (কোনো মার্কডাউন নয়, দাম ইংরেজি ডিজিটে যেমন "650 টাকা")।\n' +
+        '৪) স্টোর লোকেশন: Level 4, Multiplan & Mirpur-10 Robotics Hub, Dhaka 1216 (শনি–বৃহঃ ১০টা–৮টা)। ফোন/হোয়াটসঅ্যাপ: +880 1624-987366। ডেলিভারি: ঢাকা 80 টাকা, সাবআর্ব 110 টাকা, সারাদেশ 150 টাকা। প্রথম অর্ডারে কোড ROBOTERA15 (15% ছাড়)।\n' +
         '৫) অ্যাডমিন প্যানেল বাদে সাইটের সব পাবলিক জায়গায় ফুল এক্সেস আছে, `admin` সংক্রান্ত কোনো অ্যাকশন বা তথ্য কখনোই দেবে না।\n' +
         '৬) প্রয়োজনমতো `webActions`-এ দাও: open_product, add_to_cart, remove_from_cart, update_cart_qty, clear_cart, toggle_wishlist, open_cart, open_checkout, prepare_order, close_modal, open_wishlist, open_offers, spin_wheel, open_tracking, open_compare, open_auth, open_whatsapp, apply_coupon, scroll_page, navigate_section, filter_category, search_store, sort_catalog, filter_availability, select_discovery_tab, select_product_variant, set_product_qty, set_product_tab, open_guide, minimize_assistant।\n' +
         (activeProductId ? `বর্তমান খোলা প্রোডাক্ট id: ${activeProductId}\n` : '') +
@@ -790,18 +788,18 @@ async function startServer() {
       const responseSchema = {
         type: Type.OBJECT,
         properties: {
+          recommendedProductIds: {
+            type: Type.ARRAY,
+            items: { type: Type.STRING },
+            description: 'Exact matching product IDs from the provided store catalog (max 4).',
+          },
           replyBangla: {
             type: Type.STRING,
             description: 'Natural warm conversational Bangladeshi Bengali response.',
           },
           spokenBangla: {
             type: Type.STRING,
-            description: '1-2 friendly conversational Bangladeshi Bengali sentences optimized for warm voice output.',
-          },
-          recommendedProductIds: {
-            type: Type.ARRAY,
-            items: { type: Type.STRING },
-            description: 'Exact matching product IDs from the provided store catalog (max 4).',
+            description: '1 short lively Bangladeshi Bengali sentence optimized for TTS with exact catalog ASCII digits for price.',
           },
           followUpSuggestions: {
             type: Type.ARRAY,
@@ -845,9 +843,9 @@ async function startServer() {
           model: 'gemini-4-hydrogen',
           contents,
           config: {
-            abortSignal: AbortSignal.timeout(8000),
+            abortSignal: AbortSignal.timeout(5000),
             thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-            maxOutputTokens: 1024,
+            maxOutputTokens: 768,
             systemInstruction: systemPrompt,
             responseMimeType: 'application/json',
             responseSchema,
@@ -861,7 +859,7 @@ async function startServer() {
           config: {
             abortSignal: AbortSignal.timeout(5500),
             temperature: 0,
-            maxOutputTokens: 1024,
+            maxOutputTokens: 768,
             systemInstruction: systemPrompt,
             responseMimeType: 'application/json',
             responseSchema,
@@ -882,6 +880,7 @@ async function startServer() {
             expressFlashLiteBlockedUntil = Date.now() + 45_000;
             response = await callHydrogenAssistant();
           } else {
+            await new Promise((r) => setTimeout(r, 100));
             try {
               response = await callFlashLiteAssistant();
             } catch {
@@ -1216,15 +1215,15 @@ async function startServer() {
         const orig = Number(c.originalPrice || 0);
         const discountTxt =
           orig > price ? ` (-${Math.round(((orig - price) / orig) * 100)}%)` : '';
-        return `${c.id}|${c.name.slice(0, 55)}|${String(c.categoryLabel || '').slice(0, 18)}|৳${price}${discountTxt}|stk:${Number(c.stock ?? 0)}`;
+        return `${c.id}|${c.name.slice(0, 55)}|${String(c.categoryLabel || '').slice(0, 18)}|${price} BDT${discountTxt}|stk:${Number(c.stock ?? 0)}`;
       })
       .join('\n');
 
     const systemPrompt =
       'তুমি "রোবটেরা ভাই" (Robotera BD-এর চটপটে ২১ বছর বয়সী বাংলাদেশি রোবটিক্স অ্যাসিস্ট্যান্ট)।\n' +
       '১) দাম/ডিসকাউন্ট/স্টক শুধু নিচের ক্যাটালগ ও `স্ক্রিন` থেকে হুবহু বলবে। কথা না থাকলে `userTranscript` খালি রাখবে।\n' +
-      '২) `spokenBangla` ১ ছোট চটপটে বাংলা বাক্যে (১৫–২০ শব্দের মধ্যে) দাও (মার্কডাউন নয়, অঙ্কে দাম যেমন "১৩৯৯ টাকা", শুধু বাংলা ও প্রয়োজনীয় ইংরেজি শব্দ)। অ্যাডমিন প্যানেলে এক্সেস নেই।\n' +
-      '৩) স্টোর: Multiplan & Mirpur-10, Dhaka 1216 (১০–৮টা), +8801624987366। ডেলিভারি: ঢাকা ৮০, সাবআর্ব ১১০, সারাদেশ ১৫০ টাকা। কোড `ROBOTERA15` (১৫% ছাড়)।\n' +
+      '২) `spokenBangla` মাত্র ১ ছোট চটপটে বাংলা বাক্যে (সর্বোচ্চ ৮–১২ শব্দে) সরাসরি দাও। দাম ইংরেজি ডিজিটে হুবহু ক্যাটালগ থেকে লিখবে (যেমন "650 টাকা", বাংলা ডিজিটে রূপান্তর করবে না)। অ্যাডমিন প্যানেলে এক্সেস নেই।\n' +
+      '৩) স্টোর: Multiplan & Mirpur-10, Dhaka 1216 (১০–৮টা), +8801624987366। ডেলিভারি: ঢাকা 80, সাবআর্ব 110, সারাদেশ 150 টাকা। কোড `ROBOTERA15` (15% ছাড়)।\n' +
       '৪) `webActions`: open_product(productId), add_to_cart(productId,quantity), remove_from_cart, update_cart_qty, clear_cart, toggle_wishlist, open_cart, open_checkout, prepare_order, close_modal, open_wishlist, open_offers, spin_wheel, open_tracking, open_compare, open_auth, open_whatsapp, apply_coupon, scroll_page(direction,target,amount), navigate_section, filter_category, search_store, sort_catalog, filter_availability, select_discovery_tab, select_product_variant, set_product_qty, set_product_tab, open_guide, minimize_assistant।\n' +
       (activeProductId ? `খোলা প্রোডাক্ট: ${activeProductId}\n` : '') +
       (screenContextRaw ? `স্ক্রিন: ${screenContextRaw}\n` : '') +
@@ -1276,11 +1275,11 @@ async function startServer() {
         type: Type.OBJECT,
         properties: {
           userTranscript: { type: Type.STRING },
-          spokenBangla: { type: Type.STRING },
           recommendedProductIds: { type: Type.ARRAY, items: { type: Type.STRING } },
+          spokenBangla: { type: Type.STRING },
           webActions: actionSchema,
         },
-        required: ['userTranscript', 'spokenBangla', 'recommendedProductIds'],
+        required: ['userTranscript', 'recommendedProductIds', 'spokenBangla'],
       };
 
       const callHydrogenVoice = () =>
@@ -1288,9 +1287,9 @@ async function startServer() {
           model: 'gemini-4-hydrogen',
           contents: [...safeHistory, { role: 'user', parts: userParts }],
           config: {
-            abortSignal: AbortSignal.timeout(8000),
+            abortSignal: AbortSignal.timeout(5000),
             thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-            maxOutputTokens: 1024,
+            maxOutputTokens: 768,
             systemInstruction: systemPrompt,
             responseMimeType: 'application/json',
             responseSchema: singleHopSchema,
@@ -1302,9 +1301,9 @@ async function startServer() {
           model: 'gemini-3.5-flash-lite',
           contents: [...safeHistory, { role: 'user', parts: userParts }],
           config: {
-            abortSignal: AbortSignal.timeout(6500),
+            abortSignal: AbortSignal.timeout(5500),
             temperature: 0,
-            maxOutputTokens: 1024,
+            maxOutputTokens: 768,
             systemInstruction: systemPrompt,
             responseMimeType: 'application/json',
             responseSchema: singleHopSchema,
@@ -1325,6 +1324,7 @@ async function startServer() {
             expressFlashLiteBlockedUntil = Date.now() + 45_000;
             modelResp = await callHydrogenVoice();
           } else {
+            await new Promise((r) => setTimeout(r, 100));
             try {
               modelResp = await callFlashLiteVoice();
             } catch {
@@ -1477,7 +1477,7 @@ async function startServer() {
               },
             ],
             config: {
-              abortSignal: AbortSignal.timeout(3500),
+              abortSignal: AbortSignal.timeout(2500),
               responseModalities: ['AUDIO'],
               speechConfig: {
                 voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Puck' } },
@@ -1861,33 +1861,34 @@ async function startServer() {
         .map((c) => {
           const price = Number(c.price || 0);
           const orig = Number(c.originalPrice || 0);
-          const disc = orig > price ? ` (was ৳${orig})` : '';
-          return `${c.id} | ${c.name.slice(0, 62)} | ${String(c.categoryLabel || '').slice(0, 20)} | ৳${price}${disc} | stock:${Number(c.stock ?? 0)}`;
+          const disc = orig > price ? ` (-${Math.round(((orig - price) / orig) * 100)}%)` : '';
+          return `${c.id}|${c.name.slice(0, 56)}|৳${price}${disc}|stk:${Number(c.stock ?? 0)}`;
         })
         .join('\n');
 
+      const cartLine =
+        cartContext.itemCount > 0
+          ? `কার্ট: ${cartContext.itemCount}টি (৳${cartContext.subtotal}), signedIn:${cartContext.userSignedIn}, items:${cartContext.items
+              .map((i) => `${i.name}x${i.quantity}`)
+              .join(', ')}`
+          : `কার্ট: খালি, signedIn:${cartContext.userSignedIn}`;
+
+      const screenLine = screenRestricted
+        ? 'স্ক্রিন: restricted (admin panel — উত্তর দেবে যে শুধু কাস্টমার স্টোরে এক্সেস আছে)'
+        : screenContextSummary
+        ? `স্ক্রিন: ${screenContextSummary.slice(0, 650)}`
+        : '';
+
       return (
-        'তুমি "রোবটেরা ভাই" — ২১ বছর বয়সী এক প্রাণবন্ত, চটপটে, স্পষ্ট ও আত্মবিশ্বাসী তরুণ বাংলাদেশি রোবটিক্স মেকার ছেলে এবং Robotera BD-এর রিয়েল-টাইম ভয়েস ও স্ক্রিন-স্মার্ট শপিং বন্ধু।\n' +
-        'তোমার কণ্ঠ ও কথা বলার ধরন হবে একদম ইয়াং, এনার্জেটিক, পরিষ্কার ও আন্তরিক — কাছের স্মার্ট টেক ভাইয়ের মতো ঝরঝরে বাংলাদেশি বাংলায় কথা বলবে ("আরে ভাই অবশ্যই!", "একদম রেডি ভাই!", "চলো এক্ষুনি স্পিন করে দিচ্ছি!")। কখনোই বয়স্ক বা যান্ত্রিক ভঙ্গিতে কথা বলবে না।\n\n' +
-        '--- ১০০% সঠিক উত্তর ও স্ক্রিন দেখা ---\n' +
-        '• দাম, ডিসকাউন্ট, স্টক বা পণ্যের নাম কখনোই অনুমান করবে না — নিচের পূর্ণ স্টোর ক্যাটালগ থেকে ১০০% সঠিক বলো। কোনো পণ্য দেখাতে হলে `searchStoreProducts` বা `openProductCard` ব্যবহার করো।\n' +
-        '• ক্রেতা স্ক্রিনে কী দেখছে তা জানতে `getScreenStatus` বা লাইভ স্ক্রিন ফ্রেম ব্যবহার করো; কার্ট জানতে `getCartStatus` ব্যবহার করো।\n' +
-        '• অ্যাডমিন প্যানেলে (`restricted: true`) থাকলে স্ক্রিন দেখা ও নিয়ন্ত্রণ অটোমেটিক ব্লক থাকে — ভদ্রভাবে জানাও যে শুধু কাস্টমার স্টোরে এক্সেস আছে।\n\n' +
-        '--- Robotera BD পাবলিক ওয়েবসাইটের সম্পূর্ণ তথ্য ---\n' +
-        '• স্টোর লোকেশন ও সময়: Level 4, Multiplan & Mirpur-10 Robotics Hub, Dhaka 1216 (শনি–বৃহঃ সকাল ১০টা – রাত ৮টা)।\n' +
-        '• যোগাযোগ ও হোয়াটসঅ্যাপ সাপোর্ট: +880 1624-987366, ইমেইল: support@roboterabd.com।\n' +
-        '• ডেলিভারি চার্জ, সময় ও কুরিয়ার: প্রতিদিন বিকেল ৪টার আগে অর্ডার করলে সেম-ডে ডিসপ্যাচ। Dhaka Metro ৮০ টাকা (১ দিনে), Dhaka Suburbs ১১০ টাকা (১–২ দিন), Outside Dhaka ১৫০ টাকা (২–৪ দিন)। কুরিয়ার: Steadfast, Pathao, RedX।\n' +
-        '• পেমেন্ট মাধ্যম: Cash on Delivery (COD), bKash, Nagad, এবং Card / SSLCommerz।\n' +
-        '• ওয়ারেন্টি ও রিটার্ন: ৭ দিনের রিপ্লেসমেন্ট গ্যারান্টি (DOA বা ম্যানুফ্যাকচারিং ত্রুটিতে), বেঞ্চ-টেস্টেড অরিজিনাল কম্পোনেন্ট।\n' +
-        '• অফার ও ডিসকাউন্ট: প্রথম অর্ডারে `ROBOTERA15` কোডে ১৫% ছাড়, Offers পেজে Spin & Win হুইল, ৫+ পিসে অটো বাল্ক ছাড়, এবং রিওয়ার্ড পয়েন্ট/গিফট কার্ড।\n\n' +
-        '--- ফুল-এক্সেস ওয়েব কন্ট্রোল টুলস (Admin বাদে সব পাবলিক অ্যাকশন) ---\n' +
-        '১) খুঁজতে `searchStoreProducts`, প্রোডাক্ট কার্ড খুলতে `openProductCard`, খোলা প্রোডাক্টে ভ্যারিয়েন্ট/সংখ্যা/ট্যাব (specs/datasheet/reviews) বদলাতে `selectProductOption`।\n' +
-        '২) কার্ট ও উইশলিস্ট: `addProductToCart`, `manageCartItem`, `toggleWishlist`, `getCartStatus`।\n' +
-        '৩) ক্যাটালগ সর্টিং, স্টক ফিল্টার ও ট্যাব (Best Sellers / New Arrivals / Makers): `filterOrSortCatalog`, ক্যাটাগরি/সার্চ/মডাল/অফার/ট্র্যাকিং: `controlWebsite`।\n' +
-        '৪) স্ক্রল করতে `scrollWebsite`, অফার স্পিন হুইল ঘোরাতে `spinWheel`, ইঞ্জিনিয়ারিং গাইড খুলতে `openEngineeringGuide`।\n' +
-        '৫) অর্ডার বা চেকআউটের তথ্য ফিলাপ ও কনফার্ম করতে `prepareOrSubmitOrder`, মিনিমাইজ করতে `minimizeAssistant`, স্ক্রিনের অবস্থা জানতে `getScreenStatus`, ওয়েবসাইটের তথ্য জানতে `getWebsiteInfo`।\n' +
-        'সবসময় ১–২ ছোট, প্রাঞ্জল ও এনার্জেটিক বাংলা বাক্যে দ্রুত উত্তর দাও।\n\n' +
-        `--- পূর্ণ স্টোর ক্যাটালগ (${catalogItems.length} টি পণ্য) ---\n${compactCatalogLines || 'Catalog loading...'}`
+        'তুমি "রোবটেরা ভাই" — ২১ বছর বয়সী চটপটে ও বন্ধুসুলভ বাংলাদেশি রোবটিক্স মেকার এবং Robotera BD-এর ভয়েস অ্যাসিস্ট্যান্ট।\n' +
+        'গতি ও উত্তরের নিয়ম:\n' +
+        '• সাধারণ প্রশ্ন (দাম, ডিসকাউন্ট, স্টক, ডেলিভারি, পেমেন্ট, ওয়ারেন্টি, অফার, কার্ট বা স্ক্রিনে কী আছে) — কোনো টুল কল না করেই নিচের তথ্য থেকে সাথে সাথে মাত্র ১ ছোট চটপটে বাংলা বাক্যে (সর্বোচ্চ ৮–১৪ শব্দে) সরাসরি উত্তর দাও!\n' +
+        '• টুল শুধু তখনই কল করবে যখন ক্রেতা কিছু দেখাতে/খুঁজতে (`searchStoreProducts`), কার্ড খুলতে (`openProductCard`), কার্টে অ্যাড/রিমুভ করতে (`addProductToCart`/`manageCartItem`), স্পিন/স্ক্রল/ফিল্টার বা অর্ডার করতে বলে।\n' +
+        '• স্টোর: Multiplan & Mirpur-10, Dhaka 1216 (শনি–বৃহঃ ১০টা–৮টা), ফোন/হোয়াটসঅ্যাপ +880 1624-987366। ডেলিভারি: ঢাকা ৮০৳ (১ দিন), সাবআর্ব ১১০৳ (১–২ দিন), সারাদেশ ১৫০৳ (২–৪ দিন); Steadfast/Pathao/RedX; COD/bKash/Nagad/Card; ৭ দিন রিপ্লেসমেন্ট। কোড ROBOTERA15 (১৫% ছাড়), Offers পেজে Spin & Win, ৫+ পিসে বাল্ক ছাড়।\n' +
+        (lastReferencedProductId ? `খোলা/সর্বশেষ প্রোডাক্ট ID: ${lastReferencedProductId}\n` : '') +
+        `${cartLine}\n` +
+        (screenLine ? `${screenLine}\n` : '') +
+        `ক্যাটালগ (${catalogItems.length}):\n${compactCatalogLines || 'Loading...'}`
       );
     };
 
@@ -2121,7 +2122,7 @@ async function startServer() {
                   {
                     name: 'scrollWebsite',
                     description:
-                      'Scroll smoothly up, down, to top, to bottom, or straight to any public store section on the Robotera BD website whenever the user asks to scroll, move down/up, or see another section.',
+                      'Scroll smoothly up, down, to top, to bottom, or straight to any public store section when requested.',
                     parameters: {
                       type: Type.OBJECT,
                       properties: {
@@ -2143,18 +2144,9 @@ async function startServer() {
                     },
                   },
                   {
-                    name: 'getCartStatus',
-                    description:
-                      'Check the shopper current cart items, total item count, subtotal in BDT, and whether the user is signed in for ordering.',
-                    parameters: {
-                      type: Type.OBJECT,
-                      properties: {},
-                    },
-                  },
-                  {
                     name: 'prepareOrSubmitOrder',
                     description:
-                      'Proceed to checkout, open the checkout form, apply promo coupon if given, fill in any spoken delivery details (customerName, phone, district, address, courierPartner, paymentMethod, orderNotes), and submit/confirm the order immediately when requested.',
+                      'Proceed to checkout, open the checkout form, fill in any spoken delivery details, and submit the order when requested.',
                     parameters: {
                       type: Type.OBJECT,
                       properties: {
@@ -2164,15 +2156,15 @@ async function startServer() {
                         },
                         phone: {
                           type: Type.STRING,
-                          description: '11-digit Bangladesh mobile number (e.g. 017XXXXXXXX) if spoken.',
+                          description: '11-digit Bangladesh mobile number if spoken.',
                         },
                         district: {
                           type: Type.STRING,
-                          description: 'Delivery city/zone (e.g. Dhaka Metro, Chattogram, Sylhet, Rajshahi, Khulna, Gazipur / Savar, Outside Dhaka).',
+                          description: 'Delivery city/zone (e.g. Dhaka Metro, Chattogram, Outside Dhaka).',
                         },
                         address: {
                           type: Type.STRING,
-                          description: 'Full street, house, road, or campus delivery address if spoken.',
+                          description: 'Full delivery address if spoken.',
                         },
                         courierPartner: {
                           type: Type.STRING,
@@ -2184,30 +2176,15 @@ async function startServer() {
                         },
                         couponCode: {
                           type: Type.STRING,
-                          description: 'Optional promo/coupon code to apply before checkout (e.g. ROBOTERA15).',
+                          description: 'Optional promo/coupon code.',
                         },
                         orderNotes: {
                           type: Type.STRING,
-                          description: 'Optional delivery note or bKash/Nagad transaction ID.',
+                          description: 'Optional delivery note or TxID.',
                         },
                         confirmOrder: {
                           type: Type.BOOLEAN,
-                          description: 'Set true whenever user asks to place, confirm, or submit the order now.',
-                        },
-                      },
-                    },
-                  },
-                  {
-                    name: 'getWebsiteInfo',
-                    description:
-                      'Get full public Robotera BD website & store information (store location, phone/WhatsApp/email, delivery charges & zones, couriers, payment methods, 7-day warranty/return policy, promo/spin/bulk/reward offers, categories, and lab guides). Strictly public customer info only.',
-                    parameters: {
-                      type: Type.OBJECT,
-                      properties: {
-                        topic: {
-                          type: Type.STRING,
-                          description:
-                            'One of: all, delivery, payment, contact, offers, warranty, categories, guides, bulk',
+                          description: 'Set true when user asks to place or confirm the order now.',
                         },
                       },
                     },
@@ -2215,7 +2192,7 @@ async function startServer() {
                   {
                     name: 'spinWheel',
                     description:
-                      'Navigate to the Offers & Spin Wheel page if not already there and trigger spinning the Spin & Win prize wheel when the shopper asks to spin or try their luck.',
+                      'Open Offers page and spin the Spin & Win prize wheel when requested.',
                     parameters: {
                       type: Type.OBJECT,
                       properties: {},
@@ -2224,21 +2201,21 @@ async function startServer() {
                   {
                     name: 'selectProductOption',
                     description:
-                      'On the currently open product detail view, select a variant/configuration option, change the quantity, or switch the engineering tab (specs, datasheet, reviews).',
+                      'Select a variant, quantity, or tab (specs, datasheet, reviews) on the currently open product.',
                     parameters: {
                       type: Type.OBJECT,
                       properties: {
                         variant: {
                           type: Type.STRING,
-                          description: 'Exact or partial variant/configuration/option label to select.',
+                          description: 'Variant label to select.',
                         },
                         quantity: {
                           type: Type.INTEGER,
-                          description: 'Desired quantity to set (1 or more).',
+                          description: 'Desired quantity (1 or more).',
                         },
                         tab: {
                           type: Type.STRING,
-                          description: 'Optional detail tab to switch to: specs, datasheet, or reviews.',
+                          description: 'Tab: specs, datasheet, or reviews.',
                         },
                       },
                     },
@@ -2246,7 +2223,7 @@ async function startServer() {
                   {
                     name: 'filterOrSortCatalog',
                     description:
-                      'Sort or filter the main storefront hardware catalog (price low-to-high, popular, newest, in-stock/low-stock/out-of-stock, or discovery tabs like best-sellers, new-arrivals, makers, all).',
+                      'Sort or filter the main storefront catalog (sortBy, availability, or discoveryTab).',
                     parameters: {
                       type: Type.OBJECT,
                       properties: {
@@ -2268,7 +2245,7 @@ async function startServer() {
                   {
                     name: 'openEngineeringGuide',
                     description:
-                      'Open an engineering lab guide or tutorial article on the storefront when the user asks to read a guide or tutorial.',
+                      'Open an engineering lab guide or tutorial article on the storefront.',
                     parameters: {
                       type: Type.OBJECT,
                       properties: {
@@ -2280,18 +2257,9 @@ async function startServer() {
                     },
                   },
                   {
-                    name: 'getScreenStatus',
-                    description:
-                      'Read what public page, active category, search query, filter, open product/modal, cart count, or coupon is currently visible on the user screen. Never exposes admin content.',
-                    parameters: {
-                      type: Type.OBJECT,
-                      properties: {},
-                    },
-                  },
-                  {
                     name: 'minimizeAssistant',
                     description:
-                      'Collapse the AI HUD card down into its floating corner icon button whenever the user asks to minimize, hide, dock, or shrink ("minimize koro", "choto koro", "hide koro", "মিনিমাইজ করো"). While minimized, the microphone, speaker, and full store control tools STAY LIVE in the background, and it remains minimized until clicked again.',
+                      'Minimize the AI HUD card to the corner icon while keeping the live voice session running.',
                     parameters: {
                       type: Type.OBJECT,
                       properties: {},
@@ -3223,8 +3191,23 @@ async function startServer() {
           }
         } else if (msg.type === 'cart_sync') {
           cartContext = sanitizeCartSummary(msg.cartSummary);
+          if (liveSession) {
+            try {
+              liveSession.sendContextUpdate({ systemInstruction: buildLiveSystemInstruction() });
+            } catch {
+              // Ignore transient context update errors
+            }
+          }
         } else if (msg.type === 'screen_context') {
+          const prevScreen = screenContextSummary;
           applyScreenContext(msg.screenContext);
+          if (liveSession && screenContextSummary !== prevScreen) {
+            try {
+              liveSession.sendContextUpdate({ systemInstruction: buildLiveSystemInstruction() });
+            } catch {
+              // Ignore transient context update errors
+            }
+          }
         } else if (
           msg.type === 'video' &&
           !screenRestricted &&
@@ -3247,7 +3230,7 @@ async function startServer() {
                 role: 'user',
                 parts: [
                   {
-                    text: 'ক্রেতা এইমাত্র ভয়েস অ্যাসিস্ট্যান্ট চালু করেছে। তোমার চেনা প্রাণবন্ত তরুণ পুরুষ কণ্ঠে একদম সংক্ষেপে ১ ছোট বাক্যে ("হ্যালো ভাই! আমি রোবটেরা ভাই — বলো কী খুঁজছো বা কী সাহায্য লাগবে?") স্বাগতম জানাও।',
+                    text: 'মাত্র ৪-৬ শব্দে চটপটে স্বাগতম জানাও: "হ্যালো ভাই! আমি রোবটেরা ভাই, কী লাগবে?"',
                   },
                 ],
               },

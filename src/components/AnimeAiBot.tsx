@@ -30,7 +30,6 @@ import {
   AiChatHistoryTurn,
 } from '../lib/aiAssistant';
 import {
-  captureViewportPreviewJpegBase64,
   captureVisibleScreenSummary,
   LiveScreenState,
 } from '../lib/screenContext';
@@ -91,7 +90,7 @@ function getSilent16kPcmBase64(sampleCount: number, sourceSampleRate: number): s
   return encoded;
 }
 
-function encodeFloat32ChunksTo16kWavBlob(chunks: Float32Array[], sourceSampleRate: number): Blob {
+function encodeFloat32ChunksTo16kWavBase64(chunks: Float32Array[], sourceSampleRate: number): string {
   let totalInput = 0;
   for (const c of chunks) {
     totalInput += c.length;
@@ -151,7 +150,14 @@ function encodeFloat32ChunksTo16kWavBlob(chunks: Float32Array[], sourceSampleRat
     view.setInt16(44 + i * 2, clamped < 0 ? clamped * 0x8000 : clamped * 0x7fff, true);
   }
 
-  return new Blob([buffer], { type: 'audio/wav' });
+  const bytes = new Uint8Array(buffer);
+  let binary = '';
+  const chunkSize = 0x4000;
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    const slice = bytes.subarray(i, Math.min(i + chunkSize, bytes.length));
+    binary += String.fromCharCode(...slice);
+  }
+  return btoa(binary);
 }
 
 export interface LiveCartSummaryPayload {
@@ -336,12 +342,12 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
   const pcmRecordedRef = useRef<Float32Array[]>([]);
   const pcmRecordedSamplesRef = useRef(0);
   const noiseFloorRef = useRef(0.0022);
+  const utterancePeakRmsRef = useRef(0);
   const bargeInHitsRef = useRef(0);
   const ttsStreamActiveRef = useRef(false);
   const lastAiSpeechEndAtRef = useRef(0);
   const lastSentScreenStructKeyRef = useRef('');
   const lastScreenContextSentAtRef = useRef(0);
-  const lastVideoFrameSentAtRef = useRef(0);
   const speechActiveRef = useRef(false);
   const lastVoiceDetectedAtRef = useRef(0);
   const speechStartAtRef = useRef(0);
@@ -475,7 +481,7 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
     ].join('|');
   }, [screenContext]);
 
-  // Sync public screenContext to Live WS (immediate on structural state change, throttled on scroll)
+  // Sync structured screenContext JSON cleanly without periodic main-thread canvas JPEG overhead
   useEffect(() => {
     if (!isOpen || !screenContext) return;
     const ws = wsRef.current;
@@ -506,42 +512,6 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
     const timer = window.setTimeout(sendContext, Math.max(150, 1500 - elapsed));
     return () => window.clearTimeout(timer);
   }, [isOpen, connState, screenContext, screenStructuralKey]);
-
-  // Stream lightweight viewport frames ONLY on structural UI transitions (never on scroll spam, >=5s apart)
-  useEffect(() => {
-    if (!isOpen || connState !== 'live') return;
-    const ws = wsRef.current;
-    if (!ws || ws.readyState !== WebSocket.OPEN) return;
-    if (!screenVisionEnabled || voiceTransportRef.current !== 'ws' || screenContextRef.current?.restricted) {
-      return;
-    }
-
-    const pushFrame = () => {
-      const activeWs = wsRef.current;
-      if (
-        !activeWs ||
-        activeWs.readyState !== WebSocket.OPEN ||
-        !screenVisionEnabledRef.current ||
-        screenContextRef.current?.restricted
-      ) {
-        return;
-      }
-      const jpeg = captureViewportPreviewJpegBase64(screenContextRef.current);
-      if (jpeg) {
-        lastVideoFrameSentAtRef.current = Date.now();
-        activeWs.send(JSON.stringify({ type: 'video', data: jpeg }));
-      }
-    };
-
-    const sinceLast = Date.now() - lastVideoFrameSentAtRef.current;
-    const initialDelay = sinceLast >= 5000 ? 180 : Math.max(300, 5000 - sinceLast);
-    const initialTimer = window.setTimeout(pushFrame, initialDelay);
-    const intervalId = window.setInterval(pushFrame, 10000);
-    return () => {
-      window.clearTimeout(initialTimer);
-      window.clearInterval(intervalId);
-    };
-  }, [isOpen, connState, screenVisionEnabled, screenStructuralKey]);
 
   const showFallbackReply = (text: string) => {
     const clean = text.trim();
@@ -591,6 +561,7 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
     } else {
       nextPlaybackTimeRef.current = 0;
     }
+    audioScheduleChainRef.current = Promise.resolve();
     ttsStreamActiveRef.current = false;
     lastAiSpeechEndAtRef.current = Date.now();
     aiSpeakingRef.current = false;
@@ -635,6 +606,7 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
     pcmPreRollRef.current = [];
     pcmRecordedRef.current = [];
     pcmRecordedSamplesRef.current = 0;
+    utterancePeakRmsRef.current = 0;
     bargeInHitsRef.current = 0;
     speechActiveRef.current = false;
     httpProcessingRef.current = false;
@@ -1075,9 +1047,9 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
     pcmRecordedRef.current = [];
     pcmRecordedSamplesRef.current = 0;
     bargeInHitsRef.current = 0;
-    const preRollMaxFrames = Math.max(5, Math.ceil((inputCtx.sampleRate * 0.36) / 1024));
-    const maxHttpSamples = Math.max(inputCtx.sampleRate * 11, 16000 * 11);
-    const minHttpSamples = Math.max(Math.floor(inputCtx.sampleRate * 0.16), 2560);
+    const preRollMaxFrames = Math.max(4, Math.ceil((inputCtx.sampleRate * 0.28) / 1024));
+    const maxHttpSamples = Math.max(Math.floor(inputCtx.sampleRate * 6.5), 16000 * 6.5);
+    const minHttpSamples = Math.max(Math.floor(inputCtx.sampleRate * 0.18), 2880);
 
     processor.onaudioprocess = (e) => {
       if (sessionNonceRef.current !== targetNonce) return;
@@ -1088,6 +1060,7 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
         pcmPreRollRef.current = [];
         pcmRecordedRef.current = [];
         pcmRecordedSamplesRef.current = 0;
+        utterancePeakRmsRef.current = 0;
         speechActiveRef.current = false;
         bargeInHitsRef.current = 0;
         if (micPulseRingRef.current) {
@@ -1123,17 +1096,17 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
         const aiBusySpeaking =
           aiSpeakingRef.current ||
           ttsStreamActiveRef.current ||
-          now - lastAiSpeechEndAtRef.current < 180;
+          now - lastAiSpeechEndAtRef.current < 160;
 
         if (!speechActiveRef.current) {
           pcmPreRollRef.current.push(frameCopy);
           if (pcmPreRollRef.current.length > preRollMaxFrames) {
             pcmPreRollRef.current.shift();
           }
-          if (!aiBusySpeaking && rms < 0.018) {
+          if (!aiBusySpeaking && rms < Math.max(0.032, noiseFloorRef.current * 2.4)) {
             noiseFloorRef.current = Math.min(
-              0.0045,
-              Math.max(0.001, noiseFloorRef.current * 0.96 + rms * 0.04)
+              0.024,
+              Math.max(0.001, noiseFloorRef.current * 0.94 + rms * 0.06)
             );
           }
         }
@@ -1144,13 +1117,14 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
 
         // Protect against speaker bleed during TTS/post-speech echo window, while allowing responsive barge-in
         if (aiBusySpeaking) {
-          const bargeThreshold = Math.max(0.022, noiseFloorRef.current * 3.8);
+          const bargeThreshold = Math.max(0.024, noiseFloorRef.current * 3.8);
           if (rms > bargeThreshold) {
             bargeInHitsRef.current += 1;
             if (bargeInHitsRef.current >= 2) {
               bargeInHitsRef.current = 0;
               stopQueuedPlayback();
               speechActiveRef.current = true;
+              utterancePeakRmsRef.current = rms;
               speechStartAtRef.current = now;
               lastVoiceDetectedAtRef.current = now;
               pcmRecordedRef.current = pcmPreRollRef.current.splice(0);
@@ -1168,12 +1142,15 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
         }
         bargeInHitsRef.current = 0;
 
-        const speechStartThreshold = Math.max(0.0035, Math.min(0.0075, noiseFloorRef.current * 1.75));
-        const speechContinueThreshold = Math.max(0.0022, Math.min(0.005, noiseFloorRef.current * 1.3));
+        const speechStartThreshold = Math.max(
+          0.0045,
+          Math.min(0.032, noiseFloorRef.current * 2.0 + 0.0015)
+        );
 
         if (!speechActiveRef.current) {
           if (rms > speechStartThreshold) {
             speechActiveRef.current = true;
+            utterancePeakRmsRef.current = rms;
             speechStartAtRef.current = now;
             lastVoiceDetectedAtRef.current = now;
             pcmRecordedRef.current = pcmPreRollRef.current.splice(0);
@@ -1189,6 +1166,18 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
 
         pcmRecordedRef.current.push(frameCopy);
         pcmRecordedSamplesRef.current += frameCopy.length;
+        if (rms > utterancePeakRmsRef.current) {
+          utterancePeakRmsRef.current = rms;
+        }
+
+        const speechContinueThreshold = Math.min(
+          0.028,
+          Math.max(
+            0.0035,
+            noiseFloorRef.current * 1.45 + 0.001,
+            utterancePeakRmsRef.current * 0.24
+          )
+        );
 
         if (rms > speechContinueThreshold) {
           lastVoiceDetectedAtRef.current = now;
@@ -1197,8 +1186,9 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
         const silenceElapsed = now - lastVoiceDetectedAtRef.current;
         const speechElapsed = now - speechStartAtRef.current;
 
-        if (silenceElapsed > 480 || speechElapsed > 11_000 || pcmRecordedSamplesRef.current >= maxHttpSamples) {
+        if (silenceElapsed > 360 || speechElapsed > 6500 || pcmRecordedSamplesRef.current >= maxHttpSamples) {
           speechActiveRef.current = false;
+          utterancePeakRmsRef.current = 0;
           const captured = pcmRecordedRef.current.splice(0);
           const sampleCount = pcmRecordedSamplesRef.current;
           pcmRecordedSamplesRef.current = 0;
@@ -1207,8 +1197,8 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
             sessionNonceRef.current === targetNonce &&
             sessionActiveRef.current
           ) {
-            const wavBlob = encodeFloat32ChunksTo16kWavBlob(captured, inputCtx.sampleRate);
-            void handleHttpVoiceTurn(wavBlob, 'audio/wav', targetNonce);
+            const wavBase64 = encodeFloat32ChunksTo16kWavBase64(captured, inputCtx.sampleRate);
+            void handleHttpVoiceTurn(wavBase64, 'audio/wav', targetNonce);
           }
         }
         return;
@@ -1399,7 +1389,7 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
     }
   };
 
-  const handleHttpVoiceTurn = async (audioBlob: Blob, mimeType: string, targetNonce: number) => {
+  const handleHttpVoiceTurn = async (audioBase64: string, mimeType: string, targetNonce: number) => {
     if (httpProcessingRef.current || sessionNonceRef.current !== targetNonce || !sessionActiveRef.current) {
       return;
     }
@@ -1419,7 +1409,7 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
       } catch {
         // Ignore
       }
-    }, 16_000);
+    }, 11_000);
     httpProcessingRef.current = true;
     setSearchingUi(true);
 
@@ -1475,7 +1465,7 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
       };
 
       const streamResult = await askVoiceTurnStreaming({
-        audioBlob,
+        audioBase64,
         mimeType,
         history: httpHistoryRef.current,
         products: productsRef.current,
