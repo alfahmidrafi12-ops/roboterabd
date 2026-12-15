@@ -19,7 +19,7 @@ import {
   Bot,
 } from 'lucide-react';
 import {
-  askVoiceTurnMultimodal,
+  askVoiceTurnStreaming,
   buildLiveCatalogPayload,
   decode24kPcmBase64ToFloat32,
   downsampleFloat32To16kPcmBase64,
@@ -29,7 +29,6 @@ import {
   STATIC_GREETING_TEXT,
   stopBrowserFallbackSpeech,
   synthesizeBanglaSpeech,
-  synthesizeBanglaSpeechStreaming,
   AiChatHistoryTurn,
 } from '../lib/aiAssistant';
 import {
@@ -42,6 +41,35 @@ import { AddToCartResult, Product } from '../types/store';
 
 const TRANSPORT_CACHE_KEY = 'robotera_voice_transport';
 const SCREEN_VISION_PREF_KEY = 'robotera_ai_screen_vision_v1';
+
+function isServerlessTransportCached(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    const hostKey = `${TRANSPORT_CACHE_KEY}_${window.location.host}`;
+    return (
+      sessionStorage.getItem(TRANSPORT_CACHE_KEY) === 'serverless' ||
+      localStorage.getItem(hostKey) === 'serverless'
+    );
+  } catch {
+    return false;
+  }
+}
+
+function setServerlessTransportCached(isServerless: boolean): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const hostKey = `${TRANSPORT_CACHE_KEY}_${window.location.host}`;
+    if (isServerless) {
+      sessionStorage.setItem(TRANSPORT_CACHE_KEY, 'serverless');
+      localStorage.setItem(hostKey, 'serverless');
+    } else {
+      sessionStorage.removeItem(TRANSPORT_CACHE_KEY);
+      localStorage.removeItem(hostKey);
+    }
+  } catch {
+    // Ignore storage errors
+  }
+}
 
 const ANIME_BOT_AVATAR_SRC = '/src/assets/images/anime_robotics_bot_1796983743671.jpg';
 
@@ -82,7 +110,7 @@ function encodeFloat32ChunksTo16kWavBlob(chunks: Float32Array[], sourceSampleRat
     const abs = Math.abs(merged[i]);
     if (abs > peak) peak = abs;
   }
-  const gain = peak > 0.008 && peak < 0.55 ? Math.min(6, 0.65 / peak) : 1;
+  const gain = peak > 0.0018 && peak < 0.65 ? Math.min(14, 0.72 / peak) : 1;
 
   const targetRate = 16000;
   const ratio = sourceSampleRate > 0 ? sourceSampleRate / targetRate : 1;
@@ -309,7 +337,7 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
   const pcmPreRollRef = useRef<Float32Array[]>([]);
   const pcmRecordedRef = useRef<Float32Array[]>([]);
   const pcmRecordedSamplesRef = useRef(0);
-  const noiseFloorRef = useRef(0.004);
+  const noiseFloorRef = useRef(0.0022);
   const bargeInHitsRef = useRef(0);
   const ttsStreamActiveRef = useRef(false);
   const lastAiSpeechEndAtRef = useRef(0);
@@ -375,16 +403,10 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
         .then(async (res) => {
           if (!res.ok) return;
           const data = (await res.json().catch(() => null)) as { mode?: string } | null;
-          if (data?.mode === 'serverless') {
-            try {
-              sessionStorage.setItem(TRANSPORT_CACHE_KEY, 'serverless');
-            } catch {
-              // Ignore
-            }
-          }
+          setServerlessTransportCached(data?.mode === 'serverless');
         })
         .catch(() => {});
-    }, 800);
+    }, 350);
     return () => window.clearTimeout(timer);
   }, []);
 
@@ -923,7 +945,7 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
       .getUserMedia({
         audio: {
           echoCancellation: true,
-          noiseSuppression: true,
+          noiseSuppression: false,
           autoGainControl: true,
           channelCount: 1,
         },
@@ -1043,7 +1065,7 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
     }
 
     const source = inputCtx.createMediaStreamSource(micStream);
-    const processor = inputCtx.createScriptProcessor(2048, 1, 1);
+    const processor = inputCtx.createScriptProcessor(1024, 1, 1);
     const silentGain = inputCtx.createGain();
     silentGain.gain.value = 0;
 
@@ -1055,9 +1077,9 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
     pcmRecordedRef.current = [];
     pcmRecordedSamplesRef.current = 0;
     bargeInHitsRef.current = 0;
-    const preRollMaxFrames = Math.max(3, Math.ceil((inputCtx.sampleRate * 0.48) / 2048));
-    const maxHttpSamples = Math.max(inputCtx.sampleRate * 12, 16000 * 12);
-    const minHttpSamples = Math.max(Math.floor(inputCtx.sampleRate * 0.28), 4000);
+    const preRollMaxFrames = Math.max(5, Math.ceil((inputCtx.sampleRate * 0.36) / 1024));
+    const maxHttpSamples = Math.max(inputCtx.sampleRate * 11, 16000 * 11);
+    const minHttpSamples = Math.max(Math.floor(inputCtx.sampleRate * 0.16), 2560);
 
     processor.onaudioprocess = (e) => {
       if (sessionNonceRef.current !== targetNonce) return;
@@ -1103,17 +1125,17 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
         const aiBusySpeaking =
           aiSpeakingRef.current ||
           ttsStreamActiveRef.current ||
-          now - lastAiSpeechEndAtRef.current < 320;
+          now - lastAiSpeechEndAtRef.current < 180;
 
         if (!speechActiveRef.current) {
           pcmPreRollRef.current.push(frameCopy);
           if (pcmPreRollRef.current.length > preRollMaxFrames) {
             pcmPreRollRef.current.shift();
           }
-          if (!aiBusySpeaking && rms < 0.035) {
+          if (!aiBusySpeaking && rms < 0.018) {
             noiseFloorRef.current = Math.min(
-              0.008,
-              Math.max(0.0015, noiseFloorRef.current * 0.96 + rms * 0.04)
+              0.0045,
+              Math.max(0.001, noiseFloorRef.current * 0.96 + rms * 0.04)
             );
           }
         }
@@ -1122,9 +1144,9 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
           return;
         }
 
-        // Protect against speaker bleed during TTS/post-speech echo window, while allowing intentional loud barge-in
+        // Protect against speaker bleed during TTS/post-speech echo window, while allowing responsive barge-in
         if (aiBusySpeaking) {
-          const bargeThreshold = Math.max(0.045, noiseFloorRef.current * 4.5);
+          const bargeThreshold = Math.max(0.022, noiseFloorRef.current * 3.8);
           if (rms > bargeThreshold) {
             bargeInHitsRef.current += 1;
             if (bargeInHitsRef.current >= 2) {
@@ -1148,8 +1170,8 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
         }
         bargeInHitsRef.current = 0;
 
-        const speechStartThreshold = Math.max(0.009, noiseFloorRef.current * 2.2);
-        const speechContinueThreshold = Math.max(0.006, noiseFloorRef.current * 1.55);
+        const speechStartThreshold = Math.max(0.0035, Math.min(0.0075, noiseFloorRef.current * 1.75));
+        const speechContinueThreshold = Math.max(0.0022, Math.min(0.005, noiseFloorRef.current * 1.3));
 
         if (!speechActiveRef.current) {
           if (rms > speechStartThreshold) {
@@ -1177,7 +1199,7 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
         const silenceElapsed = now - lastVoiceDetectedAtRef.current;
         const speechElapsed = now - speechStartAtRef.current;
 
-        if (silenceElapsed > 650 || speechElapsed > 12_000 || pcmRecordedSamplesRef.current >= maxHttpSamples) {
+        if (silenceElapsed > 300 || speechElapsed > 11_000 || pcmRecordedSamplesRef.current >= maxHttpSamples) {
           speechActiveRef.current = false;
           const captured = pcmRecordedRef.current.splice(0);
           const sampleCount = pcmRecordedSamplesRef.current;
@@ -1198,7 +1220,7 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
       if (activeWs && activeWs.readyState === WebSocket.OPEN) {
         const now = Date.now();
         // Keep a continuous 16kHz PCM clock during brief greet hold or soft speaker bleed so Gemini VAD never stalls
-        if (now < greetHoldUntilRef.current || (aiSpeakingRef.current && rms < 0.015)) {
+        if (now < greetHoldUntilRef.current || (aiSpeakingRef.current && rms < 0.008)) {
           activeWs.send(
             JSON.stringify({
               type: 'audio',
@@ -1404,7 +1426,50 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
         ? captureVisibleScreenSummary(latestScreen)
         : latestScreen || null;
 
-      const reply = await askVoiceTurnMultimodal({
+      let replyCommitted = false;
+      let streamedTtsStarted = false;
+      const commitReply = (reply: {
+        emptyAudio?: boolean;
+        userTranscript: string;
+        replyBangla: string;
+        spokenBangla: string;
+        recommendedProductIds: string[];
+        webActions?: Array<Record<string, unknown>>;
+      }) => {
+        if (
+          replyCommitted ||
+          sessionNonceRef.current !== targetNonce ||
+          !sessionActiveRef.current ||
+          httpTurnSeqRef.current !== turnSeq
+        ) {
+          return;
+        }
+        replyCommitted = true;
+        httpProcessingRef.current = false;
+        setSearchingUi(false);
+
+        if (reply.emptyAudio) {
+          return;
+        }
+
+        httpHistoryRef.current = [
+          ...httpHistoryRef.current.slice(-4),
+          { role: 'user', text: reply.userTranscript || '[voice]' },
+          { role: 'model', text: reply.replyBangla },
+        ];
+
+        if (reply.recommendedProductIds.length > 0) {
+          setShownProductIds(reply.recommendedProductIds.slice(0, 4));
+        }
+
+        if (Array.isArray(reply.webActions)) {
+          for (const act of reply.webActions) {
+            dispatchHttpWebAction(act);
+          }
+        }
+      };
+
+      const streamResult = await askVoiceTurnStreaming({
         audioBlob,
         mimeType,
         history: httpHistoryRef.current,
@@ -1413,7 +1478,30 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
         cartSummary: cartSummaryRef.current,
         storeInfo: storeInfoRef.current,
         screenContext: screenPayload,
+        skipTts: speakerMutedRef.current,
         signal: controller.signal,
+        onReply: (reply) => {
+          commitReply(reply);
+          const preview = (reply.replyBangla || reply.spokenBangla || '').trim();
+          if (!reply.emptyAudio && preview) {
+            showFallbackReply(preview);
+          }
+          if (!reply.emptyAudio && !speakerMutedRef.current && (reply.spokenBangla || reply.replyBangla)) {
+            ttsStreamActiveRef.current = true;
+          }
+        },
+        onPcmChunk: (pcmB64) => {
+          if (
+            sessionNonceRef.current !== targetNonce ||
+            !sessionActiveRef.current ||
+            httpTurnSeqRef.current !== turnSeq ||
+            speakerMutedRef.current
+          ) {
+            return;
+          }
+          streamedTtsStarted = true;
+          schedulePcmAudioChunk(pcmB64, targetNonce);
+        },
       });
 
       if (
@@ -1424,72 +1512,36 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
         return;
       }
 
-      httpProcessingRef.current = false;
-      setSearchingUi(false);
+      const reply = streamResult.reply;
+      commitReply(reply);
+      ttsStreamActiveRef.current = false;
 
       if (reply.emptyAudio) {
         return;
       }
 
-      httpHistoryRef.current = [
-        ...httpHistoryRef.current.slice(-6),
-        { role: 'user', text: reply.userTranscript || '[voice]' },
-        { role: 'model', text: reply.replyBangla },
-      ];
-
-      if (reply.recommendedProductIds.length > 0) {
-        setShownProductIds(reply.recommendedProductIds.slice(0, 4));
-      }
-
-      if (Array.isArray(reply.webActions)) {
-        for (const act of reply.webActions) {
-          dispatchHttpWebAction(act);
-        }
-      }
-
       const spokenText = (reply.spokenBangla || reply.replyBangla || '').trim();
-      if (!speakerMutedRef.current && spokenText) {
-        let serverTtsOk = false;
-        ttsStreamActiveRef.current = true;
+      if (
+        !speakerMutedRef.current &&
+        spokenText &&
+        (!streamedTtsStarted || !streamResult.receivedAudio || Boolean(streamResult.ttsFallbackStatus))
+      ) {
+        showFallbackReply(reply.replyBangla || spokenText);
+        aiSpeakingRef.current = true;
+        setAiSpeaking(true);
         try {
-          await synthesizeBanglaSpeechStreaming(
-            spokenText,
-            (pcmB64) => schedulePcmAudioChunk(pcmB64, targetNonce),
-            (fallbackUrl) => {
-              void playHttpDataAudioUrl(fallbackUrl, targetNonce);
-            },
-            controller.signal
-          );
-          serverTtsOk = true;
-          showFallbackReply('');
-        } catch (ttsErr: unknown) {
-          if ((ttsErr as { name?: string })?.name === 'AbortError') return;
-          serverTtsOk = false;
+          await speakWithBrowserFallback(spokenText);
         } finally {
           if (httpTurnSeqRef.current === turnSeq) {
-            ttsStreamActiveRef.current = false;
-            if (activeOutputSourcesRef.current.size === 0 && !httpAudioElRef.current) {
-              lastAiSpeechEndAtRef.current = Date.now();
-              aiSpeakingRef.current = false;
-              setAiSpeaking(false);
-            }
+            lastAiSpeechEndAtRef.current = Date.now();
+            aiSpeakingRef.current = false;
+            setAiSpeaking(false);
           }
         }
-
-        if (!serverTtsOk && sessionNonceRef.current === targetNonce && sessionActiveRef.current && httpTurnSeqRef.current === turnSeq) {
-          showFallbackReply(reply.replyBangla || spokenText);
-          aiSpeakingRef.current = true;
-          setAiSpeaking(true);
-          try {
-            await speakWithBrowserFallback(spokenText);
-          } finally {
-            if (httpTurnSeqRef.current === turnSeq) {
-              lastAiSpeechEndAtRef.current = Date.now();
-              aiSpeakingRef.current = false;
-              setAiSpeaking(false);
-            }
-          }
-        }
+      } else if (activeOutputSourcesRef.current.size === 0 && !httpAudioElRef.current) {
+        lastAiSpeechEndAtRef.current = Date.now();
+        aiSpeakingRef.current = false;
+        setAiSpeaking(false);
       }
     } catch (err: unknown) {
       if ((err as { name?: string })?.name === 'AbortError') return;
@@ -1539,11 +1591,7 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
           return;
         }
         if (healthData.mode === 'serverless') {
-          try {
-            sessionStorage.setItem(TRANSPORT_CACHE_KEY, 'serverless');
-          } catch {
-            // Ignore
-          }
+          setServerlessTransportCached(true);
         }
       }
 
@@ -1554,7 +1602,7 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
 
       if (!skipGreet && !greetSentRef.current && !speakerMutedRef.current) {
         greetSentRef.current = true;
-        greetHoldUntilRef.current = Date.now() + 350;
+        greetHoldUntilRef.current = Date.now() + 180;
         const greetSeq = ++httpTurnSeqRef.current;
         try {
           const cachedGreeting = getCachedGreetingAudioUrl();
@@ -1643,13 +1691,7 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
     }
 
     // Fast path: if already known to be serverless (Vercel/Google), skip WebSocket entirely with 0ms wait
-    let knownServerless = false;
-    try {
-      knownServerless = sessionStorage.getItem(TRANSPORT_CACHE_KEY) === 'serverless';
-    } catch {
-      knownServerless = false;
-    }
-    if (knownServerless) {
+    if (isServerlessTransportCached()) {
       void activateHttpVoiceFallback(myNonce, Boolean(options?.skipGreet), true);
       return;
     }
@@ -1686,11 +1728,7 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
         if (!res.ok || sessionNonceRef.current !== myNonce || sessionReady || handedOffToHttp) return;
         const data = (await res.json().catch(() => null)) as { ok?: boolean; mode?: string } | null;
         if (data?.ok && data.mode === 'serverless') {
-          try {
-            sessionStorage.setItem(TRANSPORT_CACHE_KEY, 'serverless');
-          } catch {
-            // Ignore
-          }
+          setServerlessTransportCached(true);
           handoffToHttp(true);
         }
       })
@@ -1755,7 +1793,7 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
           setConnState('live');
           if (!greetSentRef.current && ws.readyState === WebSocket.OPEN) {
             greetSentRef.current = true;
-            greetHoldUntilRef.current = Date.now() + 350;
+            greetHoldUntilRef.current = Date.now() + 180;
             ws.send(JSON.stringify({ type: 'greet' }));
           }
         } else if (msg.type === 'audio' && typeof msg.data === 'string') {

@@ -116,7 +116,7 @@ export function buildCompactCatalogForQuery(
   products: Product[],
   query: string,
   activeProductId?: string,
-  maxItems = 240
+  maxItems = 80
 ): CompactCatalogEntry[] {
   const tokens = query
     .toLowerCase()
@@ -247,7 +247,7 @@ export async function askVoiceTurnMultimodal(params: {
     params.products,
     querySeed,
     params.activeProductId,
-    240
+    80
   );
 
   const response = await fetch('/api/ai-voice-turn', {
@@ -257,7 +257,7 @@ export async function askVoiceTurnMultimodal(params: {
     body: JSON.stringify({
       audioBase64,
       mimeType: params.mimeType || params.audioBlob.type || 'audio/wav',
-      history: params.history.slice(-6),
+      history: params.history.slice(-4),
       catalog: compactCatalog,
       activeProductId: params.activeProductId,
       cartSummary: params.cartSummary,
@@ -312,6 +312,160 @@ export async function askVoiceTurnMultimodal(params: {
         )
       : [],
   };
+}
+
+function normalizeVoiceTurnPayload(payload: Record<string, unknown>): AiVoiceTurnResponse {
+  if (payload?.emptyAudio) {
+    return {
+      userTranscript: '',
+      emptyAudio: true,
+      replyBangla: '',
+      spokenBangla: '',
+      recommendedProductIds: [],
+      followUpSuggestions: [],
+      webActions: [],
+    };
+  }
+  const replyBangla =
+    typeof payload.replyBangla === 'string' && payload.replyBangla.trim()
+      ? payload.replyBangla.trim()
+      : 'জি ভাই, বলুন কীভাবে সাহায্য করতে পারি?';
+  return {
+    userTranscript:
+      typeof payload.userTranscript === 'string' ? payload.userTranscript.trim() : '',
+    replyBangla,
+    spokenBangla:
+      typeof payload.spokenBangla === 'string' && payload.spokenBangla.trim()
+        ? payload.spokenBangla.trim()
+        : replyBangla,
+    recommendedProductIds: Array.isArray(payload.recommendedProductIds)
+      ? payload.recommendedProductIds.filter((id: unknown): id is string => typeof id === 'string')
+      : [],
+    followUpSuggestions: Array.isArray(payload.followUpSuggestions)
+      ? payload.followUpSuggestions.filter((s: unknown): s is string => typeof s === 'string')
+      : [],
+    webActions: Array.isArray(payload.webActions)
+      ? payload.webActions.filter((a: unknown): a is Record<string, unknown> =>
+          Boolean(a && typeof a === 'object')
+        )
+      : [],
+  };
+}
+
+export async function askVoiceTurnStreaming(params: {
+  audioBlob: Blob;
+  mimeType?: string;
+  history: AiChatHistoryTurn[];
+  products: Product[];
+  activeProductId?: string;
+  cartSummary?: unknown;
+  storeInfo?: unknown;
+  screenContext?: LiveScreenState | null;
+  skipTts?: boolean;
+  signal?: AbortSignal;
+  onReply: (reply: AiVoiceTurnResponse) => void;
+  onPcmChunk: (pcmBase64: string) => void;
+}): Promise<{ reply: AiVoiceTurnResponse; receivedAudio: boolean; ttsFallbackStatus?: number }> {
+  const audioBase64 = await blobToBase64(params.audioBlob);
+  if (!audioBase64) {
+    throw new Error('ভয়েস রেকর্ড খালি ছিল, আবার বলুন।');
+  }
+
+  const querySeed = [
+    params.screenContext?.searchQuery || '',
+    params.screenContext?.selectedProduct?.name || '',
+    params.screenContext?.activeCategory && params.screenContext.activeCategory !== 'all'
+      ? params.screenContext.activeCategory
+      : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+
+  const compactCatalog = buildCompactCatalogForQuery(
+    params.products,
+    querySeed,
+    params.activeProductId,
+    55
+  );
+
+  const response = await fetch('/api/ai-voice-turn', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    signal: params.signal,
+    body: JSON.stringify({
+      audioBase64,
+      mimeType: params.mimeType || params.audioBlob.type || 'audio/wav',
+      history: params.history.slice(-4),
+      catalog: compactCatalog,
+      activeProductId: params.activeProductId,
+      cartSummary: params.cartSummary,
+      storeInfo: params.storeInfo,
+      screenContext: params.screenContext,
+      stream: true,
+      skipTts: Boolean(params.skipTts),
+    }),
+  });
+
+  if (!response.ok) {
+    const payload = await response.json().catch(() => ({}));
+    const errMsg =
+      typeof payload?.error === 'string' && payload.error.trim()
+        ? payload.error
+        : 'ভয়েস বুঝতে সাময়িক সমস্যা হয়েছে, আবার বলুন।';
+    throw new Error(errMsg);
+  }
+
+  const contentType = (response.headers.get('content-type') || '').toLowerCase();
+  if (contentType.includes('application/json') || !response.body) {
+    const payload = (await response.json().catch(() => ({}))) as Record<string, unknown>;
+    const reply = normalizeVoiceTurnPayload(payload);
+    params.onReply(reply);
+    return { reply, receivedAudio: false };
+  }
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let lineBuffer = '';
+  let parsedReply: AiVoiceTurnResponse | null = null;
+  let receivedAudio = false;
+  let ttsFallbackStatus: number | undefined;
+
+  const handleParsedLine = (line: string) => {
+    if (!line) return;
+    try {
+      const obj = JSON.parse(line) as Record<string, unknown>;
+      if (obj.type === 'reply') {
+        parsedReply = normalizeVoiceTurnPayload(obj);
+        params.onReply(parsedReply);
+      } else if (obj.type === 'tts_pcm' && typeof obj.pcmBase64 === 'string' && obj.pcmBase64.length > 0) {
+        receivedAudio = true;
+        params.onPcmChunk(obj.pcmBase64);
+      } else if (obj.type === 'tts_fallback') {
+        ttsFallbackStatus = Number(obj.status || 502);
+      }
+    } catch {
+      // Ignore malformed partial line
+    }
+  };
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    lineBuffer += decoder.decode(value, { stream: true });
+    let idx = lineBuffer.indexOf('\n');
+    while (idx >= 0) {
+      const line = lineBuffer.slice(0, idx).trim();
+      lineBuffer = lineBuffer.slice(idx + 1);
+      handleParsedLine(line);
+      idx = lineBuffer.indexOf('\n');
+    }
+  }
+  handleParsedLine(lineBuffer.trim());
+
+  if (!parsedReply) {
+    throw new Error('ভয়েস বুঝতে সাময়িক সমস্যা হয়েছে, আবার বলুন।');
+  }
+  return { reply: parsedReply, receivedAudio, ttsFallbackStatus };
 }
 
 export async function synthesizeBanglaSpeech(text: string): Promise<string> {
@@ -549,7 +703,7 @@ export async function askBengaliAiAssistant(params: {
     params.products,
     trimmed,
     params.activeProductId,
-    240
+    90
   );
 
   const response = await fetch('/api/ai-assistant', {
@@ -557,7 +711,7 @@ export async function askBengaliAiAssistant(params: {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       message: trimmed,
-      history: params.history.slice(-6),
+      history: params.history.slice(-4),
       catalog: compactCatalog,
       activeProductId: params.activeProductId,
       cartSummary: params.cartSummary,

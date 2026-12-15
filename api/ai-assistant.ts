@@ -114,7 +114,7 @@ export default async function handler(req: VercelReq, res: VercelRes): Promise<v
       parts: [{ text: turn.text.trim().slice(0, 420) }],
     }));
 
-  const rawCatalog = Array.isArray(body.catalog) ? body.catalog.slice(0, 250) : [];
+  const rawCatalog = Array.isArray(body.catalog) ? body.catalog.slice(0, 90) : [];
   const catalogItems = rawCatalog.filter(
     (
       item
@@ -146,13 +146,11 @@ export default async function handler(req: VercelReq, res: VercelRes): Promise<v
         orig > price ? ` (was ৳${orig}, -${Math.round(((orig - price) / orig) * 100)}%)` : '';
       const variantsTxt =
         Array.isArray(c.variants) && c.variants.length > 0
-          ? ` | opt:${c.variants.slice(0, 3).join('/')}`
+          ? ` | opt:${c.variants.slice(0, 2).join('/')}`
           : '';
-      return `${c.id} | ${String(c.sku || '').slice(0, 20)} | ${c.name.slice(0, 75)} | ${String(
+      return `${c.id} | ${String(c.sku || '').slice(0, 18)} | ${c.name.slice(0, 68)} | ${String(
         c.categoryLabel || ''
-      ).slice(0, 28)} | ৳${price}${discountTxt} | stock:${Number(c.stock ?? 0)}${variantsTxt}${
-        c.specsSummary ? ` | ${String(c.specsSummary).slice(0, 65)}` : ''
-      }`;
+      ).slice(0, 24)} | ৳${price}${discountTxt} | stock:${Number(c.stock ?? 0)}${variantsTxt}`;
     })
     .join('\n');
 
@@ -253,6 +251,7 @@ export default async function handler(req: VercelReq, res: VercelRes): Promise<v
         contents,
         config: {
           temperature: 0.1,
+          maxOutputTokens: 240,
           systemInstruction: systemPrompt,
           responseMimeType: 'application/json',
           responseSchema,
@@ -268,6 +267,7 @@ export default async function handler(req: VercelReq, res: VercelRes): Promise<v
         contents,
         config: {
           thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+          maxOutputTokens: 260,
           systemInstruction: systemPrompt,
           responseMimeType: 'application/json',
           responseSchema,

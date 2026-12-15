@@ -8,6 +8,8 @@ interface VercelReq {
 interface VercelRes {
   setHeader: (name: string, value: string) => void;
   status: (code: number) => { json: (body: unknown) => void };
+  write?: (chunk: string) => boolean;
+  end?: () => void;
 }
 
 const ALLOWED_AUDIO_MIME_TYPES = new Set([
@@ -23,6 +25,13 @@ const ALLOWED_AUDIO_MIME_TYPES = new Set([
 
 let cachedAiKey = '';
 let sharedAi: GoogleGenAI | null = null;
+let cachedTtsKey = '';
+let sharedTtsAi: GoogleGenAI | null = null;
+const inlineTtsPcmCache = new Map<string, string[]>();
+let ttsBlockedUntil = 0;
+
+const VOICE_STYLE_PROMPT =
+  'Upbeat, crisp, warm 21-year-old Bangladeshi young male robotics engineer from Dhaka speaking lively conversational Bengali at a brisk natural pace, clear pronunciation of English tech terms';
 
 function getAiClient(apiKey: string): GoogleGenAI {
   if (!sharedAi || cachedAiKey !== apiKey) {
@@ -37,6 +46,22 @@ function getAiClient(apiKey: string): GoogleGenAI {
     });
   }
   return sharedAi;
+}
+
+function getTtsClient(apiKey: string): GoogleGenAI {
+  if (!sharedTtsAi || cachedTtsKey !== apiKey) {
+    cachedTtsKey = apiKey;
+    sharedTtsAi = new GoogleGenAI({
+      apiKey,
+      apiVersion: 'v1beta',
+      httpOptions: {
+        headers: {
+          'User-Agent': 'aistudio-build',
+        },
+      },
+    });
+  }
+  return sharedTtsAi;
 }
 
 function parseJsonBody(raw: unknown): Record<string, unknown> {
@@ -71,7 +96,7 @@ function measureWavRms(base64Audio: string): number {
     if (samples <= 0) return 0;
     let sumSq = 0;
     let count = 0;
-    const step = Math.max(1, Math.floor(samples / 4000));
+    const step = Math.max(1, Math.floor(samples / 3000));
     for (let i = 0; i < samples; i += step) {
       const val = buf.readInt16LE(offset + i * 2) / 32768;
       sumSq += val * val;
@@ -98,6 +123,8 @@ export default async function handler(req: VercelReq, res: VercelRes): Promise<v
   }
 
   const body = parseJsonBody(req.body);
+  const wantStream = Boolean(body.stream) && typeof res.write === 'function' && typeof res.end === 'function';
+  const skipTts = Boolean(body.skipTts);
   const rawBase64 = typeof body.audioBase64 === 'string' ? body.audioBase64.trim() : '';
   if (!rawBase64 || rawBase64.length < 40) {
     res.status(400).json({ error: 'ভয়েস অডিও পাওয়া যায়নি।' });
@@ -114,15 +141,38 @@ export default async function handler(req: VercelReq, res: VercelRes): Promise<v
       : 'audio/webm';
   const cleanMime = ALLOWED_AUDIO_MIME_TYPES.has(rawMime) ? rawMime : 'audio/webm';
 
+  // Instant 0ms silence rejection on WAV captures before making any AI API call
+  if (cleanMime === 'audio/wav' && measureWavRms(rawBase64) < 0.0025) {
+    const emptyPayload = {
+      userTranscript: '',
+      emptyAudio: true,
+      replyBangla: '',
+      spokenBangla: '',
+      recommendedProductIds: [],
+      followUpSuggestions: [],
+      webActions: [],
+    };
+    if (wantStream) {
+      res.setHeader('Content-Type', 'application/x-ndjson; charset=utf-8');
+      res.setHeader('Cache-Control', 'no-store');
+      res.write!(JSON.stringify({ type: 'reply', ...emptyPayload }) + '\n');
+      res.write!(JSON.stringify({ type: 'done' }) + '\n');
+      res.end!();
+      return;
+    }
+    res.status(200).json(emptyPayload);
+    return;
+  }
+
   const activeProductId =
     typeof body.activeProductId === 'string' ? body.activeProductId.trim().slice(0, 80) : '';
   const cartSummaryRaw =
     body.cartSummary && typeof body.cartSummary === 'object'
-      ? JSON.stringify(body.cartSummary).slice(0, 650)
+      ? JSON.stringify(body.cartSummary).slice(0, 420)
       : '';
   const storeInfoRaw =
     body.storeInfo && typeof body.storeInfo === 'object'
-      ? JSON.stringify(body.storeInfo).slice(0, 650)
+      ? JSON.stringify(body.storeInfo).slice(0, 420)
       : '';
 
   const screenObj =
@@ -132,8 +182,8 @@ export default async function handler(req: VercelReq, res: VercelRes): Promise<v
   const screenRestricted = Boolean(screenObj?.restricted);
   const screenContextRaw = screenObj
     ? screenRestricted
-      ? '{"restricted":true,"note":"Admin workspace is restricted and private"}'
-      : JSON.stringify(screenObj).slice(0, 1200)
+      ? '{"restricted":true}'
+      : JSON.stringify(screenObj).slice(0, 800)
     : '';
 
   const rawScreenImg =
@@ -143,7 +193,7 @@ export default async function handler(req: VercelReq, res: VercelRes): Promise<v
   const safeScreenImg =
     rawScreenImg.length > 100 && rawScreenImg.length < 320_000 ? rawScreenImg : '';
 
-  const rawHistory = Array.isArray(body.history) ? body.history.slice(-6) : [];
+  const rawHistory = Array.isArray(body.history) ? body.history.slice(-4) : [];
   const safeHistory = rawHistory
     .filter(
       (turn): turn is { role: 'user' | 'model'; text: string } =>
@@ -158,10 +208,10 @@ export default async function handler(req: VercelReq, res: VercelRes): Promise<v
     )
     .map((turn) => ({
       role: turn.role,
-      parts: [{ text: turn.text.trim().slice(0, 320) }],
+      parts: [{ text: turn.text.trim().slice(0, 200) }],
     }));
 
-  const rawCatalog = Array.isArray(body.catalog) ? body.catalog.slice(0, 250) : [];
+  const rawCatalog = Array.isArray(body.catalog) ? body.catalog.slice(0, 55) : [];
   const catalogItems = rawCatalog.filter(
     (
       item
@@ -190,38 +240,22 @@ export default async function handler(req: VercelReq, res: VercelRes): Promise<v
       const price = Number(c.price || 0);
       const orig = Number(c.originalPrice || 0);
       const discountTxt =
-        orig > price ? ` (was ৳${orig}, -${Math.round(((orig - price) / orig) * 100)}%)` : '';
-      const variantsTxt =
-        Array.isArray(c.variants) && c.variants.length > 0
-          ? ` | opt:${c.variants.slice(0, 3).join('/')}`
-          : '';
-      return `${c.id} | ${String(c.sku || '').slice(0, 20)} | ${c.name.slice(0, 75)} | ${String(
-        c.categoryLabel || ''
-      ).slice(0, 28)} | ৳${price}${discountTxt} | stock:${Number(c.stock ?? 0)}${variantsTxt}${
-        c.specsSummary ? ` | ${String(c.specsSummary).slice(0, 65)}` : ''
-      }`;
+        orig > price ? ` (-${Math.round(((orig - price) / orig) * 100)}%)` : '';
+      return `${c.id}|${c.name.slice(0, 55)}|${String(c.categoryLabel || '').slice(0, 18)}|৳${price}${discountTxt}|stk:${Number(c.stock ?? 0)}`;
     })
     .join('\n');
 
   const systemPrompt =
-    'তুমি "রোবটেরা ভাই" — Robotera BD-এর ২১ বছর বয়সী স্মার্ট, প্রাণবন্ত ও বন্ধুসুলভ তরুণ বাংলাদেশি রোবটিক্স অ্যাসিস্ট্যান্ট।\n' +
-    'কাজ: ব্যবহারকারীর প্রশ্ন, বর্তমান স্ক্রিন কন্টেক্সট ও নিচের পূর্ণ ক্যাটালগ থেকে ১০০% সঠিক তথ্য নিয়ে সরাসরি ওয়েব অ্যাকশন ও ১-২ লাইনের চটপটে বাংলা উত্তর দাও।\n' +
-    'জরুরি নিয়ম:\n' +
-    '১) দাম, ডিসকাউন্ট, ভ্যারিয়েন্ট বা স্টক কখনোই অনুমান করবে না — শুধু নিচের ক্যাটালগ ও `বর্তমান স্ক্রিন অবস্থা` থেকে হুবহু ১০০% সঠিক সংখ্যা বলবে। ক্যাটালগে না থাকলে ভদ্রভাবে জানাবে যে এখন স্টকে খুঁজে পাওয়া যায়নি।\n' +
-    '২) `spokenBangla` ১-২ ছোট স্বাভাবিক বাংলা বাক্যে লিখো (কোনো মার্কডাউন বা বিদেশি অক্ষর নয়; দাম হুবহু অঙ্কে লিখো যেমন "১৩৯৯ টাকা", শুধু বাংলা ও প্রয়োজনীয় ইংরেজি শব্দ ব্যবহার করবে)।\n' +
-    '৩) স্টোর তথ্য: Multiplan & Mirpur-10 Robotics Hub, Dhaka 1216 (শনি–বৃহঃ ১০–৮টা), হোয়াটসঅ্যাপ +880 1624-987366। ডেলিভারি: ঢাকা ৮০ টাকা, সাবআর্ব ১১০ টাকা, সারাদেশ ১৫০ টাকা। প্রথম অর্ডারে `ROBOTERA15` কোডে ১৫% ছাড়। ৭ দিনের রিপ্লেসমেন্ট ওয়ারেন্টি।\n' +
-    '৪) অ্যাডমিন প্যানেল ছাড়া সব পাবলিক সেকশন, ফিল্টার, প্রোডাক্ট, কার্ট, চেকআউট, স্পিন হুইল ও ট্র্যাকিংয়ে ফুল এক্সেস আছে। `admin` নিয়ে কোনো অ্যাকশন বা তথ্য দেবে না।\n' +
-    '৫) `webActions` তালিকা:\n' +
-    '   - open_product (productId), add_to_cart (productId, quantity), remove_from_cart (productId), update_cart_qty (productId, quantity), clear_cart, toggle_wishlist (productId)\n' +
-    '   - open_cart, open_checkout, prepare_order (customerName, phone, district, address, courierPartner, paymentMethod, couponCode, orderNotes, confirmOrder), close_modal\n' +
-    '   - open_wishlist, open_offers, spin_wheel, open_tracking (orderId), open_compare, open_auth, open_whatsapp, apply_coupon (couponCode)\n' +
-    '   - scroll_page (direction: down|up|top|bottom|section, target, amount), navigate_section (target), filter_category (target), search_store (searchQuery)\n' +
-    '   - sort_catalog (target), filter_availability (target), select_discovery_tab (target), select_product_variant (variant), set_product_qty (quantity), set_product_tab (target), open_guide (target), minimize_assistant\n' +
-    (activeProductId ? `বর্তমান খোলা প্রোডাক্ট id: ${activeProductId}\n` : '') +
-    (screenContextRaw ? `বর্তমান স্ক্রিন অবস্থা: ${screenContextRaw}\n` : '') +
-    (cartSummaryRaw ? `বর্তমান কার্ট: ${cartSummaryRaw}\n` : '') +
-    (storeInfoRaw ? `পাবলিক স্টোর তথ্য: ${storeInfoRaw}\n` : '') +
-    `\nপূর্ণ স্টোর ক্যাটালগ:\n${catalogContext || 'No catalog items.'}`;
+    'তুমি "রোবটেরা ভাই" (Robotera BD-এর চটপটে ২১ বছর বয়সী বাংলাদেশি রোবটিক্স অ্যাসিস্ট্যান্ট)।\n' +
+    '১) দাম/ডিসকাউন্ট/স্টক শুধু নিচের ক্যাটালগ ও `স্ক্রিন` থেকে হুবহু বলবে। কথা না থাকলে `userTranscript` খালি রাখবে।\n' +
+    '২) `spokenBangla` ১ ছোট চটপটে বাংলা বাক্যে দাও (মার্কডাউন নয়, অঙ্কে দাম যেমন "১৩৯৯ টাকা", শুধু বাংলা ও প্রয়োজনীয় ইংরেজি শব্দ)। অ্যাডমিন প্যানেলে এক্সেস নেই।\n' +
+    '৩) স্টোর: Multiplan & Mirpur-10, Dhaka 1216 (১০–৮টা), +8801624987366। ডেলিভারি: ঢাকা ৮০, সাবআর্ব ১১০, সারাদেশ ১৫০ টাকা। কোড `ROBOTERA15` (১৫% ছাড়)।\n' +
+    '৪) `webActions`: open_product(productId), add_to_cart(productId,quantity), remove_from_cart, update_cart_qty, clear_cart, toggle_wishlist, open_cart, open_checkout, prepare_order, close_modal, open_wishlist, open_offers, spin_wheel, open_tracking, open_compare, open_auth, open_whatsapp, apply_coupon, scroll_page(direction,target,amount), navigate_section, filter_category, search_store, sort_catalog, filter_availability, select_discovery_tab, select_product_variant, set_product_qty, set_product_tab, open_guide, minimize_assistant।\n' +
+    (activeProductId ? `খোলা প্রোডাক্ট: ${activeProductId}\n` : '') +
+    (screenContextRaw ? `স্ক্রিন: ${screenContextRaw}\n` : '') +
+    (cartSummaryRaw ? `কার্ট: ${cartSummaryRaw}\n` : '') +
+    (storeInfoRaw ? `স্টোর: ${storeInfoRaw}\n` : '') +
+    `ক্যাটালগ:\n${catalogContext || 'Empty'}`;
 
   const actionSchema = {
     type: Type.ARRAY,
@@ -253,140 +287,89 @@ export default async function handler(req: VercelReq, res: VercelRes): Promise<v
 
   try {
     const ai = getAiClient(apiKey);
-    let userTranscript = '';
-    let fastReplyParsed: {
-      userTranscript?: unknown;
-      spokenBangla?: unknown;
-      recommendedProductIds?: unknown;
-      webActions?: unknown;
-    } | null = null;
+    const userParts: Array<{ inlineData: { mimeType: string; data: string } } | { text: string }> = [
+      { inlineData: { mimeType: cleanMime, data: rawBase64 } },
+    ];
+    if (safeScreenImg) {
+      userParts.push({ inlineData: { mimeType: 'image/jpeg', data: safeScreenImg } });
+    }
+    userParts.push({
+      text: 'Listen carefully to the Bangla/English audio and return JSON immediately. Put userTranscript empty string if silence/noise.',
+    });
 
-    const productNamesHint = catalogItems
-      .slice(0, 45)
-      .map((c) => c.name.slice(0, 45))
-      .join(', ');
+    const singleHopSchema = {
+      type: Type.OBJECT,
+      properties: {
+        userTranscript: { type: Type.STRING },
+        spokenBangla: { type: Type.STRING },
+        recommendedProductIds: { type: Type.ARRAY, items: { type: Type.STRING } },
+        webActions: actionSchema,
+      },
+      required: ['userTranscript', 'spokenBangla', 'recommendedProductIds'],
+    };
 
+    let modelResp;
     try {
-      const transcribeResp = await ai.models.generateContent({
-        model: 'gemini-3.5-transcribe',
-        contents: {
-          parts: [
-            {
-              inlineData: {
-                mimeType: cleanMime,
-                data: rawBase64,
-              },
-            },
-            {
-              text:
-                'Transcribe this Bangladeshi robotics store customer speech accurately (Bangla, Banglish, or English). ' +
-                (productNamesHint ? `Store products include: ${productNamesHint}. ` : '') +
-                'Common phrases: দাম কত, স্টক আছে, কার্টে দাও, স্পিন করো, স্ক্রিনে কী আছে, অর্ডার। ' +
-                'If the clip is silence, breath, click, or unintelligible noise with no spoken words, return an empty string.',
-            },
-          ],
-        },
-      });
-      userTranscript = (transcribeResp.text ?? '').trim().slice(0, 400);
-    } catch (transcribeErr: unknown) {
-      const st = Number((transcribeErr as { status?: number })?.status || 0);
-      if (st === 400 || st === 403) {
-        throw transcribeErr;
-      }
-      userTranscript = '__FALLBACK_AUDIO__';
-    }
-
-    if (userTranscript !== '__FALLBACK_AUDIO__') {
-      const cleaned = userTranscript.replace(/[.\s\n\r_-]+/g, '');
-      if (cleaned.length < 2) {
-        const wavRms = cleanMime === 'audio/wav' ? measureWavRms(rawBase64) : 0;
-        if (wavRms >= 0.008) {
-          userTranscript = '__FALLBACK_AUDIO__';
-        } else {
-          res.status(200).json({
-            userTranscript: '',
-            emptyAudio: true,
-            replyBangla: '',
-            spokenBangla: '',
-            recommendedProductIds: [],
-            followUpSuggestions: [],
-            webActions: [],
-          });
-          return;
-        }
-      }
-    }
-
-    if (userTranscript !== '__FALLBACK_AUDIO__') {
-      const fastResp = await ai.models.generateContent({
+      modelResp = await ai.models.generateContent({
         model: 'gemini-3.5-flash-lite',
-        contents: [
-          ...safeHistory,
-          {
-            role: 'user',
-            parts: [{ text: userTranscript }],
-          },
-        ],
+        contents: [...safeHistory, { role: 'user', parts: userParts }],
         config: {
           temperature: 0.1,
+          maxOutputTokens: 175,
           systemInstruction: systemPrompt,
           responseMimeType: 'application/json',
-          responseSchema: {
-            type: Type.OBJECT,
-            properties: {
-              spokenBangla: {
-                type: Type.STRING,
-                description: 'Lively 1-2 concise Bangladeshi Bengali sentences grounded in catalog/screenContext.',
-              },
-              recommendedProductIds: {
-                type: Type.ARRAY,
-                items: { type: Type.STRING },
-                description: 'Exact matching product IDs from provided catalog (max 4).',
-              },
-              webActions: actionSchema,
-            },
-            required: ['spokenBangla', 'recommendedProductIds'],
-          },
+          responseSchema: singleHopSchema,
         },
       });
-      fastReplyParsed = JSON.parse((fastResp.text ?? '{}').trim());
-    } else {
-      const userParts: Array<{ inlineData: { mimeType: string; data: string } } | { text: string }> = [
-        { inlineData: { mimeType: cleanMime, data: rawBase64 } },
-      ];
-      if (safeScreenImg) {
-        userParts.push({ inlineData: { mimeType: 'image/jpeg', data: safeScreenImg } });
+    } catch (primaryErr: unknown) {
+      const st = Number((primaryErr as { status?: number })?.status || 0);
+      if (st === 400 || st === 403) {
+        throw primaryErr;
       }
-      userParts.push({
-        text: 'Listen carefully and return JSON with userTranscript, spokenBangla, recommendedProductIds, and webActions.',
-      });
-      const fallbackResp = await ai.models.generateContent({
+      modelResp = await ai.models.generateContent({
         model: 'gemini-4-hydrogen',
         contents: [...safeHistory, { role: 'user', parts: userParts }],
         config: {
           thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+          maxOutputTokens: 200,
           systemInstruction: systemPrompt,
           responseMimeType: 'application/json',
-          responseSchema: {
-            type: Type.OBJECT,
-            properties: {
-              userTranscript: { type: Type.STRING },
-              spokenBangla: { type: Type.STRING },
-              recommendedProductIds: { type: Type.ARRAY, items: { type: Type.STRING } },
-              webActions: actionSchema,
-            },
-            required: ['userTranscript', 'spokenBangla', 'recommendedProductIds'],
-          },
+          responseSchema: singleHopSchema,
         },
       });
-      fastReplyParsed = JSON.parse((fallbackResp.text ?? '{}').trim());
-      userTranscript =
-        typeof fastReplyParsed?.userTranscript === 'string'
-          ? fastReplyParsed.userTranscript.trim().slice(0, 400)
-          : '';
     }
 
-    const parsed = fastReplyParsed || {};
+    const parsed = JSON.parse((modelResp.text ?? '{}').trim()) as {
+      userTranscript?: unknown;
+      spokenBangla?: unknown;
+      recommendedProductIds?: unknown;
+      webActions?: unknown;
+    };
+
+    const userTranscript =
+      typeof parsed.userTranscript === 'string' ? parsed.userTranscript.trim().slice(0, 400) : '';
+    const cleanedTranscript = userTranscript.replace(/[.\s\n\r_-]+/g, '');
+    if (cleanedTranscript.length < 2) {
+      const emptyPayload = {
+        userTranscript: '',
+        emptyAudio: true,
+        replyBangla: '',
+        spokenBangla: '',
+        recommendedProductIds: [],
+        followUpSuggestions: [],
+        webActions: [],
+      };
+      if (wantStream) {
+        res.setHeader('Content-Type', 'application/x-ndjson; charset=utf-8');
+        res.setHeader('Cache-Control', 'no-store');
+        res.write!(JSON.stringify({ type: 'reply', ...emptyPayload }) + '\n');
+        res.write!(JSON.stringify({ type: 'done' }) + '\n');
+        res.end!();
+        return;
+      }
+      res.status(200).json(emptyPayload);
+      return;
+    }
 
     const seenIds = new Set<string>();
     const recommendedProductIds = Array.isArray(parsed.recommendedProductIds)
@@ -419,17 +402,139 @@ export default async function handler(req: VercelReq, res: VercelRes): Promise<v
         ? parsed.spokenBangla.replace(/[^\u0964\u0965\u0980-\u09FF\x20-\x7E]/g, '').replace(/\s+/g, ' ').trim()
         : '';
     const spokenBangla = rawSpoken
-      ? rawSpoken.slice(0, 420)
+      ? rawSpoken.slice(0, 320)
       : 'জি ভাই, বলুন কোন পার্টস বা সাহায্য লাগবে?';
 
-    res.status(200).json({
+    const replyPayload = {
       userTranscript,
       replyBangla: spokenBangla,
       spokenBangla,
       recommendedProductIds,
       followUpSuggestions: [],
       webActions,
-    });
+    };
+
+    if (!wantStream) {
+      res.status(200).json(replyPayload);
+      return;
+    }
+
+    res.setHeader('Content-Type', 'application/x-ndjson; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.write!(JSON.stringify({ type: 'reply', ...replyPayload }) + '\n');
+
+    if (skipTts) {
+      res.write!(JSON.stringify({ type: 'done' }) + '\n');
+      res.end!();
+      return;
+    }
+
+    const cleanTtsText = spokenBangla
+      .replace(/[*_`#>~]+/g, '')
+      .replace(/৳\s*/g, 'টাকা ')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 320);
+
+    const cachedPcm = inlineTtsPcmCache.get(cleanTtsText);
+    if (cachedPcm && cachedPcm.length > 0) {
+      for (const chunkB64 of cachedPcm) {
+        res.write!(JSON.stringify({ type: 'tts_pcm', pcmBase64: chunkB64 }) + '\n');
+      }
+      res.write!(JSON.stringify({ type: 'done' }) + '\n');
+      res.end!();
+      return;
+    }
+
+    if (Date.now() < ttsBlockedUntil) {
+      res.write!(JSON.stringify({ type: 'tts_fallback', status: 503 }) + '\n');
+      res.write!(JSON.stringify({ type: 'done' }) + '\n');
+      res.end!();
+      return;
+    }
+
+    const ttsAi = getTtsClient(apiKey);
+    const ttsModels = ['gemini-3.8-flash-lite-tts', 'gemini-3.8-flash-tts'] as const;
+    let ttsSuccess = false;
+    let lastTtsErr: unknown = null;
+
+    for (const ttsModel of ttsModels) {
+      try {
+        const ttsStream = await ttsAi.models.generateContentStream({
+          model: ttsModel,
+          contents: [
+            {
+              role: 'user',
+              parts: [
+                {
+                  text: cleanTtsText,
+                  speechMetadata: {
+                    style: VOICE_STYLE_PROMPT,
+                  },
+                },
+              ],
+            },
+          ],
+          config: {
+            responseModalities: ['AUDIO'],
+            speechConfig: {
+              voiceConfig: {
+                prebuiltVoiceConfig: { voiceName: 'Puck' },
+              },
+            },
+          },
+        });
+
+        const collected: string[] = [];
+        for await (const chunk of ttsStream) {
+          const parts = chunk.candidates?.[0]?.content?.parts ?? [];
+          for (const p of parts) {
+            const b64 = p?.inlineData?.data;
+            if (typeof b64 === 'string' && b64.length > 0) {
+              collected.push(b64);
+              res.write!(JSON.stringify({ type: 'tts_pcm', pcmBase64: b64 }) + '\n');
+            }
+          }
+        }
+        if (collected.length > 0) {
+          if (inlineTtsPcmCache.size >= 60) {
+            const oldest = inlineTtsPcmCache.keys().next().value;
+            if (oldest) inlineTtsPcmCache.delete(oldest);
+          }
+          inlineTtsPcmCache.set(cleanTtsText, collected);
+          ttsSuccess = true;
+          break;
+        }
+      } catch (ttsErr: unknown) {
+        lastTtsErr = ttsErr;
+        const st = Number((ttsErr as { status?: number })?.status || 0);
+        const msg = String((ttsErr as { message?: string })?.message || '');
+        if (st === 429 || msg.includes('RESOURCE_EXHAUSTED')) {
+          ttsBlockedUntil = Date.now() + 45_000;
+          break;
+        }
+        if (st === 503 || msg.includes('UNAVAILABLE')) {
+          ttsBlockedUntil = Date.now() + 15_000;
+        }
+        console.error(`Vercel inline TTS stream error (${ttsModel}):`, ttsErr);
+      }
+    }
+
+    if (!ttsSuccess) {
+      const errStatus = Number((lastTtsErr as { status?: number })?.status || 0);
+      const errMsg = String((lastTtsErr as { message?: string })?.message || '');
+      const isQuota = errStatus === 429 || errMsg.includes('RESOURCE_EXHAUSTED');
+      res.write!(
+        JSON.stringify({
+          type: 'tts_fallback',
+          status: isQuota ? 429 : errStatus || 502,
+        }) + '\n'
+      );
+    }
+
+    res.write!(JSON.stringify({ type: 'done' }) + '\n');
+    res.end!();
   } catch (err: unknown) {
     console.error('Vercel AI multimodal voice turn error:', err);
     const status = Number((err as { status?: number })?.status || 502);
