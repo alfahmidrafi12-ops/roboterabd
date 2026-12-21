@@ -840,7 +840,7 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
         source.connect(ctx.destination);
 
         const now = ctx.currentTime;
-        const startAt = Math.max(now + 0.008, nextPlaybackTimeRef.current);
+        const startAt = Math.max(now + 0.025, nextPlaybackTimeRef.current);
         nextPlaybackTimeRef.current = startAt + buffer.duration;
 
         activeOutputSourcesRef.current.add(source);
@@ -1034,7 +1034,7 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
     }
 
     const source = inputCtx.createMediaStreamSource(micStream);
-    const processor = inputCtx.createScriptProcessor(1024, 1, 1);
+    const processor = inputCtx.createScriptProcessor(2048, 1, 1);
     const silentGain = inputCtx.createGain();
     silentGain.gain.value = 0;
 
@@ -1051,11 +1051,11 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
     wsSpeechOpenRef.current = false;
     noiseFloorRef.current = 0.002;
     bargeInHitsRef.current = 0;
-    const preRollMaxFrames = Math.max(4, Math.ceil((inputCtx.sampleRate * 0.22) / 1024));
-    const wsSpeechChunkSamples = Math.max(640, Math.round(inputCtx.sampleRate * 0.04));
+    const preRollMaxFrames = Math.max(3, Math.ceil((inputCtx.sampleRate * 0.28) / 2048));
+    const wsSpeechChunkSamples = Math.max(800, Math.round(inputCtx.sampleRate * 0.05));
     const wsIdleChunkSamples = Math.max(1600, Math.round(inputCtx.sampleRate * 0.1));
-    const maxHttpSamples = Math.max(Math.floor(inputCtx.sampleRate * 8), 16000 * 8);
-    const minHttpSamples = Math.max(Math.floor(inputCtx.sampleRate * 0.22), 3520);
+    const maxHttpSamples = Math.max(Math.floor(inputCtx.sampleRate * 10), 16000 * 10);
+    const minHttpSamples = Math.max(Math.floor(inputCtx.sampleRate * 0.28), 4480);
 
     processor.onaudioprocess = (e) => {
       if (sessionNonceRef.current !== targetNonce) return;
@@ -1196,7 +1196,7 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
         const silenceElapsed = now - lastVoiceDetectedAtRef.current;
         const speechElapsed = now - speechStartAtRef.current;
 
-        if (silenceElapsed > 360 || speechElapsed > 8000 || pcmRecordedSamplesRef.current >= maxHttpSamples) {
+        if (silenceElapsed > 480 || speechElapsed > 10000 || pcmRecordedSamplesRef.current >= maxHttpSamples) {
           speechActiveRef.current = false;
           utterancePeakRmsRef.current = 0;
           const captured = pcmRecordedRef.current.splice(0);
@@ -1218,11 +1218,27 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
       if (activeWs && activeWs.readyState === WebSocket.OPEN) {
         const now = Date.now();
         const frameCopy = new Float32Array(samples);
-        const echoProtected =
-          now < greetHoldUntilRef.current || (aiSpeakingRef.current && rms < 0.018);
+        const aiBusySpeakingWs =
+          aiSpeakingRef.current || now - lastAiSpeechEndAtRef.current < 220;
+        let echoProtected = now < greetHoldUntilRef.current;
+
+        if (!echoProtected && aiBusySpeakingWs) {
+          const wsBargeThreshold = Math.max(0.036, noiseFloorRef.current * 5.0);
+          if (rms > wsBargeThreshold) {
+            bargeInHitsRef.current += 1;
+            if (bargeInHitsRef.current < 2) {
+              echoProtected = true;
+            }
+          } else {
+            bargeInHitsRef.current = 0;
+            echoProtected = true;
+          }
+        } else {
+          bargeInHitsRef.current = 0;
+        }
 
         // Adapt idle noise floor only on true background quiet so soft Bengali speech never raises the gate
-        if (!aiSpeakingRef.current && !wsSpeechOpenRef.current && rms < 0.007) {
+        if (!aiBusySpeakingWs && !wsSpeechOpenRef.current && rms < 0.007) {
           noiseFloorRef.current = Math.min(
             0.0045,
             Math.max(0.0008, noiseFloorRef.current * 0.94 + rms * 0.06)
@@ -1230,8 +1246,8 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
         }
 
         const wsSpeechThreshold = Math.max(
-          0.0038,
-          Math.min(0.0085, noiseFloorRef.current * 1.85 + 0.0014)
+          0.0042,
+          Math.min(0.009, noiseFloorRef.current * 1.9 + 0.0016)
         );
 
         if (!echoProtected && rms > wsSpeechThreshold) {
@@ -1247,7 +1263,7 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
           }
         }
 
-        const inHangover = now - wsLastVoiceAtRef.current <= 280;
+        const inHangover = now - wsLastVoiceAtRef.current <= 420;
         const justClosedSpeech = wsSpeechOpenRef.current && (echoProtected || !inHangover);
         if (justClosedSpeech) {
           wsSpeechOpenRef.current = false;
@@ -1260,7 +1276,7 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
           }
         }
 
-        // Send ~40ms chunks during active speech and flush immediately on end-of-speech for low-latency Live VAD
+        // Send ~50ms chunks during active speech and flush cleanly with silence tail on end-of-speech
         const liveFrame = wsSpeechOpenRef.current && !echoProtected ? frameCopy : null;
         wsPcmBufferRef.current.push(liveFrame || new Float32Array(samples.length));
         wsPcmBufferSamplesRef.current += samples.length;
@@ -1678,7 +1694,7 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
 
       if (!skipGreet && !greetSentRef.current && !speakerMutedRef.current) {
         greetSentRef.current = true;
-        greetHoldUntilRef.current = Date.now() + 80;
+        greetHoldUntilRef.current = Date.now() + 200;
         const greetSeq = ++httpTurnSeqRef.current;
         const cachedGreeting = getCachedGreetingAudioUrl();
         if (cachedGreeting) {
@@ -1884,7 +1900,7 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
           setConnState('live');
           if (!greetSentRef.current && ws.readyState === WebSocket.OPEN) {
             greetSentRef.current = true;
-            greetHoldUntilRef.current = Date.now() + 80;
+            greetHoldUntilRef.current = Date.now() + 200;
             ws.send(JSON.stringify({ type: 'greet' }));
           }
         } else if (msg.type === 'audio' && typeof msg.data === 'string') {
