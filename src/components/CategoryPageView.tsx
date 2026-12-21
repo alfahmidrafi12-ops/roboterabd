@@ -50,8 +50,18 @@ export const CategoryPageView: React.FC<CategoryPageViewProps> = ({
   onOpenDetail,
   onRequestRestockAlert,
 }) => {
-  const customBannerUrl = category.bannerImageUrl?.trim();
-  const hasCustomBanner = Boolean(customBannerUrl && isSafeImageUrl(customBannerUrl));
+  const customDesktopBannerUrl = category.bannerImageUrl?.trim() || '';
+  const hasDesktopCustomBanner = Boolean(
+    customDesktopBannerUrl && isSafeImageUrl(customDesktopBannerUrl)
+  );
+  const customMobileCandidate = category.mobileBannerImageUrl?.trim() || '';
+  const hasDedicatedMobileBanner = Boolean(
+    customMobileCandidate && isSafeImageUrl(customMobileCandidate)
+  );
+  const customMobileBannerUrl = hasDedicatedMobileBanner
+    ? customMobileCandidate
+    : customDesktopBannerUrl;
+  const hasMobileCustomBanner = hasDedicatedMobileBanner || hasDesktopCustomBanner;
   const bannerSize = category.bannerSize ?? 'medium';
   const bannerFit = category.bannerFit ?? 'auto';
 
@@ -111,35 +121,50 @@ export const CategoryPageView: React.FC<CategoryPageViewProps> = ({
           </span>
         </div>
 
-        {/* Configurable Category Banner (Supports Size & Non-Zoom Optimization Modes) */}
+        {/* Configurable Category Banner (Supports Separate PC & Mobile Images) */}
         <div
           className={`relative w-full rounded-2xl overflow-hidden border border-[#1E3A6E]/55 shadow-[0_14px_34px_-16px_rgba(7,26,61,0.4)] mb-6 sm:mb-8 ${
-            hasCustomBanner
-              ? `bg-[#061329] ${desktopCustomHeightClass}`
-              : 'min-h-[148px] sm:min-h-[180px] md:h-[260px] lg:h-[304px] bg-gradient-to-br from-[#061329] via-[#0B2249] to-[#123269]'
+            hasMobileCustomBanner
+              ? 'bg-[#061329]'
+              : 'min-h-[148px] sm:min-h-[180px] bg-gradient-to-br from-[#061329] via-[#0B2249] to-[#123269]'
+          } ${
+            hasDesktopCustomBanner
+              ? `md:bg-[#061329] ${desktopCustomHeightClass}`
+              : 'md:h-[260px] lg:h-[304px] md:bg-gradient-to-br md:from-[#061329] md:via-[#0B2249] md:to-[#123269]'
           }`}
         >
-          {hasCustomBanner ? (
-            <>
-              <div className="md:hidden w-full">
-                <SmartBannerImage
-                  src={customBannerUrl!}
-                  alt={`${category.name} banner`}
-                  mode="responsive"
-                  fitMode={bannerFit}
-                />
-              </div>
-              <div className={`hidden md:block w-full ${bannerSize === 'natural' ? 'max-h-[440px] overflow-hidden' : 'h-full'}`}>
-                <SmartBannerImage
-                  src={customBannerUrl!}
-                  alt={`${category.name} banner`}
-                  mode={bannerSize === 'natural' ? 'responsive' : 'fixed'}
-                  fitMode={bannerFit}
-                />
-              </div>
-            </>
-          ) : (
-            <>
+          {hasMobileCustomBanner && (
+            <div className="md:hidden w-full">
+              <SmartBannerImage
+                src={customMobileBannerUrl}
+                alt={`${category.name} banner`}
+                mode="responsive"
+                fitMode={bannerFit}
+              />
+            </div>
+          )}
+
+          {hasDesktopCustomBanner && (
+            <div
+              className={`hidden md:block w-full ${
+                bannerSize === 'natural' ? 'max-h-[440px] overflow-hidden' : 'h-full'
+              }`}
+            >
+              <SmartBannerImage
+                src={customDesktopBannerUrl}
+                alt={`${category.name} banner`}
+                mode={bannerSize === 'natural' ? 'responsive' : 'fixed'}
+                fitMode={bannerFit}
+              />
+            </div>
+          )}
+
+          {(!hasMobileCustomBanner || !hasDesktopCustomBanner) && (
+            <div
+              className={`relative w-full h-full ${
+                hasMobileCustomBanner ? 'hidden md:block' : hasDesktopCustomBanner ? 'md:hidden' : 'block'
+              }`}
+            >
               <div
                 aria-hidden="true"
                 className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_80%_36%,rgba(56,189,248,0.22),transparent_58%)]"
@@ -169,7 +194,7 @@ export const CategoryPageView: React.FC<CategoryPageViewProps> = ({
                   </div>
                 )}
               </div>
-            </>
+            </div>
           )}
         </div>
 

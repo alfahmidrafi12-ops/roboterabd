@@ -408,7 +408,7 @@ export const WishlistDrawer: React.FC<WishlistDrawerProps> = ({
                           maxLength={120}
                           value={restockEmailInput}
                           onChange={(e) => setRestockEmailInput(e.target.value)}
-                          placeholder="you@example.com"
+                          placeholder="Email address"
                           className="flex-1 min-w-0 h-10 sm:h-9 px-2.5 rounded-lg bg-white border border-slate-200 text-base sm:text-xs text-[#071A3D] focus:outline-none focus:ring-2 focus:ring-[#087BFF]"
                         />
                         <button

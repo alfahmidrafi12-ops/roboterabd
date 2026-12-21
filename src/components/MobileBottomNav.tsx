@@ -37,7 +37,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
         <button
           type="button"
           onClick={onGoHome}
-          className={`group relative min-w-0 min-h-[44px] flex flex-col items-center justify-center gap-0.5 active:scale-95 transition-transform duration-150 ${
+          className={`motion-press group relative min-w-0 min-h-[44px] flex flex-col items-center justify-center gap-0.5 ${
             activePage === 'shop' ? 'text-[#087BFF]' : 'text-slate-500'
           }`}
         >
@@ -69,7 +69,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
         <button
           type="button"
           onClick={onOpenDepartments}
-          className="group relative flex flex-col items-center justify-center gap-0.5 text-slate-500 active:scale-95 transition-transform duration-150"
+          className="motion-press group relative min-w-0 min-h-[44px] flex flex-col items-center justify-center gap-0.5 text-slate-500"
         >
           <span className="w-11 h-7 rounded-full flex items-center justify-center">
             <LayoutGrid className="w-[18px] h-[18px]" strokeWidth={1.8} />
@@ -82,7 +82,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
         <button
           type="button"
           onClick={onTrackOrder}
-          className={`group relative flex flex-col items-center justify-center gap-0.5 active:scale-95 transition-transform duration-150 ${
+          className={`motion-press group relative min-w-0 min-h-[44px] flex flex-col items-center justify-center gap-0.5 ${
             activePage === 'track' ? 'text-[#087BFF]' : 'text-slate-500'
           }`}
         >
@@ -116,7 +116,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
           data-whatsapp-trigger="true"
           onClick={onOpenWhatsApp}
           aria-expanded={isWhatsAppOpen}
-          className={`group relative flex flex-col items-center justify-center gap-0.5 active:scale-95 transition-transform duration-150 ${
+          className={`motion-press group relative min-w-0 min-h-[44px] flex flex-col items-center justify-center gap-0.5 ${
             isWhatsAppOpen ? 'text-[#128C7E]' : 'text-[#128C7E]'
           }`}
         >
@@ -145,7 +145,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
         <button
           type="button"
           onClick={onOpenAuth}
-          className={`group relative flex flex-col items-center justify-center gap-0.5 active:scale-95 transition-transform duration-150 ${
+          className={`motion-press group relative min-w-0 min-h-[44px] flex flex-col items-center justify-center gap-0.5 ${
             isSignedIn ? 'text-[#087BFF]' : 'text-slate-500'
           }`}
         >

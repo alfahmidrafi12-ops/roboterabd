@@ -39,7 +39,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ variant = 'h
         <button
           type="button"
           onClick={handleClick}
-          className="w-full flex items-center justify-between gap-2.5 px-3.5 py-2.5 rounded-lg bg-[#EFF6FF] hover:bg-blue-100 border border-blue-200 text-xs font-semibold text-[#0866F5] transition-colors"
+          className="motion-press w-full flex items-center justify-between gap-2.5 px-3.5 py-2.5 rounded-lg bg-[#EFF6FF] hover:bg-blue-100 border border-blue-200 text-xs font-semibold text-[#0866F5] transition-colors"
         >
           <span className="inline-flex items-center gap-2 min-w-0">
             <Smartphone className="w-4 h-4 shrink-0" />
@@ -54,7 +54,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ variant = 'h
           type="button"
           onClick={handleClick}
           aria-label="Install Robotera BD App"
-          className={`hidden md:inline-flex items-center justify-center gap-1.5 h-8 md:h-auto px-2 md:px-3 md:py-2 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+          className={`motion-press hidden md:inline-flex items-center justify-center gap-1.5 h-8 md:h-auto px-2 md:px-3 md:py-2 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
             isInstallable
               ? 'bg-[#071A3B] hover:bg-[#071A3B]/90 text-white border border-[#071A3B]'
               : 'border border-slate-200 bg-[#F1F5F9] hover:bg-slate-200/70 text-[#071A3B]'
@@ -102,7 +102,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ variant = 'h
                   type="button"
                   onClick={() => setShowGuide(false)}
                   aria-label="Close install instructions"
-                  className="p-1 rounded-lg text-slate-400 hover:text-slate-800 hover:bg-slate-100"
+                  className="motion-press p-1 rounded-lg text-slate-400 hover:text-slate-800 hover:bg-slate-100"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -128,7 +128,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ variant = 'h
               <button
                 type="button"
                 onClick={() => setShowGuide(false)}
-                className="w-full h-10 rounded-lg bg-[#0866F5] hover:bg-[#0866F5]/90 border border-[#0866F5] hover:border-[#1685FF] text-white text-xs font-semibold transition-colors"
+                className="motion-press w-full h-10 rounded-lg bg-[#0866F5] hover:bg-[#0866F5]/90 border border-[#0866F5] hover:border-[#1685FF] text-white text-xs font-semibold transition-colors"
               >
                 Got It
               </button>

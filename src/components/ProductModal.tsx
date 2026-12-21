@@ -1447,7 +1447,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
                             maxLength={120}
                             value={restockEmail}
                             onChange={(e) => setRestockEmail(e.target.value)}
-                            placeholder="you@example.com"
+                            placeholder="Email address"
                             className="flex-1 min-w-0 h-10 sm:h-9 px-3 rounded-lg bg-white border border-slate-200 text-base sm:text-xs text-[#071A3D] focus:outline-none focus:ring-2 focus:ring-[#087BFF]"
                           />
                           <button
@@ -1629,7 +1629,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
                         maxLength={120}
                         value={alertEmail}
                         onChange={(e) => setAlertEmail(e.target.value)}
-                        placeholder="you@example.com"
+                        placeholder="Email address"
                         className="flex-1 min-w-0 h-10 sm:h-9 px-3 rounded-lg bg-[#F8FAFC] border border-slate-200 text-base sm:text-xs text-[#071A3D] focus:outline-none focus:ring-2 focus:ring-[#087BFF]"
                       />
                       <button
@@ -1896,14 +1896,14 @@ export const ProductModal: React.FC<ProductModalProps> = ({
                       type="text"
                       value={reviewTitle}
                       onChange={(e) => setReviewTitle(e.target.value)}
-                      placeholder="Headline (e.g. Stable 3.3V PWM on SoccerBot)"
+                      placeholder="Review headline"
                       className="w-full border border-slate-200 rounded-lg px-3 py-2 text-base sm:text-xs bg-white"
                     />
                     <textarea
                       value={reviewComment}
                       onChange={(e) => setReviewComment(e.target.value)}
                       rows={3}
-                      placeholder="Share wiring notes, bench results, or reliability..."
+                      placeholder="Share your experience with this part..."
                       className="w-full border border-slate-200 rounded-lg px-3 py-2 text-base sm:text-xs bg-white"
                     />
                     <div className="flex items-center justify-between gap-2">

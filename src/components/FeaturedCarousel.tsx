@@ -23,7 +23,7 @@ interface FeaturedCarouselProps {
 
 type SpotlightTab = 'new' | 'trending' | 'makers';
 
-export const FeaturedCarousel: React.FC<FeaturedCarouselProps> = ({
+export const FeaturedCarousel: React.FC<FeaturedCarouselProps> = React.memo(({
   products,
   allProducts = [],
   language = 'en',
@@ -71,15 +71,12 @@ export const FeaturedCarousel: React.FC<FeaturedCarouselProps> = ({
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 sm:gap-4 mb-4 sm:mb-8">
             <div className="flex items-end justify-between gap-3 min-w-0">
               <div key={`spotlight-head-${activeTab}`} className="animate-slide-tilt-in min-w-0">
-                <p className="text-[11px] font-mono font-bold uppercase tracking-[0.16em] text-[#087BFF] mb-1">
-                  Curated Hardware Spotlights
-                </p>
                 <h2 className="font-hero text-[22px] sm:text-3xl font-extrabold text-[#071A3D] tracking-tight truncate">
                   {activeTab === 'new'
                     ? 'New Arrivals'
                     : activeTab === 'trending'
-                    ? 'Trending Components'
-                    : 'Recommended for Makers'}
+                    ? 'Trending'
+                    : 'For Makers'}
                 </h2>
               </div>
 
@@ -183,4 +180,6 @@ export const FeaturedCarousel: React.FC<FeaturedCarouselProps> = ({
       </div>
     </section>
   );
-};
+});
+
+FeaturedCarousel.displayName = 'FeaturedCarousel';

@@ -830,7 +830,7 @@ export const OffersSpinPage: React.FC<OffersSpinPageProps> = ({
                   ) : (
                     <div className="text-center space-y-1">
                       <p className="font-hero text-sm sm:text-base font-bold text-slate-100 leading-snug">
-                        আপনার চুদলিংপং ভাগ্য, তাই আপনি কিছু পাননি 😅
+                        No reward this spin. Try again next time.
                       </p>
                       {!isAdmin && (
                         <p className="font-mono text-[11px] text-slate-400">

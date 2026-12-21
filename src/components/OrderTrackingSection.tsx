@@ -483,7 +483,7 @@ export const OrderTrackingSection: React.FC<OrderTrackingSectionProps> = ({
                   required
                   value={queryId}
                   onChange={(e) => setQueryId(e.target.value)}
-                  placeholder="Order ID (e.g. RBD-4821-9034)"
+                  placeholder="Order ID"
                   aria-label="Order ID"
                   className="w-full h-11 pl-10 pr-3.5 rounded-lg border border-slate-300 bg-[#EDF2F8] text-base sm:text-sm font-mono text-[#0F172A] placeholder:text-[#475569] focus:outline-none focus:ring-2 focus:ring-[#0866F5] focus:bg-white transition-colors"
                 />

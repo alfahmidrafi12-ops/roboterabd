@@ -2,14 +2,10 @@ import { ComponentType, Suspense, lazy, useCallback, useEffect, useMemo, useRef,
 import { User } from 'firebase/auth';
 import { AlertTriangle, BellRing, CheckCircle2, MapPin, X } from 'lucide-react';
 import { AnimatedCartIcon } from './components/AnimatedCartIcon';
-import { ArchitecturalSideRails } from './components/ArchitecturalSideRails';
 import { BestSellingSection, type DiscoveryTab } from './components/BestSellingSection';
-import { BlogSection } from './components/BlogSection';
 import { BrandPartnersStrip } from './components/BrandPartnersStrip';
 import { CategoryCarousel } from './components/CategoryCarousel';
-import { DiscountBanner } from './components/DiscountBanner';
 import { FeaturedCarousel } from './components/FeaturedCarousel';
-import { FooterSection } from './components/FooterSection';
 import { Header } from './components/Header';
 import { MakerDealsStrip } from './components/MakerDealsStrip';
 import { MobileBottomNav } from './components/MobileBottomNav';
@@ -17,15 +13,13 @@ import { OfflineIndicator } from './components/OfflineIndicator';
 import { RecentlyViewedStrip } from './components/RecentlyViewedStrip';
 import { ScrollingBannerSection } from './components/ScrollingBannerSection';
 import { SectionDivider } from './components/SectionDivider';
-import {
-  AnimeAiBot,
+import type {
   LiveCartSummaryPayload,
   LivePublicStoreInfoPayload,
   VoiceWebAction,
 } from './components/AnimeAiBot';
 import type { VoiceCheckoutRequest } from './components/CartDrawer';
 import type { ProductModalVoiceCommand } from './components/ProductModal';
-import { WhatsAppButton } from './components/WhatsAppButton';
 import type { LiveScreenState } from './lib/screenContext';
 import { acquireBodyScrollLock } from './utils/scrollLock';
 
@@ -98,6 +92,26 @@ const SidebarMenu = lazyWithRetry(() =>
 );
 const WishlistDrawer = lazyWithRetry(() =>
   import('./components/WishlistDrawer').then((m) => ({ default: m.WishlistDrawer }))
+);
+const AnimeAiBot = lazyWithRetry(() =>
+  import('./components/AnimeAiBot').then((m) => ({ default: m.AnimeAiBot }))
+);
+const WhatsAppButton = lazyWithRetry(() =>
+  import('./components/WhatsAppButton').then((m) => ({ default: m.WhatsAppButton }))
+);
+const ArchitecturalSideRails = lazyWithRetry(() =>
+  import('./components/ArchitecturalSideRails').then((m) => ({
+    default: m.ArchitecturalSideRails,
+  }))
+);
+const DiscountBanner = lazyWithRetry(() =>
+  import('./components/DiscountBanner').then((m) => ({ default: m.DiscountBanner }))
+);
+const BlogSection = lazyWithRetry(() =>
+  import('./components/BlogSection').then((m) => ({ default: m.BlogSection }))
+);
+const FooterSection = lazyWithRetry(() =>
+  import('./components/FooterSection').then((m) => ({ default: m.FooterSection }))
 );
 import {
   BLOG_POSTS,
@@ -474,6 +488,8 @@ export default function App() {
     const prefetch = () => {
       void import('./components/CartDrawer');
       void import('./components/ProductModal');
+      void import('./components/AnimeAiBot');
+      void import('./components/WhatsAppButton');
     };
     const w = window as Window & {
       requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
@@ -2270,7 +2286,9 @@ export default function App() {
     <div
       className="min-h-screen flex flex-col bg-[#F4F6FA] text-[#071A3D] pb-[calc(4.75rem+env(safe-area-inset-bottom))] md:pb-0"
     >
-      <ArchitecturalSideRails />
+      <Suspense fallback={null}>
+        <ArchitecturalSideRails />
+      </Suspense>
 
       <Header
         activePage={activePage}
@@ -2603,20 +2621,23 @@ export default function App() {
                 </div>
 
                 <div data-scroll-section className="scroll-reveal-section">
-                  <DiscountBanner
-                    bannerImageUrl={siteSettings.discountBannerImageUrl}
-                    promoCodes={promoCodes}
-                    appliedCoupon={appliedCoupon}
-                    user={authUser}
-                    hasPlacedOrderBefore={hasPlacedOrderBefore}
-                    onOpenAuth={() => setAuthModalOpen(true)}
-                    onApplyCoupon={(code) => setAppliedCoupon(code)}
-                    onOpenCart={() => {
-                      setStartInCheckout(false);
-                      setCartOpen(true);
-                    }}
-                    onBrowseCatalog={() => scrollToSection('best-selling')}
-                  />
+                  <Suspense fallback={<div className="min-h-[240px]" />}>
+                    <DiscountBanner
+                      bannerImageUrl={siteSettings.discountBannerImageUrl}
+                      mobileBannerImageUrl={siteSettings.discountBannerMobileImageUrl}
+                      promoCodes={promoCodes}
+                      appliedCoupon={appliedCoupon}
+                      user={authUser}
+                      hasPlacedOrderBefore={hasPlacedOrderBefore}
+                      onOpenAuth={() => setAuthModalOpen(true)}
+                      onApplyCoupon={(code) => setAppliedCoupon(code)}
+                      onOpenCart={() => {
+                        setStartInCheckout(false);
+                        setCartOpen(true);
+                      }}
+                      onBrowseCatalog={() => scrollToSection('best-selling')}
+                    />
+                  </Suspense>
                 </div>
 
                 <div data-scroll-section className="scroll-reveal-section">
@@ -2641,18 +2662,20 @@ export default function App() {
                 </div>
 
                 <div data-scroll-section className="scroll-reveal-section">
-                  <BlogSection
-                    blogImages={siteSettings.blogImages}
-                    initialGuideId={deepLinkGuideId}
-                    onActiveGuideChange={setActiveGuide}
-                    onGuideClosed={() => {
-                      setDeepLinkGuideId(null);
-                      setActiveGuide(null);
-                      if (window.location.pathname.startsWith('/guides/')) {
-                        syncPublicUrl('/guides');
-                      }
-                    }}
-                  />
+                  <Suspense fallback={<div className="min-h-[280px]" />}>
+                    <BlogSection
+                      blogImages={siteSettings.blogImages}
+                      initialGuideId={deepLinkGuideId}
+                      onActiveGuideChange={setActiveGuide}
+                      onGuideClosed={() => {
+                        setDeepLinkGuideId(null);
+                        setActiveGuide(null);
+                        if (window.location.pathname.startsWith('/guides/')) {
+                          syncPublicUrl('/guides');
+                        }
+                      }}
+                    />
+                  </Suspense>
                 </div>
               </>
             )}
@@ -2664,15 +2687,17 @@ export default function App() {
       </main>
 
       <div data-scroll-section className="scroll-reveal-section">
-        <FooterSection
-          categories={categories}
-          language={language}
-          onQuickSearch={handleQuickSearch}
-          onSelectCategory={handleSelectCategory}
-          onNavigateSection={scrollToSection}
-          onOpenTracking={() => openTrackingPage()}
-          onSecretAdminTrigger={() => setAdminOpen(true)}
-        />
+        <Suspense fallback={<div className="min-h-[220px] bg-[#060E1F]" />}>
+          <FooterSection
+            categories={categories}
+            language={language}
+            onQuickSearch={handleQuickSearch}
+            onSelectCategory={handleSelectCategory}
+            onNavigateSection={scrollToSection}
+            onOpenTracking={() => openTrackingPage()}
+            onSecretAdminTrigger={() => setAdminOpen(true)}
+          />
+        </Suspense>
       </div>
 
       {/* Interactive Drawers & Modals (Code-Split Lazy Chunks) */}
@@ -3209,7 +3234,8 @@ export default function App() {
       />
 
       {/* Anime Bengali Gemini AI Parts Finder & Voice Store Controller */}
-      <AnimeAiBot
+      <Suspense fallback={null}>
+        <AnimeAiBot
         products={products}
         isOpen={floatingWidget === 'ai'}
         hasOverlayOpen={hasAnyOverlayOpen}
@@ -3577,13 +3603,16 @@ export default function App() {
           }
         }}
       />
+      </Suspense>
 
       {/* Floating WhatsApp Support Button (Desktop launcher + Mobile sheet via bottom nav) */}
-      <WhatsAppButton
-        isOpen={floatingWidget === 'whatsapp'}
-        onToggle={() => setFloatingWidget((prev) => (prev === 'whatsapp' ? 'none' : 'whatsapp'))}
-        onClose={() => setFloatingWidget((prev) => (prev === 'whatsapp' ? 'none' : prev))}
-      />
+      <Suspense fallback={null}>
+        <WhatsAppButton
+          isOpen={floatingWidget === 'whatsapp'}
+          onToggle={() => setFloatingWidget((prev) => (prev === 'whatsapp' ? 'none' : 'whatsapp'))}
+          onClose={() => setFloatingWidget((prev) => (prev === 'whatsapp' ? 'none' : prev))}
+        />
+      </Suspense>
     </div>
   );
 }

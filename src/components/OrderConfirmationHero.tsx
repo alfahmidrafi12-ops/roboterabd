@@ -192,7 +192,7 @@ export const OrderConfirmedHero: React.FC<OrderConfirmedHeroProps> = ({
         <button
           type="button"
           onClick={() => onCopyOrderId(receipt.orderId)}
-          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 border border-white/20 text-[11px] font-semibold text-white transition-colors"
+          className="motion-press inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 border border-white/20 text-[11px] font-semibold text-white transition-colors"
         >
           {copiedId ? (
             <Check className="w-3 h-3 text-[#2DD4BF] animate-icon-pop" />

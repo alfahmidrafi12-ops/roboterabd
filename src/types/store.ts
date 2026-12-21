@@ -42,6 +42,7 @@ export interface CategoryItem {
   artwork: ArtworkKind;
   imageUrl?: string;
   bannerImageUrl?: string;
+  mobileBannerImageUrl?: string;
   bannerSize?: CategoryBannerSize;
   bannerFit?: BannerFitMode;
   order?: number;
@@ -98,6 +99,7 @@ export interface BannerItem {
   theme: BannerTheme;
   artwork: ArtworkKind;
   imageUrl?: string;
+  mobileImageUrl?: string;
   order: number;
   active: boolean;
 }
@@ -116,6 +118,7 @@ export interface SiteImagesConfig {
   promoTopRightImageUrl?: string;
   promoBottomRightImageUrl?: string;
   discountBannerImageUrl?: string;
+  discountBannerMobileImageUrl?: string;
   blogImages?: Record<string, string>;
 }
 

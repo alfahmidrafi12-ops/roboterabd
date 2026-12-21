@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Clock, Heart, ShoppingCart, Tag, Zap } from 'lucide-react';
+import { Clock, Heart, ShoppingCart, Tag } from 'lucide-react';
 import { isWatermarkedUrl } from '../data/brandMedia';
 import { t } from '../lib/i18n';
 import { playTapSound } from '../lib/sound';
@@ -47,11 +47,8 @@ const DealCycleTimer: React.FC = React.memo(() => {
   }, []);
 
   return (
-    <div className="inline-flex items-center gap-1.5 md:gap-3 bg-[#071A3D] text-white border border-[#1B3E78] rounded-lg md:rounded-xl px-2.5 py-1.5 md:px-4 md:py-2.5 self-start md:self-auto shadow-[0_10px_24px_-12px_rgba(7,26,61,0.45)] shrink-0">
+    <div className="inline-flex items-center gap-1.5 md:gap-2 bg-[#071A3D] text-white border border-[#1B3E78] rounded-lg md:rounded-xl px-2.5 py-1.5 md:px-3.5 md:py-2 self-start md:self-auto shrink-0">
       <Clock className="w-3.5 h-3.5 md:w-4 md:h-4 text-[#00CFFF] shrink-0" />
-      <span className="hidden sm:inline font-mono text-[10.5px] font-semibold uppercase tracking-[0.12em] text-blue-200">
-        Cycle Ends
-      </span>
       <span className="font-mono text-[11px] md:text-sm font-extrabold text-white tabular-nums tracking-tight whitespace-nowrap">
         {countdown.days}d : {countdown.hours}h : {countdown.mins}m : {countdown.secs}s
       </span>
@@ -171,22 +168,10 @@ export const MakerDealsStrip: React.FC<MakerDealsStripProps> = React.memo(({
 
       {/* DESKTOP HARDWARE DEALS (>= 768px) — Unchanged */}
       <div className="hidden md:block relative z-20 pointer-events-auto w-full max-w-[1440px] mx-auto bg-gradient-to-b from-[#F5F8FC] via-white to-[#F5F8FC] min-[1500px]:border-x min-[1500px]:border-slate-200/90 px-4 sm:px-6 lg:px-10 py-11 sm:py-14 border-y border-slate-200/80">
-        <Reveal className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-6 border-b border-slate-200/80 mb-7">
-          <div className="max-w-2xl">
-            <div className="inline-flex items-center gap-2 mb-1.5">
-              <span className="h-[2px] w-5 bg-[#087BFF]" aria-hidden="true" />
-              <p className="font-mono text-[11px] font-bold tracking-[0.16em] uppercase text-[#087BFF] flex items-center gap-1.5">
-                <Zap className="w-3.5 h-3.5" />
-                <span>{t(language, 'section.weeklyDealsKicker')}</span>
-              </p>
-            </div>
-            <h2 className="font-hero text-2xl sm:text-[30px] font-extrabold tracking-[-0.025em] text-[#071A3D] leading-tight">
-              {t(language, 'section.weeklyDealsTitle')}
-            </h2>
-            <p className="text-xs sm:text-sm text-[#475569] mt-1.5 leading-relaxed">
-              {t(language, 'section.weeklyDealsSub')}
-            </p>
-          </div>
+        <Reveal className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-5 border-b border-slate-200/80 mb-6">
+          <h2 className="font-hero text-2xl sm:text-[26px] font-extrabold tracking-[-0.025em] text-[#071A3D] leading-tight">
+            Deals
+          </h2>
 
           <DealCycleTimer />
         </Reveal>
@@ -215,14 +200,10 @@ export const MakerDealsStrip: React.FC<MakerDealsStripProps> = React.memo(({
                     <span className="text-[10.5px] font-mono font-semibold text-[#64748B] uppercase tracking-wider">
                       {product.sku}
                     </span>
-                    {discountPct > 0 ? (
+                    {discountPct > 0 && (
                       <span className="inline-flex items-center gap-1 font-mono text-[10px] font-bold px-2 py-0.5 bg-[#087BFF] text-white rounded-md tabular-nums">
                         <Tag className="w-2.5 h-2.5" />
                         <span>-{discountPct}%</span>
-                      </span>
-                    ) : (
-                      <span className="font-mono text-[10px] font-bold px-2 py-0.5 bg-[#071A3D] text-[#00CFFF] rounded-md uppercase tracking-wider">
-                        LAB PICK
                       </span>
                     )}
                   </div>

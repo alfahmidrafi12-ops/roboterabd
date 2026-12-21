@@ -101,12 +101,12 @@ const BRAND_PLATFORMS = [
   'Yahboom',
 ];
 
-const INITIAL_PAGE_SIZE = 80;
-const PAGE_INCREMENT = 80;
+const INITIAL_PAGE_SIZE = 24;
+const PAGE_INCREMENT = 24;
 
 export type DiscoveryTab = 'all' | 'best-sellers' | 'new-arrivals' | 'makers';
 
-export const BestSellingSection: React.FC<BestSellingSectionProps> = ({
+export const BestSellingSection: React.FC<BestSellingSectionProps> = React.memo(({
   products,
   allProducts,
   language = 'en',
@@ -297,7 +297,7 @@ export const BestSellingSection: React.FC<BestSellingSectionProps> = ({
       type="button"
       onClick={() => toggleSection(key)}
       aria-expanded={openSections[key]}
-      className="w-full flex items-center justify-between gap-2 text-left py-1 group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087BFF] rounded-md"
+      className="motion-press w-full flex items-center justify-between gap-2 text-left py-1 group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087BFF] rounded-md"
     >
       <span className="font-hero text-xs font-bold uppercase tracking-[0.08em] text-[#071A3D] group-hover:text-[#087BFF] transition-colors flex items-center gap-1.5">
         {icon}
@@ -320,7 +320,7 @@ export const BestSellingSection: React.FC<BestSellingSectionProps> = ({
           <button
             type="button"
             onClick={handleResetAll}
-            className="text-xs font-semibold text-[#087BFF] hover:text-[#071A3D] inline-flex items-center gap-1 transition-colors"
+            className="motion-press text-xs font-semibold text-[#087BFF] hover:text-[#071A3D] inline-flex items-center gap-1 transition-colors"
           >
             <RotateCcw className="w-3 h-3" />
             <span>Reset All</span>
@@ -420,7 +420,7 @@ export const BestSellingSection: React.FC<BestSellingSectionProps> = ({
                 playTapSound();
                 onClearCompatibleMcus?.();
               }}
-              className={`motion-row w-full flex items-center justify-between px-2.5 py-2 rounded-xl text-xs font-medium transition-colors ${
+              className={`motion-press motion-row w-full flex items-center justify-between px-2.5 py-2 rounded-xl text-xs font-medium transition-colors ${
                 compatibleMcus.length === 0
                   ? 'bg-[#F3F7FC] text-[#087BFF] font-bold'
                   : 'text-[#334155] hover:bg-[#F8FAFC]'
@@ -455,7 +455,7 @@ export const BestSellingSection: React.FC<BestSellingSectionProps> = ({
                     onToggleCompatibleMcu?.(platform.id);
                   }}
                   aria-pressed={selected}
-                  className={`motion-row w-full flex items-center justify-between px-2.5 py-2 rounded-xl text-xs font-medium transition-colors text-left ${
+                  className={`motion-press motion-row w-full flex items-center justify-between px-2.5 py-2 rounded-xl text-xs font-medium transition-colors text-left ${
                     selected
                       ? 'bg-[#F3F7FC] text-[#087BFF] font-bold'
                       : 'text-[#334155] hover:bg-[#F8FAFC]'
@@ -673,7 +673,7 @@ export const BestSellingSection: React.FC<BestSellingSectionProps> = ({
                   key={opt.id}
                   type="button"
                   onClick={() => onSortChange(opt.id)}
-                  className={`motion-row w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs transition-colors ${
+                  className={`motion-press motion-row w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs transition-colors ${
                     active
                       ? 'bg-[#F3F7FC] text-[#087BFF] font-bold'
                       : 'text-[#475569] hover:bg-[#F8FAFC] hover:text-[#071A3D]'
@@ -741,7 +741,7 @@ export const BestSellingSection: React.FC<BestSellingSectionProps> = ({
               <button
                 type="button"
                 onClick={onClearPhotoSearch}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-xs font-semibold text-[#071A3D] hover:text-red-600 transition-colors shrink-0"
+                className="motion-press inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-xs font-semibold text-[#071A3D] hover:text-red-600 transition-colors shrink-0"
               >
                 <X className="w-3.5 h-3.5" />
                 <span>Clear Photo Search</span>
@@ -893,7 +893,7 @@ export const BestSellingSection: React.FC<BestSellingSectionProps> = ({
                 }}
                 aria-label="Grid view"
                 aria-pressed={viewMode === 'grid'}
-                className={`w-8 h-8 rounded-lg flex items-center justify-center transition-colors ${
+                className={`motion-press w-8 h-8 rounded-lg flex items-center justify-center transition-colors ${
                   viewMode === 'grid'
                     ? 'bg-[#071A3D] text-white'
                     : 'text-[#64748B]'
@@ -909,7 +909,7 @@ export const BestSellingSection: React.FC<BestSellingSectionProps> = ({
                 }}
                 aria-label="List view"
                 aria-pressed={viewMode === 'list'}
-                className={`w-8 h-8 rounded-lg flex items-center justify-center transition-colors ${
+                className={`motion-press w-8 h-8 rounded-lg flex items-center justify-center transition-colors ${
                   viewMode === 'list'
                     ? 'bg-[#071A3D] text-white'
                     : 'text-[#64748B]'
@@ -927,18 +927,18 @@ export const BestSellingSection: React.FC<BestSellingSectionProps> = ({
                 <button
                   type="button"
                   onClick={() => onSearchChange('')}
-                  className="inline-flex items-center gap-1 min-h-[32px] px-2.5 py-1 rounded-lg bg-[#087BFF]/10 border border-[#087BFF]/25 text-[#071A3D] font-medium"
+                  className="motion-press inline-flex items-center gap-1 min-h-[32px] max-w-full px-2.5 py-1 rounded-lg bg-[#087BFF]/10 border border-[#087BFF]/25 text-[#071A3D] font-medium"
                 >
-                  <Search className="w-3 h-3 text-[#087BFF]" />
-                  <span>&ldquo;{searchQuery.trim()}&rdquo;</span>
-                  <X className="w-3 h-3 text-[#64748B]" />
+                  <Search className="w-3 h-3 text-[#087BFF] shrink-0" />
+                  <span className="truncate max-w-[180px]">&ldquo;{searchQuery.trim()}&rdquo;</span>
+                  <X className="w-3 h-3 text-[#64748B] shrink-0" />
                 </button>
               )}
               {activeCategoryName && (
                 <button
                   type="button"
                   onClick={() => onSelectCategory('all')}
-                  className="inline-flex items-center gap-1 min-h-[32px] px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-[#071A3D] font-medium"
+                  className="motion-press inline-flex items-center gap-1 min-h-[32px] px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-[#071A3D] font-medium"
                 >
                   <span>{activeCategoryName}</span>
                   <X className="w-3 h-3 text-[#64748B]" />
@@ -948,7 +948,7 @@ export const BestSellingSection: React.FC<BestSellingSectionProps> = ({
                 <button
                   type="button"
                   onClick={() => onAvailabilityChange('all')}
-                  className="inline-flex items-center gap-1 min-h-[32px] px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-[#071A3D] font-medium capitalize"
+                  className="motion-press inline-flex items-center gap-1 min-h-[32px] px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-[#071A3D] font-medium capitalize"
                 >
                   <span>{availabilityFilter.replace('-', ' ')}</span>
                   <X className="w-3 h-3 text-[#64748B]" />
@@ -957,7 +957,7 @@ export const BestSellingSection: React.FC<BestSellingSectionProps> = ({
               <button
                 type="button"
                 onClick={handleResetAll}
-                className="inline-flex items-center gap-1 min-h-[32px] px-2.5 py-1 text-[#087BFF] font-semibold"
+                className="motion-press inline-flex items-center gap-1 min-h-[32px] px-2.5 py-1 text-[#087BFF] font-semibold"
               >
                 <RotateCcw className="w-3 h-3" />
                 <span>Reset</span>
@@ -968,28 +968,15 @@ export const BestSellingSection: React.FC<BestSellingSectionProps> = ({
 
         {/* DESKTOP Catalog Header & Toolbar (>= 768px) — Unchanged */}
         <div className="hidden md:flex flex-col lg:flex-row lg:items-end lg:justify-between gap-5 pb-6 border-b border-slate-200/90 mb-6">
-          <div className="max-w-2xl">
-            <div className="inline-flex items-center gap-2 mb-1.5">
-              <span className="h-[2px] w-5 bg-[#087BFF]" aria-hidden="true" />
-              <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.16em] text-[#087BFF]">
-                {searchQuery.trim() ? 'SEARCHING CATALOG' : 'PRODUCT CATALOG'}
-              </p>
-            </div>
-            <div className="flex flex-wrap items-baseline gap-3">
-              <h2 className="font-hero text-2xl sm:text-[32px] font-extrabold text-[#071A3D] tracking-[-0.025em] leading-tight">
-                {searchQuery.trim()
-                  ? `Search Results for "${searchQuery.trim()}"`
-                  : 'Explore Our Hardware'}
-              </h2>
-              <span className="inline text-xs font-mono font-semibold text-[#087BFF] tabular-nums">
-                {displayedProducts.length}{' '}
-                {searchQuery.trim()
-                  ? displayedProducts.length === 1
-                    ? 'Matching Product'
-                    : 'Matching Products'
-                  : `of ${sourcePool.length} ${sourcePool.length === 1 ? 'Product' : 'Products'}`}
-              </span>
-            </div>
+          <div className="flex flex-wrap items-baseline gap-2.5">
+            <h2 className="font-hero text-2xl sm:text-[28px] font-extrabold text-[#071A3D] tracking-[-0.025em] leading-tight">
+              {searchQuery.trim()
+                ? `"${searchQuery.trim()}"`
+                : 'Products'}
+            </h2>
+            <span className="text-xs font-mono font-semibold text-[#64748B] tabular-nums">
+              {displayedProducts.length} / {sourcePool.length}
+            </span>
           </div>
 
           {/* Toolbar: Search, Tablet Drawer Trigger, Sort & Grid/List Toggle */}
@@ -1009,7 +996,7 @@ export const BestSellingSection: React.FC<BestSellingSectionProps> = ({
                   type="button"
                   onClick={() => onSearchChange('')}
                   aria-label="Clear filter search"
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#64748B] hover:text-[#071A3D] p-0.5"
+                  className="motion-press absolute inset-y-0 right-0 px-2.5 inline-flex items-center justify-center text-[#64748B] hover:text-[#071A3D]"
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
@@ -1032,12 +1019,8 @@ export const BestSellingSection: React.FC<BestSellingSectionProps> = ({
                 <SlidersHorizontal className="w-3.5 h-3.5" />
                 <span>Filters</span>
                 {activeAdvancedCount > 0 && (
-                  <span className="relative px-1.5 py-0.5 rounded-md bg-[#087BFF] text-white text-[10px] font-mono tabular-nums">
-                    <span
-                      aria-hidden="true"
-                      className="animate-badge-beacon absolute inset-0 rounded-md bg-[#00CFFF]"
-                    />
-                    <span className="relative">{activeAdvancedCount}</span>
+                  <span className="px-1.5 py-0.5 rounded-md bg-[#087BFF] text-white text-[10px] font-mono font-bold tabular-nums leading-none">
+                    {activeAdvancedCount}
                   </span>
                 )}
               </button>
@@ -1070,7 +1053,7 @@ export const BestSellingSection: React.FC<BestSellingSectionProps> = ({
                   }}
                   aria-label="Grid view"
                   aria-pressed={viewMode === 'grid'}
-                  className={`p-1.5 rounded-lg transition-colors ${
+                  className={`motion-press p-1.5 rounded-lg transition-colors ${
                     viewMode === 'grid'
                       ? 'bg-[#071A3D] text-white'
                       : 'text-[#64748B] hover:text-[#071A3D] hover:bg-[#F3F7FC]'
@@ -1086,7 +1069,7 @@ export const BestSellingSection: React.FC<BestSellingSectionProps> = ({
                   }}
                   aria-label="List view"
                   aria-pressed={viewMode === 'list'}
-                  className={`p-1.5 rounded-lg transition-colors ${
+                  className={`motion-press p-1.5 rounded-lg transition-colors ${
                     viewMode === 'list'
                       ? 'bg-[#071A3D] text-white'
                       : 'text-[#64748B] hover:text-[#071A3D] hover:bg-[#F3F7FC]'
@@ -1386,7 +1369,7 @@ export const BestSellingSection: React.FC<BestSellingSectionProps> = ({
                 type="button"
                 onClick={() => setMobileFiltersOpen(false)}
                 aria-label="Close filters"
-                className="w-9 h-9 rounded-lg inline-flex items-center justify-center text-[#475569] hover:text-[#071A3D] hover:bg-slate-100 transition-colors"
+                className="motion-press w-9 h-9 rounded-lg inline-flex items-center justify-center text-[#475569] hover:text-[#071A3D] hover:bg-slate-100 transition-colors"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -1396,7 +1379,7 @@ export const BestSellingSection: React.FC<BestSellingSectionProps> = ({
               <button
                 type="button"
                 onClick={() => setMobileFiltersOpen(false)}
-                className="w-full h-11 rounded-xl bg-[#087BFF] hover:bg-[#0669DB] text-white text-xs font-bold uppercase tracking-wider transition-colors"
+                className="motion-press w-full h-11 rounded-xl bg-[#087BFF] hover:bg-[#0669DB] text-white text-xs font-bold uppercase tracking-wider transition-colors"
               >
                 Show {displayedProducts.length}{' '}
                 {displayedProducts.length === 1 ? 'Product' : 'Products'}
@@ -1407,4 +1390,6 @@ export const BestSellingSection: React.FC<BestSellingSectionProps> = ({
       )}
     </section>
   );
-};
+});
+
+BestSellingSection.displayName = 'BestSellingSection';

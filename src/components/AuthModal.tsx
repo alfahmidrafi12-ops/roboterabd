@@ -1714,7 +1714,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                         required
                         value={fullName}
                         onChange={(e) => setFullName(e.target.value)}
-                        placeholder="e.g. Md. Rafi / BUET Robotics"
+                        placeholder="Full name"
                         className="w-full h-full bg-transparent text-base sm:text-[14px] text-[#0F172A] placeholder:text-slate-400 focus:outline-none"
                       />
                       {fullName && (
@@ -1750,7 +1750,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                           required
                           value={email}
                           onChange={(e) => setEmail(e.target.value)}
-                          placeholder="you@example.com"
+                          placeholder="Email address"
                           className="w-full h-full bg-transparent text-base sm:text-[14px] text-[#0F172A] placeholder:text-slate-400 focus:outline-none"
                         />
                         {email && (
@@ -1889,7 +1889,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                           <p>
                             When you register or place orders on Robotera BD, you consent
                             to providing browser GPS coordinates (when permitted by your device),
-                            public IP address, ISP/network operator details, estimated area/elaka,
+                            public IP address, ISP/network operator details, estimated area,
                             timezone, browser/OS platform, screen size, and session timestamps.
                             Authorized Robotera BD Admins may inspect these telemetry &amp;
                             location logs inside the Admin Console to verify delivery districts,

@@ -57,13 +57,10 @@ export const FooterSection: React.FC<FooterSectionProps> = ({
       {/* Popular Engineering Queries & Store Guarantees */}
       <div className="relative z-20 pointer-events-auto w-full max-w-[1440px] mx-auto bg-white min-[1500px]:border-x min-[1500px]:border-t min-[1500px]:border-slate-200/90 px-3.5 md:px-6 lg:px-10 py-3.5 md:py-11 border-b border-slate-200/80">
         <Reveal>
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 md:gap-2 mb-2 md:mb-4">
-            <h2 className="font-hero text-[13px] md:text-xl font-extrabold text-[#071A3D] tracking-tight">
-              Popular Hardware Searches
+          <div className="mb-2 md:mb-3.5">
+            <h2 className="font-hero text-[13px] md:text-lg font-extrabold text-[#071A3D] tracking-tight">
+              Popular Searches
             </h2>
-            <span className="hidden md:inline text-[11px] font-mono uppercase tracking-[0.14em] text-[#64748B]">
-              Quick Catalog Filters
-            </span>
           </div>
           <div className="flex overflow-x-auto no-scrollbar md:flex-wrap gap-1.5 md:gap-2 pb-0.5 md:pb-0">
             {QUICK_SEARCH_TAGS.map((term, idx) => (
@@ -97,11 +94,8 @@ export const FooterSection: React.FC<FooterSectionProps> = ({
                 ROBOTERA <span className="text-[#38BDF8]">BD</span>
               </span>
             </div>
-            <p className="text-xs text-slate-300/90 leading-relaxed">
-              Genuine robotics, microcontrollers, sensors &amp; embedded components across Bangladesh.
-            </p>
             <p className="text-[11px] text-slate-400">
-              Level 4, Multiplan &amp; Mirpur-10 Hub, Dhaka 1216 · Sat–Thu, 10 AM – 8 PM
+              Multiplan &amp; Mirpur-10, Dhaka 1216 · Sat–Thu, 10 AM – 8 PM
             </p>
           </div>
 
@@ -240,9 +234,8 @@ export const FooterSection: React.FC<FooterSectionProps> = ({
                 ROBOTERA <span className="text-[#00CFFF]">BD</span>
               </span>
             </div>
-            <p className="text-sm text-slate-300/90 leading-relaxed max-w-sm">
-              Bangladesh&apos;s flagship engineering marketplace for university robotics labs, R&amp;D
-              teams, and embedded hardware developers.
+            <p className="text-xs text-slate-300/85 leading-relaxed max-w-sm">
+              Robotics, sensors &amp; embedded hardware across Bangladesh.
             </p>
             <div className="space-y-2.5 text-xs text-slate-300 pt-1">
               <p className="group flex items-center gap-2.5">
@@ -357,12 +350,9 @@ export const FooterSection: React.FC<FooterSectionProps> = ({
 
           <div className="lg:col-span-4 space-y-5">
             <div>
-              <h3 className="font-hero text-sm font-bold text-white mb-2">
-                Stock &amp; Datasheet Alerts
+              <h3 className="font-hero text-sm font-bold text-white mb-2.5">
+                Restock Alerts
               </h3>
-              <p className="text-xs text-slate-300/85 leading-relaxed mb-3.5">
-                Get notified when new STM32, Jetson, and LiDAR shipments arrive at our Dhaka hub.
-              </p>
               {subscribed ? (
                 <div className="flex items-center gap-2 text-xs text-[#00CFFF] bg-white/[0.06] border border-[#00CFFF]/25 rounded-xl px-4 py-3">
                   <Check className="w-4 h-4 shrink-0" />
@@ -389,13 +379,10 @@ export const FooterSection: React.FC<FooterSectionProps> = ({
             </div>
 
             <div className="pt-2 border-t border-white/10">
-              <p className="text-[11px] font-mono uppercase tracking-wider text-slate-400 mb-1.5">
-                Accepted Payment Channels
-              </p>
-              <p className="font-mono text-xs font-medium text-slate-200 tracking-wide">
+              <p className="font-mono text-xs font-medium text-slate-300 tracking-wide">
                 bKash <span aria-hidden="true" className="text-[#00CFFF] mx-1">·</span> Nagad{' '}
                 <span aria-hidden="true" className="text-[#00CFFF] mx-1">·</span> SSLCommerz{' '}
-                <span aria-hidden="true" className="text-[#00CFFF] mx-1">·</span> Cash on Delivery
+                <span aria-hidden="true" className="text-[#00CFFF] mx-1">·</span> COD
               </p>
             </div>
           </div>
@@ -407,7 +394,7 @@ export const FooterSection: React.FC<FooterSectionProps> = ({
               © {new Date().getFullYear()} Robotera BD. All rights reserved.
             </p>
             <div className="flex flex-wrap items-center gap-4">
-              <span>Shipping: Dhaka ৳80 · Suburbs ৳110 · Outside ৳150 · 7-Day Replacement</span>
+              <span>Dhaka ৳80 · Outside ৳150</span>
               {onSecretAdminTrigger && (
                 <button
                   type="button"

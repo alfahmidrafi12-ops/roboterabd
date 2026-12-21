@@ -256,7 +256,7 @@ export const RewardDashboard: React.FC<RewardDashboardProps> = ({ user }) => {
               playTapSound();
               setReloadKey((k) => k + 1);
             }}
-            className="font-semibold underline hover:no-underline shrink-0"
+            className="motion-press font-semibold underline hover:no-underline shrink-0"
           >
             Retry
           </button>
@@ -427,7 +427,7 @@ export const RewardDashboard: React.FC<RewardDashboardProps> = ({ user }) => {
                   playTapSound();
                   setTxFilter(status);
                 }}
-                className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors ${
+                className={`motion-press px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors ${
                   txFilter === status
                     ? 'bg-[#071A3B] border-[#071A3B] text-white'
                     : 'bg-white border-slate-200 text-[#64748B] hover:text-[#071A3B]'
@@ -443,7 +443,7 @@ export const RewardDashboard: React.FC<RewardDashboardProps> = ({ user }) => {
                 setReloadKey((k) => k + 1);
               }}
               aria-label="Refresh reward ledger"
-              className="p-1.5 rounded-lg border border-slate-200 bg-white text-[#64748B] hover:text-[#071A3B] transition-colors"
+              className="motion-press p-1.5 rounded-lg border border-slate-200 bg-white text-[#64748B] hover:text-[#071A3B] transition-colors"
             >
               <RefreshCw className="w-3 h-3" />
             </button>

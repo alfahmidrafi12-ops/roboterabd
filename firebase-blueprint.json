@@ -11,6 +11,7 @@
         "artwork": { "type": "string", "minLength": 1, "maxLength": 40 },
         "imageUrl": { "type": "string", "maxLength": 300000 },
         "bannerImageUrl": { "type": "string", "maxLength": 300000 },
+        "mobileBannerImageUrl": { "type": "string", "maxLength": 300000 },
         "bannerSize": { "type": "string", "enum": ["compact", "medium", "tall", "natural"] },
         "bannerFit": { "type": "string", "enum": ["auto", "contain", "cover"] },
         "order": { "type": "number" },
@@ -66,6 +67,7 @@
         "theme": { "type": "string", "enum": ["navy", "cobalt", "slate", "emerald"] },
         "artwork": { "type": "string", "minLength": 1, "maxLength": 40 },
         "imageUrl": { "type": "string", "maxLength": 300000 },
+        "mobileImageUrl": { "type": "string", "maxLength": 300000 },
         "order": { "type": "number" },
         "active": { "type": "boolean" },
         "updatedAt": { "type": "string", "format": "date-time" }
@@ -90,6 +92,7 @@
         "promoTopRightImageUrl": { "type": "string", "maxLength": 300000 },
         "promoBottomRightImageUrl": { "type": "string", "maxLength": 300000 },
         "discountBannerImageUrl": { "type": "string", "maxLength": 300000 },
+        "discountBannerMobileImageUrl": { "type": "string", "maxLength": 300000 },
         "blogImages": { "type": "object" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },

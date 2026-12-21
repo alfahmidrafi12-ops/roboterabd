@@ -39,6 +39,7 @@ export const DEFAULT_SITE_SETTINGS: SiteImagesConfig = {
   promoTopRightImageUrl: '',
   promoBottomRightImageUrl: '',
   discountBannerImageUrl: '',
+  discountBannerMobileImageUrl: '',
   blogImages: {},
 };
 

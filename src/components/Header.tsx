@@ -803,23 +803,15 @@ export const Header: React.FC<HeaderProps> = ({
                     />
                   </span>
                   <span className="hidden md:inline tracking-tight">{t(language, 'nav.cart')}</span>
-                  <span className="relative inline-flex items-center justify-center">
-                    {cartCount > 0 && (
-                      <span
-                        aria-hidden="true"
-                        className="pointer-events-none absolute inset-0 rounded-md bg-[#00CFFF]/45 animate-badge-beacon"
-                      />
-                    )}
-                    <span
-                      key={cartCount}
-                      className={`relative animate-badge-bounce font-mono text-[10.5px] md:text-[11px] px-1.5 py-0.5 rounded-md tabular-nums font-bold ${
-                        cartCount > 0
-                          ? 'bg-[#087BFF] text-white shadow-[0_2px_8px_rgba(0,207,255,0.35)]'
-                          : 'bg-white/15 text-white'
-                      }`}
-                    >
-                      {cartCount}
-                    </span>
+                  <span
+                    key={cartCount}
+                    className={`animate-badge-bounce font-mono text-[10.5px] md:text-[11px] px-1.5 py-0.5 rounded-md tabular-nums font-bold ${
+                      cartCount > 0
+                        ? 'bg-[#087BFF] text-white'
+                        : 'bg-white/15 text-white'
+                    }`}
+                  >
+                    {cartCount}
                   </span>
                 </button>
               </div>
@@ -1010,10 +1002,6 @@ export const Header: React.FC<HeaderProps> = ({
               <div className="max-w-[1440px] mx-auto h-full flex items-center relative">
                 <div className="relative z-10 h-full px-2 md:px-4 bg-[#0A1428] border-r border-[rgba(100,150,255,0.22)] flex items-center gap-1 md:gap-1.5 shrink-0">
                   <span className="relative inline-flex items-center justify-center">
-                    <span
-                      aria-hidden="true"
-                      className="hidden md:block pointer-events-none absolute -inset-1 rounded-full bg-[#00C8FF]/35 animate-radar-ping"
-                    />
                     <Radio className="relative w-2.5 h-2.5 md:w-3 md:h-3 text-[#00C8FF] shrink-0" aria-hidden="true" />
                   </span>
                   <span className="font-mono text-[9px] md:text-[10px] font-bold uppercase tracking-[0.1em] md:tracking-[0.14em] text-[#00C8FF] whitespace-nowrap">

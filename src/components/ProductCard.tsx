@@ -104,7 +104,7 @@ const ProductMedia: React.FC<ProductMediaProps> = ({
     return (
       <img
         src={rawUrl}
-        alt={`${product.name} (${product.sku}) – Robotera BD`}
+        alt={product.name}
         loading={eagerImage ? 'eager' : 'lazy'}
         decoding="async"
         referrerPolicy="no-referrer"
@@ -117,16 +117,13 @@ const ProductMedia: React.FC<ProductMediaProps> = ({
   const PlaceholderIcon = getNeutralPlaceholderIcon(product.category, product.artwork);
 
   return (
-    <div className="w-full h-full flex flex-col items-center justify-center gap-2 text-center select-none px-3 bg-[#F8FAFC]">
-      <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-white border border-slate-200/90 shadow-[0_4px_12px_-6px_rgba(7,26,61,0.08)] flex items-center justify-center text-[#475569] group-hover:text-[#087BFF] transition-colors duration-300">
+    <div className="w-full h-full flex flex-col items-center justify-center gap-1.5 text-center select-none px-3 bg-[#F8FAFC]">
+      <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-white border border-slate-200/90 flex items-center justify-center text-[#475569] group-hover:text-[#087BFF] transition-colors">
         <PlaceholderIcon className="w-6 h-6 sm:w-7 sm:h-7" strokeWidth={1.5} />
       </div>
-      <div className="space-y-0.5">
-        <p className="font-mono text-[10px] font-semibold tracking-[0.08em] uppercase text-[#64748B]">
-          {product.sku}
-        </p>
-        <p className="text-[10.5px] font-medium text-slate-400">Image Unavailable</p>
-      </div>
+      <p className="font-mono text-[10px] font-semibold tracking-[0.08em] uppercase text-[#64748B]">
+        {product.sku}
+      </p>
     </div>
   );
 };
@@ -287,7 +284,7 @@ export const ProductCard: React.FC<ProductCardProps> = React.memo(({
       aria-pressed={isWishlisted}
       title={isWishlisted ? 'Remove from wishlist' : 'Save to wishlist'}
       aria-label={isWishlisted ? `Remove ${product.name} from wishlist` : `Save ${product.name} to wishlist`}
-      className={`w-6 h-6 rounded-md flex items-center justify-center transition-colors shrink-0 ${
+      className={`motion-press w-6 h-6 rounded-md flex items-center justify-center transition-colors shrink-0 ${
         isWishlisted
           ? 'text-rose-500 bg-rose-50'
           : 'text-slate-400 hover:text-rose-500 hover:bg-slate-100'
@@ -312,8 +309,8 @@ export const ProductCard: React.FC<ProductCardProps> = React.memo(({
             onOpenDetail(product);
           }
         }}
-        className={`w-full rounded-lg font-bold tracking-tight inline-flex items-center justify-center gap-1.5 whitespace-nowrap active:scale-[0.98] transition-all cursor-pointer ${
-          isList || !compact ? 'h-8 sm:h-9 text-xs sm:text-[13px]' : 'h-7 sm:h-8 text-[11px]'
+        className={`motion-press w-full rounded-lg font-bold tracking-tight inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-all cursor-pointer ${
+          isList || !compact ? 'h-8.5 sm:h-9 text-xs sm:text-[13px]' : 'h-8 sm:h-8 text-[11px]'
         } ${
           isRestockWatched
             ? 'bg-emerald-50 border border-emerald-300 text-emerald-800 hover:bg-emerald-100'
@@ -336,8 +333,8 @@ export const ProductCard: React.FC<ProductCardProps> = React.memo(({
       <button
         type="button"
         onClick={handleOrderNow}
-        className={`w-full rounded-lg bg-[#FF7A00] hover:bg-[#EA6C00] text-white font-bold tracking-tight inline-flex items-center justify-center whitespace-nowrap shadow-[0_4px_12px_-4px_rgba(255,122,0,0.45)] active:scale-[0.98] transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF7A00] ${
-          isList || !compact ? 'h-8 sm:h-9 text-xs sm:text-[13px]' : 'h-7 sm:h-8 text-[11px]'
+        className={`motion-press w-full rounded-lg bg-[#FF7A00] hover:bg-[#EA6C00] text-white font-bold tracking-tight inline-flex items-center justify-center whitespace-nowrap shadow-[0_4px_12px_-4px_rgba(255,122,0,0.45)] transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF7A00] ${
+          isList || !compact ? 'h-8.5 sm:h-9 text-xs sm:text-[13px]' : 'h-8 sm:h-8 text-[11px]'
         }`}
       >
         {language === 'bn' ? 'এখনই অর্ডার করুন' : 'Order now'}
@@ -351,12 +348,12 @@ export const ProductCard: React.FC<ProductCardProps> = React.memo(({
       onClick={handleAdd}
       aria-label={isOutOfStock ? 'Out of stock' : `Add ${product.name} to cart`}
       title={isOutOfStock ? 'Out of stock' : isAtCartLimit ? `Max in cart (${inCartQty})` : 'Add to Cart'}
-      className={`relative rounded-lg inline-flex items-center justify-center gap-1 font-bold tracking-tight whitespace-nowrap shrink-0 transition-all active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087BFF] ${
+      className={`motion-press relative rounded-lg inline-flex items-center justify-center gap-1 font-bold tracking-tight whitespace-nowrap shrink-0 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087BFF] ${
         isList
           ? 'h-9 px-2.5 text-[11.5px]'
           : compact
-          ? 'h-7 px-1.5 text-[10px]'
-          : 'h-7 sm:h-8 px-1.5 sm:px-2.5 text-[10px] sm:text-[11.5px]'
+          ? 'h-7.5 px-2 text-[10.5px]'
+          : 'h-7.5 sm:h-8 px-2 sm:px-2.5 text-[10.5px] sm:text-[11.5px]'
       } ${
         isOutOfStock
           ? 'bg-slate-200 text-slate-400 cursor-not-allowed'
@@ -383,7 +380,12 @@ export const ProductCard: React.FC<ProductCardProps> = React.memo(({
           ? `Max (${inCartQty})`
           : language === 'bn'
           ? 'কার্ট'
-          : 'Add to Cart'}
+          : (
+            <>
+              <span className="sm:hidden">Add</span>
+              <span className="hidden sm:inline">Add to Cart</span>
+            </>
+          )}
       </span>
       {!justAdded && !isAtCartLimit && inCartQty > 0 && !isOutOfStock && (
         <span className="absolute -top-1.5 -right-1.5 min-w-[16px] h-[16px] px-1 rounded-full bg-[#FF7A00] text-white text-[9.5px] font-bold flex items-center justify-center shadow-xs tabular-nums">
@@ -479,7 +481,7 @@ export const ProductCard: React.FC<ProductCardProps> = React.memo(({
                     aria-pressed={isCompared}
                     title={isCompared ? 'Comparing' : 'Compare'}
                     aria-label={isCompared ? `Remove ${product.name} from comparison` : `Compare ${product.name}`}
-                    className={`w-7 h-7 rounded-md border flex items-center justify-center transition-colors ${
+                    className={`motion-press w-7 h-7 rounded-md border flex items-center justify-center transition-colors ${
                       isCompared
                         ? 'bg-[#087BFF] border-[#087BFF] text-white'
                         : compareLimitReached
@@ -560,7 +562,7 @@ export const ProductCard: React.FC<ProductCardProps> = React.memo(({
                 aria-pressed={isCompared}
                 title={isCompared ? 'Comparing' : 'Compare'}
                 aria-label={isCompared ? `Remove ${product.name} from comparison` : `Compare ${product.name}`}
-                className={`w-6 h-6 rounded-md flex items-center justify-center transition-colors ${
+                className={`motion-press w-6 h-6 rounded-md flex items-center justify-center transition-colors ${
                   isCompared
                     ? 'text-[#087BFF] bg-[#EFF6FF]'
                     : compareLimitReached
@@ -609,7 +611,7 @@ export const ProductCard: React.FC<ProductCardProps> = React.memo(({
                     setPriceFlashKey((k) => k + 1);
                   }}
                   title={optLabel}
-                  className={`w-5 h-5 rounded border overflow-hidden shrink-0 bg-[#F8FAFC] ${
+                  className={`motion-press w-5 h-5 rounded border overflow-hidden shrink-0 bg-[#F8FAFC] ${
                     isSelected
                       ? 'border-[#FF7A00] ring-1 ring-[#FF7A00]'
                       : 'border-slate-200 opacity-80 hover:opacity-100'

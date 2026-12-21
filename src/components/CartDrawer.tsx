@@ -1731,7 +1731,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                     maxLength={120}
                     value={customerName}
                     onChange={(e) => setCustomerName(e.target.value)}
-                    placeholder="Md. Fahim Chowdhury"
+                    placeholder="Full name"
                     className="w-full h-11 sm:h-10 px-3.5 rounded-lg border border-slate-200 bg-white text-base sm:text-sm focus:outline-none focus:ring-2 focus:ring-[#0866F5] transition-colors"
                   />
                 </div>
@@ -1747,7 +1747,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                     maxLength={30}
                     value={phone}
                     onChange={(e) => setPhone(e.target.value)}
-                    placeholder="017XXXXXXXX"
+                    placeholder="01XXXXXXXXX"
                     className="w-full h-11 sm:h-10 px-3.5 rounded-lg border border-slate-200 bg-white text-base sm:text-sm font-mono focus:outline-none focus:ring-2 focus:ring-[#0866F5] transition-colors"
                   />
                 </div>
@@ -1914,7 +1914,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                   onChange={(e) => setOrderNotes(e.target.value)}
                   placeholder={
                     paymentMethod === 'bKash' || paymentMethod === 'Nagad'
-                      ? 'TxID (e.g. 9AB4K21M)'
+                      ? 'Transaction ID'
                       : 'Delivery time or landmark'
                   }
                   className="w-full h-11 sm:h-10 px-3.5 rounded-lg border border-slate-200 bg-white text-base sm:text-xs focus:outline-none focus:ring-2 focus:ring-[#0866F5]"

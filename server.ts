@@ -1963,7 +1963,7 @@ async function startServer() {
           const price = Number(c.price || 0);
           const orig = Number(c.originalPrice || 0);
           const disc = orig > price ? ` (-${Math.round(((orig - price) / orig) * 100)}%)` : '';
-          return `${c.id}|${c.name.slice(0, 56)}|৳${price}${disc}|stk:${Number(c.stock ?? 0)}`;
+          return `${c.id}|${c.name.slice(0, 56)}|${price} BDT${disc}|stk:${Number(c.stock ?? 0)}`;
         })
         .join('\n');
 
@@ -2065,8 +2065,8 @@ async function startServer() {
               automaticActivityDetection: {
                 startOfSpeechSensitivity: StartSensitivity.START_SENSITIVITY_HIGH,
                 endOfSpeechSensitivity: EndSensitivity.END_SENSITIVITY_HIGH,
-                prefixPaddingMs: 80,
-                silenceDurationMs: 180,
+                prefixPaddingMs: 120,
+                silenceDurationMs: 360,
               },
             },
             inputAudioTranscription: {},
@@ -3255,12 +3255,18 @@ async function startServer() {
           if (!scRaw || typeof scRaw !== 'object') return '';
           const obj = scRaw as Record<string, unknown>;
           if (obj.restricted) return 'restricted';
+          const selectedProduct =
+            obj.selectedProduct && typeof obj.selectedProduct === 'object'
+              ? (obj.selectedProduct as Record<string, unknown>)
+              : null;
           return JSON.stringify({
-            page: obj.page ?? obj.activeTab ?? '',
-            modal: obj.activeModal ?? obj.openModal ?? '',
-            product: obj.activeProductId ?? obj.productId ?? '',
-            category: obj.selectedCategory ?? obj.category ?? '',
+            page: obj.activePage ?? obj.page ?? obj.activeTab ?? '',
+            modal: obj.openModal ?? obj.activeModal ?? '',
+            product: selectedProduct?.id ?? obj.activeProductId ?? obj.productId ?? '',
+            category: obj.activeCategory ?? obj.selectedCategory ?? obj.category ?? '',
             search: obj.searchQuery ?? '',
+            tab: obj.discoveryTab ?? '',
+            cart: obj.cartCount ?? 0,
           });
         };
 

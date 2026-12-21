@@ -16,10 +16,10 @@ import { checkUserPromoRedemption } from '../lib/firebase';
 import { playErrorSound, playSuccessSound, playTapSound } from '../lib/sound';
 import { PromoCode } from '../types/store';
 import { Reveal } from './Reveal';
-import { AnimatedTelemetryCanvas } from './AnimatedTelemetryCanvas';
 
 interface DiscountBannerProps {
   bannerImageUrl?: string;
+  mobileBannerImageUrl?: string;
   promoCodes?: PromoCode[];
   appliedCoupon?: string | null;
   user: User | null;
@@ -38,6 +38,7 @@ function maskPromoCode(): string {
 
 export const DiscountBanner: React.FC<DiscountBannerProps> = ({
   bannerImageUrl,
+  mobileBannerImageUrl,
   promoCodes = DEFAULT_PROMO_CODES,
   appliedCoupon = null,
   user,
@@ -185,10 +186,6 @@ export const DiscountBanner: React.FC<DiscountBannerProps> = ({
     setTimeout(() => setCopied(false), 1600);
   };
 
-  const step1Done = Boolean(user);
-  const step2Done = isUnlockedState;
-  const step3Done = isUnlockedState;
-
   return (
     <section
       id="first-order"
@@ -197,51 +194,57 @@ export const DiscountBanner: React.FC<DiscountBannerProps> = ({
       <div className="relative z-20 pointer-events-auto w-full max-w-[1440px] mx-auto bg-[#F4F6FA] md:bg-white min-[1500px]:border-x min-[1500px]:border-slate-200/90 px-3 sm:px-6 lg:px-10 py-3.5 sm:py-6">
         <Reveal direction="up">
           {/* Cohesive Navy Offer Claim Card */}
-          <div className="relative overflow-hidden rounded-2xl sm:rounded-[22px] bg-gradient-to-br from-[#071A3D] via-[#0B2350] to-[#0E2F6B] text-white border border-[#1E3A6E] shadow-[0_22px_50px_-18px_rgba(7,26,61,0.42)]">
-            <AnimatedTelemetryCanvas
-              density="compact"
-              interactive={false}
-              className="absolute inset-0 w-full h-full opacity-35"
-            />
-            <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-lab-grid-dark opacity-40" />
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute -top-24 -right-12 w-72 h-72 rounded-full bg-[radial-gradient(circle,rgba(56,189,248,0.18)_0%,rgba(8,123,255,0.08)_46%,transparent_72%)]"
-            />
+          <div className="relative overflow-hidden rounded-2xl sm:rounded-[22px] bg-gradient-to-br from-[#071A3D] via-[#0B2350] to-[#0E2F6B] text-white border border-[#1E3A6E] shadow-[0_18px_40px_-18px_rgba(7,26,61,0.38)]">
 
-            {bannerImageUrl && bannerImageUrl.trim().length > 0 && (
-              <div className="relative z-10 w-full bg-[#F5F8FC] border-b border-slate-200/80">
-                <img
-                  src={bannerImageUrl.trim()}
-                  alt="Promotional Lab Discount Banner"
-                  referrerPolicy="no-referrer"
-                  loading="lazy"
-                  decoding="async"
-                  className="w-full h-auto max-h-[150px] sm:max-h-[220px] object-contain block mx-auto"
-                />
-              </div>
-            )}
+            {(() => {
+              const desktopSrc = bannerImageUrl?.trim() || '';
+              const mobileSrc = mobileBannerImageUrl?.trim() || desktopSrc;
+              if (!desktopSrc && !mobileSrc) return null;
+              const visibilityClass =
+                desktopSrc && mobileSrc
+                  ? ''
+                  : mobileSrc
+                  ? 'sm:hidden'
+                  : 'hidden sm:block';
+              return (
+                <div
+                  className={`relative z-10 w-full bg-[#F5F8FC] border-b border-slate-200/80 ${visibilityClass}`}
+                >
+                  {mobileSrc && (
+                    <img
+                      src={mobileSrc}
+                      alt="Promotional Lab Discount Banner"
+                      referrerPolicy="no-referrer"
+                      loading="lazy"
+                      decoding="async"
+                      className="sm:hidden w-full h-auto max-h-[150px] object-contain block mx-auto"
+                    />
+                  )}
+                  {desktopSrc && (
+                    <img
+                      src={desktopSrc}
+                      alt="Promotional Lab Discount Banner"
+                      referrerPolicy="no-referrer"
+                      loading="lazy"
+                      decoding="async"
+                      className="hidden sm:block w-full h-auto max-h-[220px] object-contain mx-auto"
+                    />
+                  )}
+                </div>
+              );
+            })()}
 
             <div className="relative z-10 p-3.5 sm:p-5 lg:p-6 grid grid-cols-1 lg:grid-cols-12 gap-3.5 sm:gap-5 lg:gap-6 items-center">
               {/* LEFT: Value Proposition, Compact Savings Estimator & 3-Step Track */}
               <div className="lg:col-span-6 space-y-2.5 sm:space-y-3.5">
                 <div className="space-y-1.5">
-                  <div className="inline-flex items-center gap-2 px-2.5 py-0.5 rounded-full bg-white/[0.08] border border-white/15 text-[10px] sm:text-[11px] font-mono font-bold uppercase tracking-[0.14em] text-[#7DD3FC]">
-                    <Ticket className="w-3 h-3 text-[#FDE047]" />
-                    <span>Exclusive First-Order Offer</span>
-                  </div>
-
-                  <h2 className="font-hero text-[20px] sm:text-2xl lg:text-[29px] font-extrabold text-white leading-[1.15] tracking-tight [text-wrap:balance]">
+                  <h2 className="font-hero text-[20px] sm:text-2xl lg:text-[28px] font-extrabold text-white leading-[1.15] tracking-tight [text-wrap:balance]">
                     Claim{' '}
                     <span className="inline-block bg-[#FDE047] text-[#071A3D] font-mono px-2 py-0.5 rounded-md -rotate-2 mx-0.5 shadow-sm tabular-nums">
                       {promoLabel} OFF
                     </span>{' '}
                     Your First Order
                   </h2>
-
-                  <p className="text-xs sm:text-[13.5px] text-slate-200 leading-snug max-w-md">
-                    Verify your account to unlock your single-use {promoLabel} discount at checkout.
-                  </p>
                 </div>
 
                 {/* Mobile Single-Row Collapsible Estimator Toggle */}
@@ -281,7 +284,7 @@ export const DiscountBanner: React.FC<DiscountBannerProps> = ({
                   <div className="flex items-center justify-between gap-2">
                     <div className="inline-flex items-center gap-1.5 text-[11.5px] font-semibold text-blue-100">
                       <Calculator className="w-3.5 h-3.5 text-[#38BDF8] shrink-0" />
-                      <span>Instant Savings Estimator</span>
+                      <span>Savings Estimator</span>
                     </div>
                     <div className="flex items-center gap-1 bg-white/[0.06] p-0.5 rounded-lg border border-white/10">
                       {SAMPLE_ORDER_PRESETS.map((preset) => (
@@ -340,61 +343,18 @@ export const DiscountBanner: React.FC<DiscountBannerProps> = ({
                     </div>
                   </div>
                 </div>
-
-                {/* Compact 3-Step Verification Progress */}
-                <div className="grid grid-cols-3 gap-1.5 sm:gap-2.5 pt-2 border-t border-white/10 text-[10.5px] sm:text-xs">
-                  {[
-                    { num: '01', label: 'Sign In', done: step1Done, active: !step1Done },
-                    {
-                      num: '02',
-                      label: 'Verify Gmail',
-                      done: step2Done,
-                      active: step1Done && !step2Done && !isOfferBlocked,
-                    },
-                    { num: '03', label: 'Apply Code', done: step3Done, active: false },
-                  ].map((s) => (
-                    <div key={s.num} className="flex items-center gap-1.5 min-w-0">
-                      <span
-                        className={`w-4 h-4 sm:w-5 sm:h-5 rounded-full flex items-center justify-center shrink-0 font-mono text-[9.5px] font-bold border transition-colors ${
-                          s.done
-                            ? 'bg-[#0F766E] border-[#2DD4BF] text-white'
-                            : s.active
-                            ? 'bg-[#087BFF]/25 border-[#00CFFF] text-[#00CFFF]'
-                            : 'bg-white/[0.05] border-white/15 text-slate-400'
-                        }`}
-                      >
-                        {s.done ? <Check className="w-2.5 h-2.5" strokeWidth={2.5} /> : s.num}
-                      </span>
-                      <span
-                        className={`truncate font-medium ${
-                          s.done
-                            ? 'text-[#2DD4BF]'
-                            : s.active
-                            ? 'text-white'
-                            : 'text-slate-400'
-                        }`}
-                      >
-                        {s.label}
-                      </span>
-                    </div>
-                  ))}
-                </div>
               </div>
 
               {/* RIGHT: Compact Unified Voucher Pass & Verification Panel */}
               <div className="lg:col-span-6">
-                <div className="relative rounded-xl sm:rounded-2xl bg-[#041028]/88 backdrop-blur-md border border-[#1E3A6E] overflow-hidden shadow-[0_14px_34px_-12px_rgba(3,10,24,0.65)]">
-                  <div
-                    aria-hidden="true"
-                    className="pointer-events-none absolute inset-y-0 left-0 w-24 bg-gradient-to-r from-transparent via-white/[0.04] to-transparent animate-holo-sweep"
-                  />
+                <div className="relative rounded-xl sm:rounded-2xl bg-[#041028]/90 border border-[#1E3A6E] overflow-hidden shadow-[0_14px_34px_-12px_rgba(3,10,24,0.65)]">
 
                   {/* Top Zone: Physical-Grade Pass Strip */}
                   <div className="relative z-10 px-3.5 py-2.5 sm:px-5 sm:py-3.5 border-b border-dashed border-white/15 flex items-center justify-between gap-2.5 bg-[#081C42]/90">
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5 font-mono text-[9.5px] sm:text-[10.5px] font-bold uppercase tracking-[0.14em] text-[#FDE047]">
                         <Ticket className="w-3 h-3 shrink-0" />
-                        <span className="truncate">Welcome Hardware Pass</span>
+                        <span className="truncate">Welcome Offer</span>
                       </div>
                       <div className="mt-0.5 flex items-baseline gap-1.5 flex-wrap">
                         <span className="font-hero text-lg sm:text-xl font-extrabold text-white tabular-nums tracking-tight">
@@ -598,7 +558,7 @@ export const DiscountBanner: React.FC<DiscountBannerProps> = ({
                               required
                               value={name}
                               onChange={(e) => setName(e.target.value)}
-                              placeholder="e.g. BUET Robotics Team"
+                              placeholder="Full name or club"
                               className="w-full h-10 px-3 rounded-lg bg-white text-[#071A3D] text-base sm:text-sm placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#00CFFF]"
                             />
                           </div>

@@ -1,5 +1,5 @@
 import React from 'react';
-import { Heart, History, ShoppingCart } from 'lucide-react';
+import { Heart, ShoppingCart } from 'lucide-react';
 import { isWatermarkedUrl } from '../data/brandMedia';
 import { t } from '../lib/i18n';
 import { playTapSound } from '../lib/sound';
@@ -16,7 +16,7 @@ interface RecentlyViewedStripProps {
   onAddToCart: (product: Product, quantity?: number) => AddToCartResult | void;
 }
 
-export const RecentlyViewedStrip: React.FC<RecentlyViewedStripProps> = ({
+export const RecentlyViewedStrip: React.FC<RecentlyViewedStripProps> = React.memo(({
   products,
   language = 'en',
   wishlistIds = [],
@@ -32,22 +32,10 @@ export const RecentlyViewedStrip: React.FC<RecentlyViewedStripProps> = ({
       className="bg-[#F3F7FC] min-[1500px]:bg-transparent"
     >
       <div className="relative z-20 pointer-events-auto w-full max-w-[1440px] mx-auto bg-white min-[1500px]:border-x min-[1500px]:border-slate-200/90 px-3 sm:px-6 lg:px-10 py-5 sm:py-12 border-t border-slate-200/80">
-        <Reveal className="flex items-end justify-between gap-4 pb-3 sm:pb-4 border-b border-slate-100 mb-4 sm:mb-6">
-          <div>
-            <div className="inline-flex items-center gap-2 mb-1">
-              <span className="h-[2px] w-4 bg-[#087BFF]" aria-hidden="true" />
-              <p className="font-mono text-[11px] font-bold tracking-[0.16em] uppercase text-[#087BFF] flex items-center gap-1.5">
-                <History className="w-3.5 h-3.5" />
-                <span>{t(language, 'section.recentlyViewedKicker')}</span>
-              </p>
-            </div>
-            <h2 className="font-hero text-xl sm:text-2xl font-extrabold tracking-[-0.02em] text-[#071A3D]">
-              {t(language, 'section.recentlyViewedTitle')}
-            </h2>
-          </div>
-          <span className="font-mono text-xs font-semibold text-[#64748B] tabular-nums">
-            {products.length} {products.length === 1 ? 'item' : 'items'}
-          </span>
+        <Reveal className="flex items-center justify-between gap-4 pb-3 border-b border-slate-100 mb-4">
+          <h2 className="font-hero text-lg sm:text-xl font-extrabold tracking-[-0.02em] text-[#071A3D]">
+            {t(language, 'section.recentlyViewedTitle')}
+          </h2>
         </Reveal>
 
         <div className="flex gap-3 sm:gap-4 overflow-x-auto pb-2 snap-x snap-mandatory no-scrollbar">
@@ -166,4 +154,6 @@ export const RecentlyViewedStrip: React.FC<RecentlyViewedStripProps> = ({
       </div>
     </section>
   );
-};
+});
+
+RecentlyViewedStrip.displayName = 'RecentlyViewedStrip';

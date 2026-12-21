@@ -196,7 +196,7 @@ export const WhatsAppButton: React.FC<WhatsAppButtonProps> = ({
                     type="button"
                     onClick={handleCopyPhone}
                     aria-label="Copy WhatsApp support number"
-                    className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-white/15 hover:bg-white/25 text-[10px] font-sans font-semibold text-white transition-colors shrink-0"
+                    className="motion-press inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-white/15 hover:bg-white/25 text-[10px] font-sans font-semibold text-white transition-colors shrink-0"
                   >
                     {copiedNumber ? (
                       <>
@@ -217,7 +217,7 @@ export const WhatsAppButton: React.FC<WhatsAppButtonProps> = ({
               type="button"
               onClick={closePanel}
               aria-label="Close WhatsApp support menu"
-              className="relative z-10 p-2 rounded-xl text-white/85 hover:text-white bg-white/10 hover:bg-white/20 active:scale-90 transition-all shrink-0"
+              className="motion-press relative z-10 p-2 rounded-xl text-white/85 hover:text-white bg-white/10 hover:bg-white/20 transition-all shrink-0"
             >
               <X className="w-4 h-4" />
             </button>
@@ -293,7 +293,7 @@ export const WhatsAppButton: React.FC<WhatsAppButtonProps> = ({
               <button
                 type="submit"
                 aria-label="Send message on WhatsApp"
-                className="h-10 px-3.5 rounded-xl bg-[#25D366] hover:bg-[#1EBE57] active:scale-95 text-white font-semibold text-xs inline-flex items-center justify-center gap-1.5 shadow-[0_6px_14px_-4px_rgba(37,211,102,0.5)] transition-all shrink-0"
+                className="motion-press h-10 px-3.5 rounded-xl bg-[#25D366] hover:bg-[#1EBE57] text-white font-semibold text-xs inline-flex items-center justify-center gap-1.5 shadow-[0_6px_14px_-4px_rgba(37,211,102,0.5)] transition-all shrink-0"
               >
                 <Send className="w-3.5 h-3.5" />
                 <span>Send</span>
@@ -335,7 +335,7 @@ export const WhatsAppButton: React.FC<WhatsAppButtonProps> = ({
           }}
           aria-expanded={open}
           aria-label="Open Robotera BD WhatsApp Support (+880 1624-987366)"
-          className={`group relative overflow-hidden inline-flex items-center justify-center md:justify-start md:gap-2.5 w-11 h-11 md:w-auto md:h-12 md:pl-3 md:pr-4 rounded-full md:rounded-2xl bg-gradient-to-br from-[#25D366] via-[#20BD5A] to-[#128C7E] hover:brightness-105 md:hover:-translate-y-0.5 active:scale-95 border border-white/30 md:border-[#4ADE80]/45 ring-1 ring-white/80 md:ring-0 text-white transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#25D366] focus-visible:ring-offset-2 ${
+          className={`motion-press group relative overflow-hidden inline-flex items-center justify-center md:justify-start md:gap-2.5 w-11 h-11 md:w-auto md:h-12 md:pl-3 md:pr-4 rounded-full md:rounded-2xl bg-gradient-to-br from-[#25D366] via-[#20BD5A] to-[#128C7E] hover:brightness-105 md:hover:-translate-y-0.5 border border-white/30 md:border-[#4ADE80]/45 ring-1 ring-white/80 md:ring-0 text-white transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#25D366] focus-visible:ring-offset-2 ${
             !open ? 'animate-whatsapp-bob animate-whatsapp-glow' : 'shadow-[0_10px_22px_-6px_rgba(18,140,126,0.45)]'
           }`}
         >

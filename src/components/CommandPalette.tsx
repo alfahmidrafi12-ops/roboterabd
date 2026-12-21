@@ -300,7 +300,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Jump to part, SKU, MCU filter (ESP32, LiDAR, Servo) or Maker Hub tool..."
+            placeholder="Search parts, SKU, or category..."
             aria-label="Search commands, hardware SKUs, or tools"
             className="flex-1 bg-transparent text-sm text-[#071A3D] placeholder:text-slate-400 focus:outline-none"
           />
@@ -309,7 +309,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
               type="button"
               onClick={() => setQuery('')}
               aria-label="Clear search"
-              className="p-1 text-slate-400 hover:text-[#071A3D] rounded-lg"
+              className="motion-press p-1 text-slate-400 hover:text-[#071A3D] rounded-lg"
             >
               <X className="w-4 h-4" />
             </button>
@@ -317,7 +317,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="hidden sm:inline-flex items-center px-2 py-0.5 rounded-md bg-white border border-slate-200 font-mono text-[10px] font-bold text-[#64748B] hover:text-[#071A3D]"
+            className="motion-press hidden sm:inline-flex items-center px-2 py-0.5 rounded-md bg-white border border-slate-200 font-mono text-[10px] font-bold text-[#64748B] hover:text-[#071A3D]"
           >
             ESC
           </button>
@@ -388,7 +388,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
                             onAddToCart(item.product!, 1);
                           }}
                           title="Add 1 to Cart"
-                          className="h-7 px-2.5 rounded-lg bg-[#071A3D] hover:bg-[#087BFF] text-white text-[11px] font-semibold inline-flex items-center gap-1 transition-colors"
+                          className="motion-press h-7 px-2.5 rounded-lg bg-[#071A3D] hover:bg-[#087BFF] text-white text-[11px] font-semibold inline-flex items-center gap-1 transition-colors"
                         >
                           <Plus className="w-3 h-3" />
                           <span>Cart</span>

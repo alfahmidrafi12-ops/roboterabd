@@ -258,7 +258,7 @@ export const DigitalGiftCard: React.FC<DigitalGiftCardProps> = ({
               <button
                 type="button"
                 onClick={() => onCopy(card.code)}
-                className="h-8 px-3 rounded-lg bg-[#087BFF] hover:bg-[#0669DB] border border-sky-300/35 text-white text-[11px] font-bold inline-flex items-center gap-1.5 shrink-0 transition-colors shadow-sm"
+                className="motion-press h-8 px-3 rounded-lg bg-[#087BFF] hover:bg-[#0669DB] border border-sky-300/35 text-white text-[11px] font-bold inline-flex items-center gap-1.5 shrink-0 transition-colors shadow-sm"
               >
                 {copied ? (
                   <Check className="w-3.5 h-3.5 text-[#2DD4BF] animate-icon-pop" />
@@ -285,10 +285,10 @@ export const DigitalGiftCard: React.FC<DigitalGiftCardProps> = ({
                 playTapSound();
                 onDownload(card);
               }}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-bold text-[11px] shrink-0 transition-all ${
+              className={`motion-press inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-bold text-[11px] shrink-0 transition-all ${
                 isRedeemed
                   ? 'bg-white border border-slate-300 text-slate-700 hover:bg-slate-50'
-                  : 'bg-white hover:bg-sky-50 text-[#071A3B] shadow-sm active:scale-[0.97]'
+                  : 'bg-white hover:bg-sky-50 text-[#071A3B] shadow-sm'
               }`}
             >
               <Download className="w-3.5 h-3.5 text-[#087BFF]" />

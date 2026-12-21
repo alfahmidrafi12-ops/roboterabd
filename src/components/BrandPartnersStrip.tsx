@@ -224,31 +224,23 @@ const HARDWARE_BRANDS: HardwareBrandItem[] = [
   },
 ];
 
-export const BrandPartnersStrip: React.FC<BrandPartnersStripProps> = ({ onSelectBrand }) => {
+export const BrandPartnersStrip: React.FC<BrandPartnersStripProps> = React.memo(({ onSelectBrand }) => {
   return (
     <section
       id="brands"
-      aria-label="Component Brands We Supply"
+      aria-label="Brands"
       className="cv-section bg-white min-[1500px]:bg-transparent"
     >
-      <div className="relative z-20 pointer-events-auto w-full max-w-[1440px] mx-auto bg-white min-[1500px]:border-x min-[1500px]:border-slate-200/90 border-t border-slate-200/80 px-3 md:px-6 lg:px-10 py-5 md:py-10">
+      <div className="relative z-20 pointer-events-auto w-full max-w-[1440px] mx-auto bg-white min-[1500px]:border-x min-[1500px]:border-slate-200/90 border-t border-slate-200/80 px-3 md:px-6 lg:px-10 py-5 md:py-9">
         <Reveal>
-          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2 mb-3 md:mb-6">
-            <div>
-              <p className="text-[11px] font-mono font-bold uppercase tracking-[0.16em] text-[#087BFF] mb-0 md:mb-1">
-                Authorized Component Lineup
-              </p>
-              <h2 className="hidden md:block font-hero text-lg sm:text-xl font-extrabold text-[#071A3D] tracking-tight [text-wrap:balance]">
-                Brands &amp; Silicon Manufacturers We Stock
-              </h2>
-            </div>
-            <p className="hidden md:block text-xs text-[#64748B]">
-              Click any brand to filter its modules in our catalog
-            </p>
+          <div className="flex items-center justify-between gap-2 mb-3 md:mb-5">
+            <h2 className="font-hero text-sm md:text-lg font-extrabold text-[#071A3D] tracking-tight">
+              Brands
+            </h2>
           </div>
 
-          <div className="flex overflow-x-auto no-scrollbar snap-x snap-mandatory gap-2 pb-1 md:pb-0 md:grid md:grid-cols-6 md:gap-3">
-            {HARDWARE_BRANDS.map((brand, idx) => (
+          <div className="flex overflow-x-auto no-scrollbar snap-x snap-mandatory gap-2 pb-1 md:pb-0 md:grid md:grid-cols-6 md:gap-2.5">
+            {HARDWARE_BRANDS.map((brand) => (
               <button
                 key={brand.id}
                 type="button"
@@ -256,30 +248,26 @@ export const BrandPartnersStrip: React.FC<BrandPartnersStripProps> = ({ onSelect
                   playTapSound();
                   onSelectBrand(brand.searchTerm);
                 }}
-                style={{ '--stagger-delay': `${Math.min(idx * 30, 240)}ms` } as React.CSSProperties}
-                className="animate-chip-bounce motion-press group relative shrink-0 snap-start w-[calc((100%-24px)/4)] min-w-[78px] md:w-auto md:min-w-0 md:shrink flex flex-col items-center justify-center text-center rounded-xl bg-[#F8FAFD] hover:bg-white border border-slate-200/85 hover:border-[#0866F5]/45 px-1.5 py-2.5 md:px-3 md:py-4 transition-[transform,border-color,background-color,box-shadow] duration-200 hover:-translate-y-0.5 hover:shadow-[0_10px_24px_-14px_rgba(7,26,61,0.18)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0866F5]"
+                className="motion-press group relative shrink-0 snap-start w-[calc((100%-24px)/4)] min-w-[78px] md:w-auto md:min-w-0 md:shrink flex flex-col items-center justify-center text-center rounded-xl bg-[#F8FAFD] hover:bg-white border border-slate-200/85 hover:border-[#0866F5]/45 px-1.5 py-2.5 md:px-3 md:py-3.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0866F5]"
               >
                 <span
                   aria-hidden="true"
-                  className="hidden md:inline-block absolute top-2 right-2 opacity-0 group-hover:opacity-100 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-all duration-200 text-[#0866F5]"
+                  className="hidden md:inline-block absolute top-2 right-2 opacity-0 group-hover:opacity-100 transition-opacity text-[#0866F5]"
                 >
                   <ArrowUpRight className="w-3 h-3" />
                 </span>
 
                 <div
-                  className="w-8 h-8 md:w-10 md:h-10 rounded-lg bg-white border border-slate-200/80 flex items-center justify-center text-[#1E293B] group-hover:text-[var(--brand-accent)] group-hover:border-slate-300 transition-colors mb-1.5 md:mb-2"
+                  className="w-8 h-8 md:w-9 md:h-9 rounded-lg bg-white border border-slate-200/80 flex items-center justify-center text-[#1E293B] group-hover:text-[var(--brand-accent)] transition-colors mb-1.5"
                   style={{ '--brand-accent': brand.accent } as React.CSSProperties}
                 >
-                  <span className="transition-transform duration-200 group-hover:scale-110 group-hover:-rotate-6 scale-90 md:scale-100">
+                  <span className="scale-90 md:scale-100">
                     {brand.renderMark()}
                   </span>
                 </div>
 
-                <span className="font-display text-[11px] md:text-[13px] font-bold text-[#071A3D] group-hover:text-[#0866F5] transition-colors leading-tight truncate max-w-full">
+                <span className="font-display text-[11px] md:text-[12.5px] font-bold text-[#071A3D] group-hover:text-[#0866F5] transition-colors leading-tight truncate max-w-full">
                   {brand.name}
-                </span>
-                <span className="hidden md:block text-[10.5px] text-[#64748B] mt-0.5 leading-tight truncate max-w-full">
-                  {brand.specialty}
                 </span>
               </button>
             ))}
@@ -288,4 +276,6 @@ export const BrandPartnersStrip: React.FC<BrandPartnersStripProps> = ({ onSelect
       </div>
     </section>
   );
-};
+});
+
+BrandPartnersStrip.displayName = 'BrandPartnersStrip';

@@ -66,7 +66,7 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'id', 'name', 'countLabel', 'artwork', 'imageUrl', 'bannerImageUrl',
-          'bannerSize', 'bannerFit', 'order', 'active', 'updatedAt'
+          'mobileBannerImageUrl', 'bannerSize', 'bannerFit', 'order', 'active', 'updatedAt'
         ])
         && isValidId(data.id)
         && data.id != 'all'
@@ -75,6 +75,7 @@ service cloud.firestore {
         && data.artwork is string && data.artwork.size() >= 1 && data.artwork.size() <= 40
         && (!('imageUrl' in data) || isValidImageUrl(data.imageUrl))
         && (!('bannerImageUrl' in data) || isValidImageUrl(data.bannerImageUrl))
+        && (!('mobileBannerImageUrl' in data) || isValidImageUrl(data.mobileBannerImageUrl))
         && (!('bannerSize' in data) || data.bannerSize in ['compact', 'medium', 'tall', 'natural'])
         && (!('bannerFit' in data) || data.bannerFit in ['auto', 'contain', 'cover'])
         && data.order is number && data.order >= 0 && data.order <= 1000
@@ -149,7 +150,7 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'id', 'kicker', 'title', 'subtitle', 'ctaLabel',
-          'targetCategory', 'linkUrl', 'theme', 'artwork', 'imageUrl', 'order', 'active', 'updatedAt'
+          'targetCategory', 'linkUrl', 'theme', 'artwork', 'imageUrl', 'mobileImageUrl', 'order', 'active', 'updatedAt'
         ])
         && isValidId(data.id)
         && data.kicker is string && data.kicker.size() >= 1 && data.kicker.size() <= 60
@@ -161,6 +162,7 @@ service cloud.firestore {
         && data.theme in ['navy', 'cobalt', 'slate', 'emerald']
         && data.artwork is string && data.artwork.size() >= 1 && data.artwork.size() <= 40
         && (!('imageUrl' in data) || isValidImageUrl(data.imageUrl))
+        && (!('mobileImageUrl' in data) || isValidImageUrl(data.mobileImageUrl))
         && data.order is number && data.order >= 0 && data.order <= 1000
         && data.active is bool
         && data.updatedAt == request.time;
@@ -180,7 +182,7 @@ service cloud.firestore {
           'id', 'heroImageUrl', 'heroKicker', 'heroTitle', 'heroSubtitle',
           'heroTagline', 'heroDispatchText', 'newsTickerEnabled', 'newsTickerItems',
           'promoLeftImageUrl', 'promoTopRightImageUrl', 'promoBottomRightImageUrl',
-          'discountBannerImageUrl', 'blogImages', 'updatedAt'
+          'discountBannerImageUrl', 'discountBannerMobileImageUrl', 'blogImages', 'updatedAt'
         ])
         && isValidId(data.id)
         && isValidImageUrl(data.heroImageUrl)
@@ -195,6 +197,7 @@ service cloud.firestore {
         && (!('promoTopRightImageUrl' in data) || isValidImageUrl(data.promoTopRightImageUrl))
         && (!('promoBottomRightImageUrl' in data) || isValidImageUrl(data.promoBottomRightImageUrl))
         && (!('discountBannerImageUrl' in data) || isValidImageUrl(data.discountBannerImageUrl))
+        && (!('discountBannerMobileImageUrl' in data) || isValidImageUrl(data.discountBannerMobileImageUrl))
         && (!('blogImages' in data) || isValidBlogImagesMap(data.blogImages))
         && data.updatedAt == request.time;
     }
@@ -435,7 +438,7 @@ service cloud.firestore {
         && incoming().id == existing().id
         && incoming().diff(existing()).affectedKeys().hasOnly([
           'name', 'countLabel', 'artwork', 'imageUrl', 'bannerImageUrl',
-          'bannerSize', 'bannerFit', 'order', 'active', 'updatedAt'
+          'mobileBannerImageUrl', 'bannerSize', 'bannerFit', 'order', 'active', 'updatedAt'
         ]);
       allow delete: if isAdmin() && isValidId(categoryId);
     }
@@ -501,7 +504,7 @@ service cloud.firestore {
         && incoming().id == existing().id
         && incoming().diff(existing()).affectedKeys().hasOnly([
           'kicker', 'title', 'subtitle', 'ctaLabel', 'targetCategory', 'linkUrl',
-          'theme', 'artwork', 'imageUrl', 'order', 'active', 'updatedAt'
+          'theme', 'artwork', 'imageUrl', 'mobileImageUrl', 'order', 'active', 'updatedAt'
         ]);
       allow delete: if isAdmin() && isValidId(bannerId);
     }
@@ -519,7 +522,7 @@ service cloud.firestore {
           'heroImageUrl', 'heroKicker', 'heroTitle', 'heroSubtitle',
           'heroTagline', 'heroDispatchText', 'newsTickerEnabled', 'newsTickerItems',
           'promoLeftImageUrl', 'promoTopRightImageUrl', 'promoBottomRightImageUrl',
-          'discountBannerImageUrl', 'blogImages', 'updatedAt'
+          'discountBannerImageUrl', 'discountBannerMobileImageUrl', 'blogImages', 'updatedAt'
         ]);
       allow delete: if isAdmin() && isValidId(settingId);
     }

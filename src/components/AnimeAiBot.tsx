@@ -42,11 +42,7 @@ const SCREEN_VISION_PREF_KEY = 'robotera_ai_screen_vision_v1';
 function isServerlessTransportCached(): boolean {
   if (typeof window === 'undefined') return false;
   try {
-    const hostKey = `${TRANSPORT_CACHE_KEY}_${window.location.host}`;
-    return (
-      sessionStorage.getItem(TRANSPORT_CACHE_KEY) === 'serverless' ||
-      localStorage.getItem(hostKey) === 'serverless'
-    );
+    return sessionStorage.getItem(TRANSPORT_CACHE_KEY) === 'serverless';
   } catch {
     return false;
   }
@@ -55,13 +51,10 @@ function isServerlessTransportCached(): boolean {
 function setServerlessTransportCached(isServerless: boolean): void {
   if (typeof window === 'undefined') return;
   try {
-    const hostKey = `${TRANSPORT_CACHE_KEY}_${window.location.host}`;
     if (isServerless) {
       sessionStorage.setItem(TRANSPORT_CACHE_KEY, 'serverless');
-      localStorage.setItem(hostKey, 'serverless');
     } else {
       sessionStorage.removeItem(TRANSPORT_CACHE_KEY);
-      localStorage.removeItem(hostKey);
     }
   } catch {
     // Ignore storage errors
@@ -71,10 +64,8 @@ function setServerlessTransportCached(isServerless: boolean): void {
 const ANIME_BOT_AVATAR_SRC = '/src/assets/images/anime_robotics_bot_1796983743671.jpg';
 
 const FLOATING_SPEECH_BUBBLES = [
+  'কথা বলুন বাংলায়',
   'কিছু খুঁজছেন?',
-  'বলুন, সাহায্য করছি!',
-  'রোবটেরা ভাই ✨',
-  'কথা বলুন বাংলায়!',
 ];
 
 const silentPcmFrameCache = new Map<string, string>();
@@ -347,6 +338,12 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
   const ttsStreamActiveRef = useRef(false);
   const lastAiSpeechEndAtRef = useRef(0);
   const lastSentScreenStructKeyRef = useRef('');
+  const lastSentCatalogDigestRef = useRef('');
+  const lastSentCartDigestRef = useRef('');
+  const wsPcmBufferRef = useRef<Float32Array[]>([]);
+  const wsPcmBufferSamplesRef = useRef(0);
+  const wsPreRollRef = useRef<Float32Array[]>([]);
+  const wsSpeechOpenRef = useRef(false);
   const speechActiveRef = useRef(false);
   const lastVoiceDetectedAtRef = useRef(0);
   const wsLastVoiceAtRef = useRef(0);
@@ -433,34 +430,42 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
     };
   }, [isOpen]);
 
-  // Sync catalog + current product + public store info with active Live session
+  // Sync catalog + current product + public store info with active Live session only on real changes
   useEffect(() => {
     const ws = wsRef.current;
-    if (isOpen && ws && ws.readyState === WebSocket.OPEN) {
-      ws.send(
-        JSON.stringify({
-          type: 'catalog',
-          catalog: buildLiveCatalogPayload(products),
-          activeProductId: activeProductId || '',
-          cartSummary: cartSummaryRef.current,
-          storeInfo: storeInfoRef.current,
-          screenContext: screenContextRef.current,
-        })
-      );
-    }
+    if (!isOpen || !ws || ws.readyState !== WebSocket.OPEN) return;
+    const digest = `${activeProductId || ''}|${storeInfo?.appliedCoupon || ''}|${products.length}|${products
+      .map((p) => `${p.id}:${p.price}:${p.stock}`)
+      .join(',')}`;
+    if (digest === lastSentCatalogDigestRef.current) return;
+    lastSentCatalogDigestRef.current = digest;
+    ws.send(
+      JSON.stringify({
+        type: 'catalog',
+        catalog: buildLiveCatalogPayload(products),
+        activeProductId: activeProductId || '',
+        cartSummary: cartSummaryRef.current,
+        storeInfo: storeInfoRef.current,
+        screenContext: screenContextRef.current,
+      })
+    );
   }, [isOpen, products, activeProductId, storeInfo]);
 
-  // Sync live cart state when items or auth update
+  // Sync live cart state only when items/subtotal/auth genuinely change
   useEffect(() => {
     const ws = wsRef.current;
-    if (isOpen && cartSummary && ws && ws.readyState === WebSocket.OPEN) {
-      ws.send(
-        JSON.stringify({
-          type: 'cart_sync',
-          cartSummary,
-        })
-      );
-    }
+    if (!isOpen || !cartSummary || !ws || ws.readyState !== WebSocket.OPEN) return;
+    const digest = `${cartSummary.itemCount}:${cartSummary.subtotal}:${cartSummary.userSignedIn}:${cartSummary.items
+      .map((i) => `${i.name}x${i.quantity}`)
+      .join(',')}`;
+    if (digest === lastSentCartDigestRef.current) return;
+    lastSentCartDigestRef.current = digest;
+    ws.send(
+      JSON.stringify({
+        type: 'cart_sync',
+        cartSummary,
+      })
+    );
   }, [isOpen, cartSummary]);
 
   const screenStructuralKey = useMemo(() => {
@@ -825,7 +830,10 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
       if (typeof expectedNonce === 'number' && sessionNonceRef.current !== expectedNonce) return;
       try {
         if (ctx.state === 'suspended') {
-          await ctx.resume().catch(() => {});
+          await Promise.race([
+            ctx.resume().catch(() => {}),
+            new Promise<void>((resolve) => window.setTimeout(resolve, 150)),
+          ]);
         }
         const float32 = decode24kPcmBase64ToFloat32(base64Pcm);
         if (float32.length === 0) return;
@@ -1015,7 +1023,7 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
     }
 
     const source = inputCtx.createMediaStreamSource(micStream);
-    const processor = inputCtx.createScriptProcessor(1024, 1, 1);
+    const processor = inputCtx.createScriptProcessor(2048, 1, 1);
     const silentGain = inputCtx.createGain();
     silentGain.gain.value = 0;
 
@@ -1026,10 +1034,16 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
     pcmPreRollRef.current = [];
     pcmRecordedRef.current = [];
     pcmRecordedSamplesRef.current = 0;
+    wsPcmBufferRef.current = [];
+    wsPcmBufferSamplesRef.current = 0;
+    wsPreRollRef.current = [];
+    wsSpeechOpenRef.current = false;
+    noiseFloorRef.current = 0.002;
     bargeInHitsRef.current = 0;
-    const preRollMaxFrames = Math.max(4, Math.ceil((inputCtx.sampleRate * 0.25) / 1024));
-    const maxHttpSamples = Math.max(Math.floor(inputCtx.sampleRate * 5), 16000 * 5);
-    const minHttpSamples = Math.max(Math.floor(inputCtx.sampleRate * 0.16), 2560);
+    const preRollMaxFrames = Math.max(3, Math.ceil((inputCtx.sampleRate * 0.3) / 2048));
+    const wsChunkSamples = Math.max(1600, Math.round(inputCtx.sampleRate * 0.1));
+    const maxHttpSamples = Math.max(Math.floor(inputCtx.sampleRate * 8), 16000 * 8);
+    const minHttpSamples = Math.max(Math.floor(inputCtx.sampleRate * 0.25), 4000);
 
     processor.onaudioprocess = (e) => {
       if (sessionNonceRef.current !== targetNonce) return;
@@ -1040,6 +1054,10 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
         pcmPreRollRef.current = [];
         pcmRecordedRef.current = [];
         pcmRecordedSamplesRef.current = 0;
+        wsPcmBufferRef.current = [];
+        wsPcmBufferSamplesRef.current = 0;
+        wsPreRollRef.current = [];
+        wsSpeechOpenRef.current = false;
         utterancePeakRmsRef.current = 0;
         speechActiveRef.current = false;
         bargeInHitsRef.current = 0;
@@ -1059,8 +1077,8 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
         sumSq += samples[i] * samples[i];
       }
       const rms = Math.sqrt(sumSq / Math.max(1, samples.length / 4));
-      const scale = 1 + Math.min(0.45, rms * 3.1);
-      const opacity = Math.min(0.85, 0.2 + rms * 2.6);
+      const scale = 1 + Math.min(0.42, rms * 3.0);
+      const opacity = Math.min(0.82, 0.2 + rms * 2.5);
       if (micPulseRingRef.current) {
         micPulseRingRef.current.style.transform = `scale(${scale.toFixed(3)})`;
         micPulseRingRef.current.style.opacity = opacity.toFixed(2);
@@ -1083,9 +1101,9 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
           if (pcmPreRollRef.current.length > preRollMaxFrames) {
             pcmPreRollRef.current.shift();
           }
-          if (!aiBusySpeaking && rms < Math.max(0.032, noiseFloorRef.current * 2.4)) {
+          if (!aiBusySpeaking && rms < 0.008) {
             noiseFloorRef.current = Math.min(
-              0.024,
+              0.006,
               Math.max(0.001, noiseFloorRef.current * 0.94 + rms * 0.06)
             );
           }
@@ -1097,7 +1115,7 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
 
         // Protect against speaker bleed during TTS/post-speech echo window, while allowing responsive barge-in
         if (aiBusySpeaking) {
-          const bargeThreshold = Math.max(0.024, noiseFloorRef.current * 3.8);
+          const bargeThreshold = Math.max(0.022, noiseFloorRef.current * 4.0);
           if (rms > bargeThreshold) {
             bargeInHitsRef.current += 1;
             if (bargeInHitsRef.current >= 2) {
@@ -1123,8 +1141,8 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
         bargeInHitsRef.current = 0;
 
         const speechStartThreshold = Math.max(
-          0.0045,
-          Math.min(0.032, noiseFloorRef.current * 2.0 + 0.0015)
+          0.0042,
+          Math.min(0.012, noiseFloorRef.current * 1.9 + 0.0018)
         );
 
         if (!speechActiveRef.current) {
@@ -1151,11 +1169,11 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
         }
 
         const speechContinueThreshold = Math.min(
-          0.028,
+          0.016,
           Math.max(
-            0.0035,
+            0.0032,
             noiseFloorRef.current * 1.45 + 0.001,
-            utterancePeakRmsRef.current * 0.24
+            utterancePeakRmsRef.current * 0.2
           )
         );
 
@@ -1166,7 +1184,7 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
         const silenceElapsed = now - lastVoiceDetectedAtRef.current;
         const speechElapsed = now - speechStartAtRef.current;
 
-        if (silenceElapsed > 330 || speechElapsed > 5000 || pcmRecordedSamplesRef.current >= maxHttpSamples) {
+        if (silenceElapsed > 550 || speechElapsed > 8000 || pcmRecordedSamplesRef.current >= maxHttpSamples) {
           speechActiveRef.current = false;
           utterancePeakRmsRef.current = 0;
           const captured = pcmRecordedRef.current.splice(0);
@@ -1187,29 +1205,81 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
       const activeWs = wsRef.current;
       if (activeWs && activeWs.readyState === WebSocket.OPEN) {
         const now = Date.now();
-        if (!aiSpeakingRef.current && rms < Math.max(0.025, noiseFloorRef.current * 2.2)) {
+        const frameCopy = new Float32Array(samples);
+        const echoProtected =
+          now < greetHoldUntilRef.current || (aiSpeakingRef.current && rms < 0.018);
+
+        // Adapt idle noise floor only on true background quiet so soft Bengali speech never raises the gate
+        if (!aiSpeakingRef.current && !wsSpeechOpenRef.current && rms < 0.007) {
           noiseFloorRef.current = Math.min(
-            0.02,
-            Math.max(0.001, noiseFloorRef.current * 0.94 + rms * 0.06)
+            0.0045,
+            Math.max(0.0008, noiseFloorRef.current * 0.94 + rms * 0.06)
           );
         }
-        const wsSpeechThreshold = Math.max(0.0042, Math.min(0.028, noiseFloorRef.current * 1.85 + 0.0012));
-        if (rms > wsSpeechThreshold) {
+
+        const wsSpeechThreshold = Math.max(
+          0.0038,
+          Math.min(0.0085, noiseFloorRef.current * 1.85 + 0.0014)
+        );
+
+        if (!echoProtected && rms > wsSpeechThreshold) {
           wsLastVoiceAtRef.current = now;
+          if (!wsSpeechOpenRef.current) {
+            wsSpeechOpenRef.current = true;
+            // Flush pre-roll frames so leading consonants are never clipped
+            const preRollFrames = wsPreRollRef.current.splice(0);
+            for (const pf of preRollFrames) {
+              wsPcmBufferRef.current.push(pf);
+              wsPcmBufferSamplesRef.current += pf.length;
+            }
+          }
         }
-        const idleSilent = now - wsLastVoiceAtRef.current > 320;
-        // Stream pure zero-PCM when user is silent so fan/room noise never delays Live API END_OF_SPEECH detection
-        if (now < greetHoldUntilRef.current || (aiSpeakingRef.current && rms < 0.012) || idleSilent) {
-          activeWs.send(
-            JSON.stringify({
-              type: 'audio',
-              data: getSilent16kPcmBase64(samples.length, inputCtx.sampleRate),
-            })
-          );
-          return;
+
+        const inHangover = now - wsLastVoiceAtRef.current <= 850;
+        if (wsSpeechOpenRef.current && (echoProtected || !inHangover)) {
+          wsSpeechOpenRef.current = false;
         }
-        const base64Audio = downsampleFloat32To16kPcmBase64(samples, inputCtx.sampleRate);
-        activeWs.send(JSON.stringify({ type: 'audio', data: base64Audio }));
+
+        if (!wsSpeechOpenRef.current) {
+          wsPreRollRef.current.push(frameCopy);
+          if (wsPreRollRef.current.length > preRollMaxFrames) {
+            wsPreRollRef.current.shift();
+          }
+        }
+
+        // Accumulate into ~100ms chunks to reduce WS JSON overhead and feed smoother audio to Live VAD
+        const liveFrame = wsSpeechOpenRef.current && !echoProtected ? frameCopy : null;
+        wsPcmBufferRef.current.push(liveFrame || new Float32Array(samples.length));
+        wsPcmBufferSamplesRef.current += samples.length;
+
+        if (wsPcmBufferSamplesRef.current >= wsChunkSamples) {
+          const totalLen = wsPcmBufferSamplesRef.current;
+          const chunks = wsPcmBufferRef.current.splice(0);
+          wsPcmBufferSamplesRef.current = 0;
+
+          if (!wsSpeechOpenRef.current && !chunks.some((c) => {
+            for (let i = 0; i < c.length; i += 8) {
+              if (c[i] !== 0) return true;
+            }
+            return false;
+          })) {
+            activeWs.send(
+              JSON.stringify({
+                type: 'audio',
+                data: getSilent16kPcmBase64(totalLen, inputCtx.sampleRate),
+              })
+            );
+          } else {
+            const merged = new Float32Array(totalLen);
+            let offset = 0;
+            for (const c of chunks) {
+              merged.set(c, offset);
+              offset += c.length;
+            }
+            const base64Audio = downsampleFloat32To16kPcmBase64(merged, inputCtx.sampleRate);
+            activeWs.send(JSON.stringify({ type: 'audio', data: base64Audio }));
+          }
+        }
       }
     };
 
@@ -1467,13 +1537,13 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
         skipTts: speakerMutedRef.current,
         signal: controller.signal,
         onReply: (reply) => {
+          if (!reply.emptyAudio && !speakerMutedRef.current && (reply.spokenBangla || reply.replyBangla)) {
+            ttsStreamActiveRef.current = true;
+          }
           commitReply(reply);
           const preview = (reply.replyBangla || reply.spokenBangla || '').trim();
           if (!reply.emptyAudio && preview) {
             showFallbackReply(preview);
-          }
-          if (!reply.emptyAudio && !speakerMutedRef.current && (reply.spokenBangla || reply.replyBangla)) {
-            ttsStreamActiveRef.current = true;
           }
         },
         onPcmChunk: (pcmB64) => {
@@ -1714,21 +1784,50 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
 
     const firstConnectTimer = window.setTimeout(() => {
       handoffToHttp(false);
-    }, 3500);
+    }, 5000);
 
     ws.onopen = () => {
       if (sessionNonceRef.current !== myNonce || handedOffToHttp) {
         ws.close();
         return;
       }
+      const initialProducts = productsRef.current;
+      const initialCart = cartSummaryRef.current;
+      const initialScreen = screenContextRef.current;
+      lastSentCatalogDigestRef.current = `${activeProductIdRef.current || ''}|${
+        storeInfoRef.current?.appliedCoupon || ''
+      }|${initialProducts.length}|${initialProducts
+        .map((p) => `${p.id}:${p.price}:${p.stock}`)
+        .join(',')}`;
+      lastSentCartDigestRef.current = initialCart
+        ? `${initialCart.itemCount}:${initialCart.subtotal}:${initialCart.userSignedIn}:${initialCart.items
+            .map((i) => `${i.name}x${i.quantity}`)
+            .join(',')}`
+        : '';
+      lastSentScreenStructKeyRef.current = initialScreen
+        ? [
+            initialScreen.restricted ? '1' : '0',
+            initialScreen.activePage,
+            initialScreen.activeCategory,
+            initialScreen.searchQuery,
+            initialScreen.sortBy,
+            initialScreen.availabilityFilter,
+            initialScreen.discoveryTab,
+            initialScreen.openModal,
+            initialScreen.selectedProduct?.id || '',
+            initialScreen.activeGuideTitle || '',
+            initialScreen.appliedCoupon || '',
+            initialScreen.cartCount,
+          ].join('|')
+        : '';
       ws.send(
         JSON.stringify({
           type: 'init',
-          catalog: buildLiveCatalogPayload(productsRef.current),
+          catalog: buildLiveCatalogPayload(initialProducts),
           activeProductId: activeProductIdRef.current || '',
-          cartSummary: cartSummaryRef.current,
+          cartSummary: initialCart,
           storeInfo: storeInfoRef.current,
-          screenContext: screenContextRef.current,
+          screenContext: initialScreen,
         })
       );
     };
@@ -2343,9 +2442,7 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
                 <span
                   ref={micPulseRingRef}
                   className={`pointer-events-none absolute -inset-1 rounded-full border-2 transition-transform duration-75 ${
-                    aiSpeaking
-                      ? 'border-emerald-400 animate-ping'
-                      : 'border-[#38BDF8]'
+                    aiSpeaking ? 'border-emerald-400' : 'border-[#38BDF8]'
                   }`}
                   style={{ opacity: aiSpeaking ? 0.55 : 0.2 }}
                 />
@@ -2358,12 +2455,9 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
                 >
                   {renderAvatar('w-10 h-10 bg-[#071A3D]')}
                 </div>
-                {connState === 'live' && micStatus === 'active' && !micMuted && (
-                  <span className="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full bg-emerald-400 border-2 border-[#071A3D]" />
-                )}
               </div>
 
-              {/* Pure Animated Voice Wave Equalizer (Zero text log) */}
+              {/* Pure Animated Voice Wave Equalizer */}
               <div className="flex-1 min-w-0 flex items-center justify-center gap-1 h-8 px-1">
                 {VOICE_BAR_DELAYS.map((delay, idx) => {
                   const activeAnim =
@@ -2389,9 +2483,7 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
                       style={{ animationDelay: delay }}
                       className={`w-1.5 rounded-full transition-all duration-150 ${barHeight} ${
                         aiSpeaking
-                          ? 'bg-emerald-400 animate-bounce'
-                          : searchingUi || connState === 'connecting'
-                          ? 'bg-[#38BDF8] animate-pulse'
+                          ? 'bg-emerald-400 animate-pulse'
                           : activeAnim
                           ? 'bg-[#38BDF8] animate-pulse'
                           : 'bg-slate-600'

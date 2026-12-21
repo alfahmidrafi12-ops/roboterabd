@@ -44,7 +44,7 @@ interface ScrollingBannerSectionProps {
 
 const AUTO_INTERVAL_MS = 3800;
 
-export const ScrollingBannerSection: React.FC<ScrollingBannerSectionProps> = ({
+export const ScrollingBannerSection: React.FC<ScrollingBannerSectionProps> = React.memo(({
   banners,
   promoCodes = DEFAULT_PROMO_CODES,
   products = [],
@@ -131,8 +131,14 @@ export const ScrollingBannerSection: React.FC<ScrollingBannerSectionProps> = ({
 
   const activeBanner = activeBanners[activeIndex] ?? activeBanners[0];
   const resolvedLink = activeBanner ? resolveBannerLink(activeBanner.linkUrl) : null;
-  const activeCustomImg = activeBanner?.imageUrl?.trim();
-  const hasCustomImg = Boolean(activeCustomImg && isSafeImageUrl(activeCustomImg));
+  const desktopCustomImg = activeBanner?.imageUrl?.trim() || '';
+  const hasDesktopCustomImg = Boolean(desktopCustomImg && isSafeImageUrl(desktopCustomImg));
+  const mobileCustomCandidate = activeBanner?.mobileImageUrl?.trim() || '';
+  const hasDedicatedMobileImg = Boolean(
+    mobileCustomCandidate && isSafeImageUrl(mobileCustomCandidate)
+  );
+  const mobileCustomImg = hasDedicatedMobileImg ? mobileCustomCandidate : desktopCustomImg;
+  const hasMobileCustomImg = hasDedicatedMobileImg || hasDesktopCustomImg;
 
   const currentPromo = activePromos[offerIdx % activePromos.length] ?? activePromos[0];
   const promoBadgeText =
@@ -205,7 +211,7 @@ export const ScrollingBannerSection: React.FC<ScrollingBannerSectionProps> = ({
                 {promoHeadline}
               </p>
               <p className="text-[10.5px] font-medium text-[#475569] truncate leading-tight">
-                Spin to unlock secret discount
+                Spin &amp; win discount
               </p>
             </div>
           </div>
@@ -228,49 +234,49 @@ export const ScrollingBannerSection: React.FC<ScrollingBannerSectionProps> = ({
             onTouchStart={handleTouchStart}
             onTouchEnd={handleTouchEnd}
             className={`relative w-full rounded-2xl overflow-hidden border border-[#1E3A6E]/55 shadow-[0_12px_28px_-14px_rgba(7,26,61,0.45)] ${
-              hasCustomImg
-                ? 'bg-[#061329]'
-                : 'min-h-[154px] bg-gradient-to-r from-[#061329] via-[#0B2249] to-[#123269]'
+              hasMobileCustomImg
+                ? 'h-[190px] sm:h-[236px] bg-[#061329]'
+                : 'min-h-[190px] sm:min-h-[236px] bg-gradient-to-r from-[#061329] via-[#0B2249] to-[#123269]'
             }`}
           >
-            {hasCustomImg ? (
+            {hasMobileCustomImg ? (
               <button
                 type="button"
                 onClick={handleBannerActivate}
                 aria-label={`${activeBanner.title} — ${activeBanner.ctaLabel}`}
-                className="relative z-10 block w-full focus:outline-none"
+                className="relative z-10 block w-full h-full focus:outline-none"
               >
                 <SmartBannerImage
                   imgKey={`mob-ban-full-${cycleKey}-${activeBanner.id}`}
-                  src={activeCustomImg!}
+                  src={mobileCustomImg}
                   alt={activeBanner.title || 'Featured Robotics Campaign'}
-                  mode="responsive"
+                  mode="fixed"
                 />
               </button>
             ) : (
               <>
                 <div
                   aria-hidden="true"
-                  className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_82%_32%,rgba(56,189,248,0.2),transparent_58%)]"
+                  className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_82%_32%,rgba(56,189,248,0.22),transparent_60%)]"
                 />
                 <button
                   type="button"
                   onClick={handleBannerActivate}
                   aria-label={`${activeBanner.title} — ${activeBanner.ctaLabel}`}
-                  className="relative z-10 w-full min-h-[154px] px-4 py-3.5 flex items-center justify-between gap-2.5 text-left focus:outline-none"
+                  className="relative z-10 w-full min-h-[190px] sm:min-h-[236px] px-4 py-4 flex items-center justify-between gap-3 text-left focus:outline-none"
                 >
                   <div
                     key={`mob-ban-txt-${cycleKey}-${activeBanner.id}`}
                     className="animate-fade-in min-w-0 flex-1 pr-1"
                   >
-                    <p className="font-mono text-[9.5px] font-bold uppercase tracking-[0.14em] text-[#38BDF8] truncate mb-0.5">
+                    <p className="font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-[#38BDF8] truncate mb-1">
                       {activeBanner.kicker}
                     </p>
-                    <h3 className="font-hero text-[16px] font-extrabold text-white leading-[1.2] line-clamp-2">
+                    <h3 className="font-hero text-[18px] sm:text-[21px] font-extrabold text-white leading-[1.2] line-clamp-2">
                       {activeBanner.title}
                     </h3>
                     {activeBanner.subtitle && (
-                      <p className="mt-1 text-[11px] text-slate-300/90 leading-snug line-clamp-2">
+                      <p className="mt-1.5 text-[12px] text-slate-300/90 leading-snug line-clamp-2">
                         {activeBanner.subtitle}
                       </p>
                     )}
@@ -278,7 +284,7 @@ export const ScrollingBannerSection: React.FC<ScrollingBannerSectionProps> = ({
 
                   <div
                     key={`mob-ban-img-${cycleKey}-${activeBanner.id}`}
-                    className="animate-fade-in w-[108px] h-[96px] shrink-0 flex items-center justify-center"
+                    className="animate-fade-in w-[124px] h-[120px] sm:w-[152px] sm:h-[144px] shrink-0 flex items-center justify-center"
                   >
                     <HardwareArtwork
                       kind={activeBanner.artwork}
@@ -311,7 +317,7 @@ export const ScrollingBannerSection: React.FC<ScrollingBannerSectionProps> = ({
               <strong className="font-hero font-extrabold">{promoHeadline}</strong>
               <span className="mx-2 text-amber-400">·</span>
               <span className="text-xs font-medium text-[#334155]">
-                Spin the wheel to reveal a single-use account discount
+                Unlock a single-use discount
               </span>
             </p>
           </div>
@@ -341,7 +347,7 @@ export const ScrollingBannerSection: React.FC<ScrollingBannerSectionProps> = ({
               sideDealProducts.length > 0 ? 'col-span-8 xl:col-span-9' : 'col-span-12'
             } group relative h-full rounded-2xl overflow-hidden border border-[#1E3A6E]/55 bg-gradient-to-br from-[#061329] via-[#0B2249] to-[#123269] shadow-[0_14px_34px_-16px_rgba(7,26,61,0.42)] flex`}
           >
-            {activeBanner && hasCustomImg ? (
+            {activeBanner && hasDesktopCustomImg ? (
               <button
                 type="button"
                 onClick={handleBannerActivate}
@@ -350,7 +356,7 @@ export const ScrollingBannerSection: React.FC<ScrollingBannerSectionProps> = ({
               >
                 <SmartBannerImage
                   imgKey={`desk-ban-full-${cycleKey}-${activeBanner.id}`}
-                  src={activeCustomImg!}
+                  src={desktopCustomImg}
                   alt={activeBanner.title || 'Featured Robotics Campaign'}
                   mode="fixed"
                 />
@@ -515,4 +521,6 @@ export const ScrollingBannerSection: React.FC<ScrollingBannerSectionProps> = ({
       </div>
     </section>
   );
-};
+});
+
+ScrollingBannerSection.displayName = 'ScrollingBannerSection';

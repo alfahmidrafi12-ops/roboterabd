@@ -1317,6 +1317,7 @@ export async function saveCategory(category: CategoryItem): Promise<void> {
       artwork: category.artwork,
       imageUrl: sanitizeSafeImageUrl(category.imageUrl),
       bannerImageUrl: sanitizeSafeImageUrl(category.bannerImageUrl),
+      mobileBannerImageUrl: sanitizeSafeImageUrl(category.mobileBannerImageUrl),
       bannerSize:
         category.bannerSize && allowedBannerSizes.has(category.bannerSize)
           ? category.bannerSize
@@ -1380,6 +1381,7 @@ export async function saveSiteSettings(settings: SiteImagesConfig): Promise<void
       promoTopRightImageUrl: sanitizeSafeImageUrl(settings.promoTopRightImageUrl),
       promoBottomRightImageUrl: sanitizeSafeImageUrl(settings.promoBottomRightImageUrl),
       discountBannerImageUrl: sanitizeSafeImageUrl(settings.discountBannerImageUrl),
+      discountBannerMobileImageUrl: sanitizeSafeImageUrl(settings.discountBannerMobileImageUrl),
       blogImages: cleanedBlogImages && Object.keys(cleanedBlogImages).length > 0 ? cleanedBlogImages : undefined,
       updatedAt: serverTimestamp(),
     });
@@ -1514,6 +1516,7 @@ export async function saveBanner(banner: BannerItem): Promise<void> {
       targetCategory: (banner.targetCategory || 'all').slice(0, 64),
       linkUrl: cleanLinkUrl,
       imageUrl: sanitizeSafeImageUrl(banner.imageUrl),
+      mobileImageUrl: sanitizeSafeImageUrl(banner.mobileImageUrl),
       order: clampNum(Number(banner.order) || 1, 0, 1000),
       updatedAt: serverTimestamp(),
     });

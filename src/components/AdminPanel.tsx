@@ -131,6 +131,7 @@ import {
 } from '../types/store';
 import { formatAuthErrorMessage } from './AuthModal';
 import { HardwareArtwork } from './HardwareArtwork';
+import { BannerFramePreview } from './BannerFramePreview';
 import { ImageSourceField } from './ImageSourceField';
 
 interface AdminPanelProps {
@@ -889,6 +890,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       artwork: 'none',
       imageUrl: undefined,
       bannerImageUrl: undefined,
+      mobileBannerImageUrl: undefined,
       bannerSize: 'medium',
       bannerFit: 'auto',
       order: categories.length + 1,
@@ -923,6 +925,9 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
         imageUrl: editingCategory.imageUrl?.trim() ? editingCategory.imageUrl.trim() : undefined,
         bannerImageUrl: editingCategory.bannerImageUrl?.trim()
           ? editingCategory.bannerImageUrl.trim()
+          : undefined,
+        mobileBannerImageUrl: editingCategory.mobileBannerImageUrl?.trim()
+          ? editingCategory.mobileBannerImageUrl.trim()
           : undefined,
         bannerSize: editingCategory.bannerSize ?? 'medium',
         bannerFit: editingCategory.bannerFit ?? 'auto',
@@ -1165,6 +1170,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       linkUrl: '',
       theme: 'navy',
       artwork: 'lidar',
+      imageUrl: undefined,
+      mobileImageUrl: undefined,
       order: banners.length + 1,
       active: true,
     });
@@ -1204,6 +1211,10 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
         ...editingBanner,
         id: sanitizedId,
         linkUrl: normalizedLink,
+        imageUrl: editingBanner.imageUrl?.trim() ? editingBanner.imageUrl.trim() : undefined,
+        mobileImageUrl: editingBanner.mobileImageUrl?.trim()
+          ? editingBanner.mobileImageUrl.trim()
+          : undefined,
         order: Number(editingBanner.order) || 1,
       });
       setEditingBanner(null);
@@ -1612,7 +1623,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       'IP Address',
       'IP Type',
       'Accuracy Mode',
-      'User Location (GPS Elaka)',
+      'User Location (GPS Area)',
       'GPS Accuracy (m)',
       'User Latitude',
       'User Longitude',
@@ -2337,10 +2348,10 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-200">
                     <div>
                       <h3 className="font-display text-lg font-bold text-[#06142E]">
-                        Store &amp; Live Visitor Telemetry Dashboard
+                        Store &amp; Visitor Analytics Dashboard
                       </h3>
                       <p className="text-xs text-slate-500 mt-0.5">
-                        Real-time visitor IP addresses, Elaka/area detection, platform split (Web &amp; PWA App), and store order health.
+                        Visitor IP addresses, area detection, Web &amp; PWA platform split, and order health.
                       </p>
                     </div>
                     <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -2441,7 +2452,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     </div>
 
                     <div className="bg-[#F6F8FB] border border-slate-200 rounded-xl p-3.5">
-                      <p className="text-[11px] font-medium text-slate-500">Top Area (Elaka)</p>
+                      <p className="text-[11px] font-medium text-slate-500">Top Area</p>
                       <p
                         className="font-display text-sm font-bold text-[#06142E] mt-1.5 truncate"
                         title={topAreaEntry.label}
@@ -2469,7 +2480,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     <div className="lg:col-span-7 border border-slate-200 rounded-xl bg-white p-4 sm:p-5">
                       <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-100">
                         <h4 className="font-display text-sm font-bold text-[#06142E]">
-                          Top Visitor Areas (Elaka &amp; Cities)
+                          Top Visitor Areas &amp; Cities
                         </h4>
                         <span className="text-[11px] font-mono text-slate-500 tabular-nums">
                           {areaBreakdown.length} active zones
@@ -2586,7 +2597,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     {dedupedVisitorLogs.length === 0 ? (
                       <div className="p-8 text-center space-y-3">
                         <p className="text-xs text-slate-500">
-                          No visitor IP telemetry recorded yet. Click below to capture your current visit or browse the storefront.
+                          No visitor sessions recorded yet. Click below to log your current visit.
                         </p>
                         <button
                           type="button"
@@ -2595,7 +2606,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                           className="h-9 px-4 rounded-lg bg-[#0057E7] hover:bg-[#0044BB] disabled:opacity-60 text-white text-xs font-semibold inline-flex items-center gap-1.5"
                         >
                           <Activity className="w-3.5 h-3.5" />
-                          <span>{capturingVisit ? 'Capturing Live Visit...' : 'Log My Live IP & Elaka Now'}</span>
+                          <span>{capturingVisit ? 'Capturing Live Visit...' : 'Log My Live Visit'}</span>
                         </button>
                       </div>
                     ) : (
@@ -3173,10 +3184,10 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                       </p>
                       <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-mono">
                         <span className="px-2 py-0.5 rounded bg-[#EFF6FF] border border-blue-200 text-[#0057E7] font-semibold">
-                          PC Frame: 1027 × 328 px (3.13:1 · lg:h-[328px])
+                          PC Frame: 1017 × 328 px (3.10:1 · lg:h-[328px])
                         </span>
                         <span className="px-2 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-800 font-semibold">
-                          Mobile Frame: 720 × 230 px (3.13:1 Natural Fit)
+                          Mobile Frame: 366 × 190 px (1.93:1 · Upload 732 × 380 px @2×)
                         </span>
                         <span className="text-slate-500">· Full-width (no side deals): 1376 × 328 px</span>
                       </div>
@@ -3201,7 +3212,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                           <div className="w-20 h-14 rounded-lg bg-[#F6F8FB] border border-slate-200 p-1 shrink-0 overflow-hidden">
                             <HardwareArtwork
                               kind={banner.artwork}
-                              imageUrl={banner.imageUrl}
+                              imageUrl={banner.imageUrl || banner.mobileImageUrl}
                               alt={banner.title}
                               fit="contain"
                               className="w-full h-full"
@@ -3218,6 +3229,18 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                               <span className={banner.active ? 'text-emerald-700 font-semibold' : 'text-slate-400'}>
                                 {banner.active ? 'Active' : 'Hidden'}
                               </span>
+                              {(banner.imageUrl || banner.mobileImageUrl) && (
+                                <>
+                                  <span aria-hidden="true">·</span>
+                                  <span className="font-semibold text-[#0057E7]">
+                                    {banner.imageUrl && banner.mobileImageUrl
+                                      ? 'PC + Mobile'
+                                      : banner.mobileImageUrl
+                                      ? 'Mobile Img'
+                                      : 'PC Img'}
+                                  </span>
+                                </>
+                              )}
                             </div>
                             <h4 className="font-display text-sm font-bold text-[#06142E] mt-0.5 line-clamp-1">
                               {banner.title}
@@ -3325,10 +3348,16 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                               <span className={cat.active !== false ? 'text-emerald-700 font-semibold' : 'text-slate-400'}>
                                 {cat.active !== false ? 'Active' : 'Hidden'}
                               </span>
-                              {cat.bannerImageUrl && (
+                              {(cat.bannerImageUrl || cat.mobileBannerImageUrl) && (
                                 <>
                                   <span aria-hidden="true" className="text-slate-300">·</span>
-                                  <span className="font-semibold text-[#0057E7]">Banner Set</span>
+                                  <span className="font-semibold text-[#0057E7]">
+                                    {cat.bannerImageUrl && cat.mobileBannerImageUrl
+                                      ? 'PC + Mobile'
+                                      : cat.mobileBannerImageUrl
+                                      ? 'Mobile Banner'
+                                      : 'Banner Set'}
+                                  </span>
                                 </>
                               )}
                             </div>
@@ -3514,10 +3543,10 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
                       <h3 className="font-display text-base font-bold text-[#06142E]">
-                        Top Navbar Updates &amp; Scrolling News (English / বাংলা)
+                        Top Announcement Bar (English / Bangla)
                       </h3>
                       <p className="text-xs text-slate-500 mt-0.5">
-                        Write updates in Bangla (বাংলা) or English. Edit any line and click Save to publish instantly to the top scrolling bar.
+                        Write announcements in English or Bangla and save to publish to the top bar.
                       </p>
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
@@ -3571,7 +3600,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                           onChange={(e) => handleToggleTickerEnabled(e.target.checked)}
                           className="w-4 h-4 rounded border-slate-300 text-[#0057E7] focus:ring-[#0057E7]"
                         />
-                        <span>Show scrolling Updates bar below the main header</span>
+                        <span>Show announcement bar below header</span>
                       </label>
                       <span className="font-mono text-[11px] font-semibold text-slate-500">
                         বাংলা &amp; English UTF-8 Supported
@@ -3631,7 +3660,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                   >
                     <div className="flex items-center justify-between gap-2">
                       <label htmlFor="new-update-input" className="text-xs font-bold text-[#06142E]">
-                        Add New Update (English বা বাংলায় লিখুন)
+                        Add New Update (English or Bangla)
                       </label>
                       <span className="font-mono text-[11px] text-slate-400 tabular-nums">
                         {newUpdateText.length}/260 · {currentTickerItems.length}/15 items
@@ -3645,7 +3674,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                         maxLength={260}
                         value={newUpdateText}
                         onChange={(e) => setNewUpdateText(e.target.value)}
-                        placeholder="যেমন: নতুন স্টক! ESP32-S3 ও Raspberry Pi 5 এখন ঢাকায় পাওয়া যাচ্ছে · অথবা English update..."
+                        placeholder="Write an announcement in English or Bangla..."
                         className="flex-1 h-10 px-3.5 rounded-lg border border-slate-200 bg-[#F6F8FB] focus:bg-white font-sans text-sm text-[#06142E] placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0057E7]"
                       />
                       <button
@@ -3713,7 +3742,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                         setEditingUpdateText('');
                                       }
                                     }}
-                                    placeholder="বাংলা বা ইংরেজিতে আপডেট লিখুন..."
+                                    placeholder="Edit announcement text..."
                                     className="w-full h-10 px-3.5 rounded-lg border border-[#0057E7]/50 bg-white font-sans text-sm text-[#06142E] focus:outline-none focus:ring-2 focus:ring-[#0057E7]"
                                   />
                                   <div className="flex items-center justify-end gap-2">
@@ -3848,114 +3877,28 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     </div>
                   </div>
 
-                  {/* Live Storefront Hero Preview */}
-                  <div className="rounded-xl bg-[#050B18] border border-slate-800 p-4 sm:p-5 text-white grid grid-cols-1 md:grid-cols-12 gap-4 items-center">
-                    <div className="md:col-span-7 space-y-2 min-w-0">
-                      <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-[#00C8FF] truncate">
-                        {draftSiteSettings.heroKicker?.trim() || DEFAULT_SITE_SETTINGS.heroKicker}
-                      </p>
-                      <h4 className="font-hero text-lg sm:text-xl font-extrabold leading-tight truncate">
-                        {draftSiteSettings.heroTitle?.trim() || DEFAULT_SITE_SETTINGS.heroTitle}
+                  {/* Storefront Dispatch Notice Card (Hero Showcase is retired; legacy fields remain preserved in settings) */}
+                  <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-3">
+                    <div>
+                      <h4 className="font-display text-sm font-bold text-[#06142E]">
+                        1. Storefront Dispatch Notice
                       </h4>
-                      <p className="text-xs text-slate-300 line-clamp-2 leading-relaxed">
-                        {draftSiteSettings.heroSubtitle?.trim() || DEFAULT_SITE_SETTINGS.heroSubtitle}
-                      </p>
-                      {draftSiteSettings.heroTagline?.trim() && (
-                        <p className="font-mono text-[11px] text-[#8EC5FF] truncate">
-                          {draftSiteSettings.heroTagline}
-                        </p>
-                      )}
-                      <p className="font-mono text-[10px] text-slate-400 pt-1 border-t border-white/10 truncate">
-                        Dispatch: {draftSiteSettings.heroDispatchText?.trim() || DEFAULT_SITE_SETTINGS.heroDispatchText}
+                      <p className="text-xs text-slate-500 mt-0.5">
+                        Shown in the live trust strip below the top banners. Manage top banner slides in the Banners tab.
                       </p>
                     </div>
-                    <div className="md:col-span-5 aspect-[16/10] rounded-lg overflow-hidden bg-[#0A1428] border border-white/15">
-                      <img
-                        src={draftSiteSettings.heroImageUrl?.trim() || BRAND_STUDIO_MEDIA.darkRoboticsStage}
-                        alt="Live hero preview"
-                        className="w-full h-full object-cover"
+                    <div className="text-xs">
+                      <label className="block font-semibold text-slate-700 mb-1">
+                        Dispatch Notice Text (Trust Strip)
+                      </label>
+                      <input
+                        type="text"
+                        value={draftSiteSettings.heroDispatchText ?? ''}
+                        onChange={(e) =>
+                          updateDraftSiteSettings({ heroDispatchText: e.target.value })
+                        }
+                        className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white"
                       />
-                    </div>
-                  </div>
-
-                  {/* Hero Section Card */}
-                  <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
-                    <h4 className="font-display text-sm font-bold text-[#06142E]">
-                      1. Main Hero Banner &amp; Text
-                    </h4>
-                    <ImageSourceField
-                      label="Main Hero Showcase Image (Backup / Hidden on Storefront)"
-                      pcSizeSpec="PC Frame: 764 × 478 px (16:10 · Upload 1280 × 800 px HD)"
-                      mobileSizeSpec="Mobile Frame: 720 × 450 px (16:10)"
-                      helperText="Exact desktop stage box is 764 × 478 px (16:10 aspect). Campaign Banners currently replace Hero on the live storefront."
-                      value={draftSiteSettings.heroImageUrl}
-                      defaultValue=""
-                      maxDimension={1280}
-                      maxChars={160000}
-                      onChange={(url) =>
-                        updateDraftSiteSettings({
-                          heroImageUrl: url || '',
-                        })
-                      }
-                    />
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-                      <div>
-                        <label className="block font-semibold text-slate-700 mb-1">Hero Kicker</label>
-                        <input
-                          type="text"
-                          value={draftSiteSettings.heroKicker ?? ''}
-                          onChange={(e) =>
-                            updateDraftSiteSettings({ heroKicker: e.target.value })
-                          }
-                          className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white"
-                        />
-                      </div>
-                      <div>
-                        <label className="block font-semibold text-slate-700 mb-1">Hero Badge Tagline</label>
-                        <input
-                          type="text"
-                          value={draftSiteSettings.heroTagline ?? ''}
-                          onChange={(e) =>
-                            updateDraftSiteSettings({ heroTagline: e.target.value })
-                          }
-                          className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white font-mono"
-                        />
-                      </div>
-                      <div className="sm:col-span-2">
-                        <label className="block font-semibold text-slate-700 mb-1">Hero Headline</label>
-                        <input
-                          type="text"
-                          value={draftSiteSettings.heroTitle ?? ''}
-                          onChange={(e) =>
-                            updateDraftSiteSettings({ heroTitle: e.target.value })
-                          }
-                          className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white"
-                        />
-                      </div>
-                      <div className="sm:col-span-2">
-                        <label className="block font-semibold text-slate-700 mb-1">Hero Subtitle</label>
-                        <textarea
-                          rows={2}
-                          value={draftSiteSettings.heroSubtitle ?? ''}
-                          onChange={(e) =>
-                            updateDraftSiteSettings({ heroSubtitle: e.target.value })
-                          }
-                          className="w-full p-2.5 rounded-lg border border-slate-200 bg-white"
-                        />
-                      </div>
-                      <div className="sm:col-span-2">
-                        <label className="block font-semibold text-slate-700 mb-1">
-                          Hero Dispatch Notice (Trust Strip)
-                        </label>
-                        <input
-                          type="text"
-                          value={draftSiteSettings.heroDispatchText ?? ''}
-                          onChange={(e) =>
-                            updateDraftSiteSettings({ heroDispatchText: e.target.value })
-                          }
-                          className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white"
-                        />
-                      </div>
                     </div>
                   </div>
 
@@ -3990,10 +3933,9 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     </h4>
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                       <ImageSourceField
-                        label="Discount Full Banner Image"
+                        label="Discount Banner (PC)"
                         pcSizeSpec="PC Frame: 1358 × 220 px (6.17:1 · max-h-[220px])"
-                        mobileSizeSpec="Mobile Frame: 720 × 150 px (max-h-[150px])"
-                        helperText="Exact container width is 1358 px on PC (max 220 px tall) and full-width on Mobile (max 150 px tall) with contain fit."
+                        helperText="Shown on desktop & tablet. Also used on mobile if the Mobile banner below is empty."
                         value={draftSiteSettings.discountBannerImageUrl}
                         maxDimension={1360}
                         maxChars={150000}
@@ -4001,7 +3943,27 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                           updateDraftSiteSettings({ discountBannerImageUrl: url })
                         }
                       />
+                      <ImageSourceField
+                        label="Discount Banner (Mobile — Optional)"
+                        mobileSizeSpec="Mobile Frame: 364 × 150 px (max-h-[150px] · Upload 728 × 300 px @2×)"
+                        helperText="Shown only on mobile (< 640px). Leave empty to reuse the PC banner."
+                        value={draftSiteSettings.discountBannerMobileImageUrl}
+                        maxDimension={760}
+                        maxChars={130000}
+                        onChange={(url) =>
+                          updateDraftSiteSettings({ discountBannerMobileImageUrl: url })
+                        }
+                      />
                     </div>
+                    <BannerFramePreview
+                      pcImageUrl={draftSiteSettings.discountBannerImageUrl}
+                      mobileImageUrl={draftSiteSettings.discountBannerMobileImageUrl}
+                      pcAspectClass="aspect-[1358/220]"
+                      mobileAspectClass="aspect-[364/150]"
+                      pcLabel="PC · 1358 × 220 px"
+                      mobileLabel="Mobile · 364 × 150 px"
+                      alt="Discount section banner"
+                    />
                   </div>
 
                   {/* Lab Guides Blog Images */}
@@ -4014,9 +3976,9 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                         <ImageSourceField
                           key={post.id}
                           label={post.title}
-                          pcSizeSpec="PC: 800 × 500 px (16:10 Landscape)"
-                          mobileSizeSpec="Mobile: Hidden on phone (<768px)"
-                          helperText="Displayed uncropped inside a 16:10 card frame on PC (contain fit)."
+                          pcSizeSpec="PC Frame: 440 × 275 px (16:10 · Upload 880 × 550 px @2×)"
+                          mobileSizeSpec="Mobile: Hidden on phone (< 768px)"
+                          helperText="Displayed inside a 16:10 card frame on PC using object-cover (center crop)."
                           value={draftSiteSettings.blogImages?.[post.id]}
                           maxDimension={800}
                           maxChars={90000}
@@ -4315,10 +4277,10 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     <div>
                       <h3 className="font-display text-base font-bold text-[#06142E] flex items-center gap-2">
                         <Globe className="w-4 h-4 text-[#0057E7]" />
-                        <span>Live App &amp; Web Visitor Telemetry (IP · Elaka · Time)</span>
+                        <span>App &amp; Web Visitor Analytics</span>
                       </h3>
                       <p className="text-xs text-slate-500 mt-0.5">
-                        Real-time visitor telemetry from Web browsers and PWA App showing both exact User Location (GPS) and Operator / ISP Location.
+                        Visitor logs from Web browsers and PWA App showing GPS and ISP location.
                       </p>
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
@@ -4429,7 +4391,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                       <p className="text-[11px] text-slate-500 mt-0.5">Platform distribution</p>
                     </div>
                     <div className="bg-[#F6F8FB] border border-slate-200 rounded-xl p-3.5">
-                      <p className="text-[11px] font-medium text-slate-500">Top Elaka / Area</p>
+                      <p className="text-[11px] font-medium text-slate-500">Top Area</p>
                       <p
                         className="font-display text-sm font-bold text-[#06142E] mt-1 truncate"
                         title={topAreaEntry.label}
@@ -4450,7 +4412,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                         type="text"
                         value={visitorSearch}
                         onChange={(e) => setVisitorSearch(e.target.value)}
-                        placeholder="Search IP, user elaka, operator area, ISP, browser, email..."
+                        placeholder="Search IP, area, ISP, browser, email..."
                         className="w-full h-9 pl-9 pr-3 rounded-lg border border-slate-200 text-xs bg-white focus:outline-none focus:border-[#0057E7]"
                       />
                     </div>
@@ -4484,7 +4446,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                   {filteredVisitorLogs.length === 0 ? (
                     <div className="border border-slate-200 rounded-xl p-10 text-center text-sm text-slate-500">
                       {dedupedVisitorLogs.length === 0
-                        ? 'No visitor sessions recorded yet. Open the storefront or installed app to see live visitor telemetry.'
+                        ? 'No visitor sessions recorded yet.'
                         : 'No visitor records match your current search or filter.'}
                     </div>
                   ) : (
@@ -4846,7 +4808,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                             maxLength={120}
                             value={newAdminName}
                             onChange={(e) => setNewAdminName(e.target.value)}
-                            placeholder="e.g. Lab Manager"
+                            placeholder="Role or label"
                             className="w-full h-10 px-3 rounded-lg border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-[#0057E7]"
                           />
                         </div>
@@ -4862,7 +4824,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                             maxLength={120}
                             value={newAdminEmail}
                             onChange={(e) => setNewAdminEmail(e.target.value)}
-                            placeholder="manager@example.com"
+                            placeholder="admin@roboterabd.com"
                             className="w-full h-10 px-3 rounded-lg border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-[#0057E7]"
                           />
                         </div>
@@ -5416,7 +5378,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                   type="text"
                   value={editingOrder.notes ?? ''}
                   onChange={(e) => setEditingOrder({ ...editingOrder, notes: e.target.value })}
-                  placeholder="e.g. Steadfast Consignment #SF-9021 · Rider: Karim (017XX)"
+                  placeholder="Consignment ID or rider details"
                   className="w-full h-9 px-3 rounded-lg border border-slate-200"
                 />
               </div>
@@ -5471,7 +5433,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                   required
                   value={editingProduct.name}
                   onChange={(e) => setEditingProduct({ ...editingProduct, name: e.target.value })}
-                  placeholder="e.g. ESP32-C6 Wi-Fi 6 Zigbee DevKit"
+                  placeholder="Product title"
                   className="w-full h-9 px-3 rounded-lg border border-slate-200"
                 />
               </div>
@@ -5574,7 +5536,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                       displayOrder: val === '' ? undefined : Number(val),
                     });
                   }}
-                  placeholder="e.g. 1, 2, 3 (Optional)"
+                  placeholder="1, 2, 3"
                   className="w-full h-9 px-3 rounded-lg border border-slate-200 font-mono"
                 />
               </div>
@@ -5745,17 +5707,17 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                           label={idx === 0 ? 'Primary Product Photo' : `Gallery Photo #${idx + 1}`}
                           pcSizeSpec={
                             idx === 0
-                              ? 'PC: 800 × 800 px (1:1 · Card 164px / Modal 520px)'
+                              ? 'PC: 800 × 800 px (1:1 · Card 144px / Side Deal 72×72 / Modal)'
                               : 'PC: 800 × 800 px (1:1 Gallery)'
                           }
                           mobileSizeSpec={
                             idx === 0
-                              ? 'Mobile: 500 × 500 px (1:1 · Card 134px)'
+                              ? 'Mobile: 500 × 500 px (1:1 · Card 114px / Deals Strip 62px)'
                               : 'Mobile: 500 × 500 px (1:1 Gallery)'
                           }
                           helperText={
                             idx === 0
-                              ? 'Square 1:1 (or 4:3) photo on clean light background fits PC cards, Deal cards (96×96), Modal & Mobile grid with zero cropping.'
+                              ? 'Square 1:1 photo on clean light background fits PC cards (144px inner), compact cards (108px), Side Deals (72×72), Mobile grid (114px), and Deals strip (62px) uncropped.'
                               : 'Max 820 px compressed upload or https:// image URL.'
                           }
                           value={slot.imageUrl}
@@ -5779,7 +5741,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                 onChange={(e) =>
                                   handleUpdateGallerySlot(idx, { label: e.target.value })
                                 }
-                                placeholder={`e.g. Option ${idx + 1} (USB-C / Red / 5V)`}
+                                placeholder={`Option ${idx + 1} label`}
                                 className="w-full h-8.5 px-2.5 rounded-lg border border-slate-200 text-xs bg-white"
                               />
                             </div>
@@ -5814,7 +5776,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                       e.target.value === '' ? undefined : Number(e.target.value),
                                   })
                                 }
-                                placeholder="Optional"
+                                placeholder=""
                                 className="w-full h-8.5 px-2.5 rounded-lg border border-slate-200 text-xs font-mono tabular-nums bg-white"
                               />
                             </div>
@@ -5856,7 +5818,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                       videoUrl: e.target.value || undefined,
                     })
                   }
-                  placeholder="https://www.youtube.com/watch?v=... or https://.../demo.mp4"
+                  placeholder="https://youtube.com/... or direct MP4 URL"
                   className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white font-mono text-xs"
                 />
                 <p className="text-[11px] text-slate-500">
@@ -6148,7 +6110,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                       linkUrl: e.target.value,
                     })
                   }
-                  placeholder="https://... or #best-selling or #track"
+                  placeholder="https://... or #section"
                   className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white font-mono text-xs"
                 />
                 <p className="text-[11px] text-slate-500 leading-relaxed">
@@ -6156,16 +6118,36 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 </p>
               </div>
 
-              <div className="sm:col-span-2">
+              <div className="sm:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <ImageSourceField
-                  label="Custom Banner Image"
-                  pcSizeSpec="PC Frame: 1027 × 328 px (3.13:1 · lg:h-[328px])"
-                  mobileSizeSpec="Mobile Frame: 720 × 230 px (3.13:1 Natural Fit)"
-                  helperText="Exact PC frame is 1027 × 328 px (1376 × 328 px if no side deals). Upload 1027 × 328 px (or 1376 × 439 px) for 1:1 fit without zoom."
+                  label="PC Banner Image"
+                  pcSizeSpec="PC Frame: 1017 × 328 px (3.10:1 · lg:h-[328px])"
+                  helperText="1017 × 328 px with side deals (1376 × 328 px without). Used on mobile if Mobile Banner is empty."
                   value={editingBanner.imageUrl}
                   maxDimension={1376}
                   maxChars={180000}
                   onChange={(url) => setEditingBanner({ ...editingBanner, imageUrl: url })}
+                />
+                <ImageSourceField
+                  label="Mobile Banner Image (Optional)"
+                  mobileSizeSpec="Mobile Frame: 366 × 190 px (1.93:1 · Upload 732 × 380 px @2×)"
+                  helperText="Shown only on mobile (< 768px) at 190px tall (236px sm). Leave empty to reuse the PC banner."
+                  value={editingBanner.mobileImageUrl}
+                  maxDimension={800}
+                  maxChars={160000}
+                  onChange={(url) => setEditingBanner({ ...editingBanner, mobileImageUrl: url })}
+                />
+              </div>
+
+              <div className="sm:col-span-2">
+                <BannerFramePreview
+                  pcImageUrl={editingBanner.imageUrl}
+                  mobileImageUrl={editingBanner.mobileImageUrl}
+                  pcAspectClass="aspect-[1017/328]"
+                  mobileAspectClass="aspect-[366/190]"
+                  pcLabel="PC · 1017 × 328 px"
+                  mobileLabel="Mobile · 366 × 190 px"
+                  alt={editingBanner.title || 'Campaign banner'}
                 />
               </div>
 
@@ -6233,7 +6215,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                   onChange={(e) =>
                     setEditingCategory({ ...editingCategory, name: e.target.value })
                   }
-                  placeholder="e.g. Drones & FPV Frames"
+                  placeholder="Category name"
                   className="w-full h-9 px-3 rounded-lg border border-slate-200"
                 />
               </div>
@@ -6249,7 +6231,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     onChange={(e) =>
                       setEditingCategory({ ...editingCategory, id: e.target.value })
                     }
-                    placeholder="e.g. drones-fpv"
+                    placeholder="url-safe-slug"
                     className="w-full h-9 px-3 rounded-lg border border-slate-200 font-mono"
                   />
                 </div>
@@ -6309,9 +6291,9 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               <div className="sm:col-span-2">
                 <ImageSourceField
                   label="Custom Category Image (Upload or URL)"
-                  pcSizeSpec="PC: 400 × 400 px (1:1 · Header Index 28×28)"
-                  mobileSizeSpec="Mobile: 256 × 256 px (1:1 Square)"
-                  helperText="Shown in Shop by Category cards and Header Catalogue Index menu."
+                  pcSizeSpec="PC Frame: 164 × 123 px (4:3 · Header Index 28×28 px)"
+                  mobileSizeSpec="Mobile: Sidebar drawer icon only (4:3 / 1:1)"
+                  helperText="Shown in Shop by Category cards (148×107 inner, contain fit) and Header Catalogue Index menu."
                   value={editingCategory.imageUrl}
                   maxDimension={800}
                   maxChars={140000}
@@ -6322,33 +6304,85 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               </div>
 
               <div className="sm:col-span-2 space-y-3">
-                <ImageSourceField
-                  label="Category Page Banner"
-                  pcSizeSpec={
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <ImageSourceField
+                    label="Category Banner (PC)"
+                    pcSizeSpec={
+                      editingCategory.bannerSize === 'compact'
+                        ? 'PC Frame: 1376 × 224 px (6.14:1 · lg:h-[224px])'
+                        : editingCategory.bannerSize === 'tall'
+                        ? 'PC Frame: 1376 × 380 px (3.62:1 · lg:h-[380px])'
+                        : editingCategory.bannerSize === 'natural'
+                        ? 'PC Frame: 1376 × Auto px (Max 440 px · Natural)'
+                        : 'PC Frame: 1376 × 304 px (4.53:1 · lg:h-[304px])'
+                    }
+                    helperText="Full 1376 px wide container on PC. Reused on mobile if Mobile Banner is empty."
+                    value={editingCategory.bannerImageUrl}
+                    maxDimension={1376}
+                    maxChars={160000}
+                    onChange={(url) =>
+                      setEditingCategory({ ...editingCategory, bannerImageUrl: url })
+                    }
+                  />
+                  <ImageSourceField
+                    label="Category Banner (Mobile — Optional)"
+                    mobileSizeSpec={
+                      editingCategory.bannerSize === 'compact'
+                        ? 'Mobile Frame: 366 × 60 px (Upload 732 × 120 px @2×)'
+                        : editingCategory.bannerSize === 'tall'
+                        ? 'Mobile Frame: 366 × 101 px (Upload 732 × 202 px @2×)'
+                        : editingCategory.bannerSize === 'natural'
+                        ? 'Mobile Frame: 366 × Auto px (Natural Fit)'
+                        : 'Mobile Frame: 366 × 81 px (Upload 732 × 162 px @2×)'
+                    }
+                    helperText="Shown only on mobile (< 768px). Leave empty to reuse the PC category banner."
+                    value={editingCategory.mobileBannerImageUrl}
+                    maxDimension={800}
+                    maxChars={140000}
+                    onChange={(url) =>
+                      setEditingCategory({ ...editingCategory, mobileBannerImageUrl: url })
+                    }
+                  />
+                </div>
+
+                <BannerFramePreview
+                  pcImageUrl={editingCategory.bannerImageUrl}
+                  mobileImageUrl={editingCategory.mobileBannerImageUrl}
+                  pcAspectClass={
                     editingCategory.bannerSize === 'compact'
-                      ? 'PC Frame: 1376 × 224 px (6.14:1 · lg:h-[224px])'
+                      ? 'aspect-[1376/224]'
                       : editingCategory.bannerSize === 'tall'
-                      ? 'PC Frame: 1376 × 380 px (3.62:1 · lg:h-[380px])'
-                      : editingCategory.bannerSize === 'natural'
-                      ? 'PC Frame: 1376 × Auto px (Max 440 px · Natural)'
-                      : 'PC Frame: 1376 × 304 px (4.53:1 · lg:h-[304px])'
+                      ? 'aspect-[1376/380]'
+                      : 'aspect-[1376/304]'
                   }
-                  mobileSizeSpec={
+                  mobileAspectClass={
                     editingCategory.bannerSize === 'compact'
-                      ? 'Mobile Frame: 720 × 117 px (6.14:1 Natural Fit)'
+                      ? 'aspect-[366/60]'
                       : editingCategory.bannerSize === 'tall'
-                      ? 'Mobile Frame: 720 × 199 px (3.62:1 Natural Fit)'
+                      ? 'aspect-[366/101]'
+                      : 'aspect-[366/81]'
+                  }
+                  pcLabel={
+                    editingCategory.bannerSize === 'compact'
+                      ? 'PC · 1376 × 224 px'
+                      : editingCategory.bannerSize === 'tall'
+                      ? 'PC · 1376 × 380 px'
                       : editingCategory.bannerSize === 'natural'
-                      ? 'Mobile Frame: 720 × Auto px (Natural Fit)'
-                      : 'Mobile Frame: 720 × 159 px (4.53:1 Natural Fit)'
+                      ? 'PC · 1376 × Auto px'
+                      : 'PC · 1376 × 304 px'
                   }
-                  helperText="Full 1376 px wide container on PC. Sizes match your selected Category Banner Height below."
-                  value={editingCategory.bannerImageUrl}
-                  maxDimension={1376}
-                  maxChars={160000}
-                  onChange={(url) =>
-                    setEditingCategory({ ...editingCategory, bannerImageUrl: url })
+                  mobileLabel={
+                    editingCategory.bannerSize === 'compact'
+                      ? 'Mobile · 366 × 60 px'
+                      : editingCategory.bannerSize === 'tall'
+                      ? 'Mobile · 366 × 101 px'
+                      : editingCategory.bannerSize === 'natural'
+                      ? 'Mobile · 366 × Auto px'
+                      : 'Mobile · 366 × 81 px'
                   }
+                  isNatural={editingCategory.bannerSize === 'natural'}
+                  fitMode={editingCategory.bannerFit}
+                  alt={editingCategory.name || 'Category banner'}
                 />
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-xl bg-slate-50 border border-slate-200/80 p-3">
@@ -6464,7 +6498,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     const cleaned = normalizePromoCodeString(e.target.value);
                     setEditingPromo({ ...editingPromo, id: cleaned, code: cleaned });
                   }}
-                  placeholder="e.g. BUET20 or LAB500"
+                  placeholder="PROMO20"
                   className="w-full h-9 px-3 rounded-lg border border-slate-200 font-mono uppercase disabled:bg-slate-100 disabled:text-slate-500"
                 />
               </div>
@@ -6519,7 +6553,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                       minOrderAmount: e.target.value ? Number(e.target.value) : undefined,
                     })
                   }
-                  placeholder="e.g. 1500"
+                  placeholder="1500"
                   className="w-full h-9 px-3 rounded-lg border border-slate-200 font-mono"
                 />
               </div>
@@ -6540,7 +6574,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                         maxDiscountAmount: e.target.value ? Number(e.target.value) : undefined,
                       })
                     }
-                    placeholder="e.g. 1000"
+                    placeholder="1000"
                     className="w-full h-9 px-3 rounded-lg border border-slate-200 font-mono"
                   />
                 </div>
@@ -6555,7 +6589,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                   onChange={(e) =>
                     setEditingPromo({ ...editingPromo, description: e.target.value })
                   }
-                  placeholder="e.g. University Robotics Club 20% Hardware Offer"
+                  placeholder="Short offer description"
                   className="w-full h-9 px-3 rounded-lg border border-slate-200"
                 />
               </div>

@@ -157,14 +157,9 @@ export const BlogSection: React.FC<BlogSectionProps> = ({
         <div className="relative z-20 pointer-events-auto w-full max-w-[1440px] mx-auto bg-[#F4F6FA] min-[1500px]:border-x min-[1500px]:border-slate-200/90 px-6 lg:px-10 py-11 sm:py-13">
           <Reveal>
             <div className="flex items-end justify-between gap-4 mb-6">
-              <div>
-                <h2 className="font-hero text-2xl sm:text-[27px] font-extrabold text-[#071A3D] tracking-tight leading-tight">
-                  Engineering Knowledge Center
-                </h2>
-                <p className="mt-1 text-[13px] text-[#64748B]">
-                  Guides to choose the right robotics &amp; embedded hardware
-                </p>
-              </div>
+              <h2 className="font-hero text-2xl sm:text-[26px] font-extrabold text-[#071A3D] tracking-tight leading-tight">
+                Guides
+              </h2>
 
               <button
                 type="button"
@@ -177,7 +172,7 @@ export const BlogSection: React.FC<BlogSectionProps> = ({
                     setShowAllGuides(true);
                   }
                 }}
-                className="inline-flex items-center gap-1.5 text-xs font-bold text-[#071A3D] hover:text-[#087BFF] border-b border-[#071A3D] hover:border-[#087BFF] pb-0.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                className="motion-press inline-flex items-center gap-1.5 text-xs font-bold text-[#071A3D] hover:text-[#087BFF] border-b border-[#071A3D] hover:border-[#087BFF] pb-0.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <span>{showAllGuides ? 'Show top 3' : `All posts (${BLOG_POSTS.length})`}</span>
                 <ArrowRight className="w-3.5 h-3.5" />
@@ -194,7 +189,7 @@ export const BlogSection: React.FC<BlogSectionProps> = ({
                       playTapSound();
                       setSelectedTopic(topic);
                     }}
-                    className={`px-3 py-1 rounded-full text-xs font-semibold transition-colors cursor-pointer ${
+                    className={`motion-press px-3 py-1 rounded-full text-xs font-semibold transition-colors cursor-pointer ${
                       selectedTopic === topic
                         ? 'bg-[#071A3D] text-white'
                         : 'bg-white border border-slate-200 text-[#475569] hover:text-[#071A3D] hover:border-[#071A3D]/40'
@@ -310,7 +305,7 @@ export const BlogSection: React.FC<BlogSectionProps> = ({
                   playTapSound();
                   closeGuideModal();
                 }}
-                className="inline-flex items-center gap-1.5 text-xs font-bold text-[#071A3D] hover:text-[#087BFF] transition-colors cursor-pointer"
+                className="motion-press inline-flex items-center gap-1.5 text-xs font-bold text-[#071A3D] hover:text-[#087BFF] transition-colors cursor-pointer"
               >
                 <ArrowLeft className="w-4 h-4" />
                 <span>All guides</span>
@@ -328,7 +323,7 @@ export const BlogSection: React.FC<BlogSectionProps> = ({
                 <button
                   type="button"
                   onClick={handleCopyGuideLink}
-                  className="inline-flex items-center gap-1.5 px-2.5 h-8 rounded-lg bg-[#F8FAFC] hover:bg-[#EFF6FF] border border-slate-200 text-xs font-semibold text-[#071A3D] transition-colors cursor-pointer"
+                  className="motion-press inline-flex items-center gap-1.5 px-2.5 h-8 rounded-lg bg-[#F8FAFC] hover:bg-[#EFF6FF] border border-slate-200 text-xs font-semibold text-[#071A3D] transition-colors cursor-pointer"
                 >
                   {copiedLink ? (
                     <Check className="w-3.5 h-3.5 text-[#0F766E]" />
@@ -341,7 +336,7 @@ export const BlogSection: React.FC<BlogSectionProps> = ({
                   type="button"
                   onClick={closeGuideModal}
                   aria-label="Close guide reader"
-                  className="w-8 h-8 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 flex items-center justify-center text-slate-600 hover:text-[#071A3D] transition-colors cursor-pointer"
+                  className="motion-press w-8 h-8 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 flex items-center justify-center text-slate-600 hover:text-[#071A3D] transition-colors cursor-pointer"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -516,7 +511,7 @@ export const BlogSection: React.FC<BlogSectionProps> = ({
                   <button
                     type="button"
                     onClick={() => openGuidePost(prevPost)}
-                    className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-bold text-[#071A3D] hover:text-[#087BFF] transition-colors truncate max-w-[46%] cursor-pointer"
+                    className="motion-press inline-flex items-center gap-1.5 text-xs sm:text-sm font-bold text-[#071A3D] hover:text-[#087BFF] transition-colors truncate max-w-[46%] cursor-pointer"
                   >
                     <ChevronLeft className="w-4 h-4 shrink-0" />
                     <span className="truncate">{prevPost.title}</span>
@@ -529,7 +524,7 @@ export const BlogSection: React.FC<BlogSectionProps> = ({
                   <button
                     type="button"
                     onClick={() => openGuidePost(nextPost)}
-                    className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-bold text-[#087BFF] hover:text-[#0057E7] transition-colors truncate max-w-[46%] ml-auto cursor-pointer"
+                    className="motion-press inline-flex items-center gap-1.5 text-xs sm:text-sm font-bold text-[#087BFF] hover:text-[#0057E7] transition-colors truncate max-w-[46%] ml-auto cursor-pointer"
                   >
                     <span className="truncate">{nextPost.title}</span>
                     <ChevronRight className="w-4 h-4 shrink-0" />

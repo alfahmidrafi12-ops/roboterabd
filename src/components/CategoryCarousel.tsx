@@ -27,7 +27,7 @@ function resolveCategoryPhoto(category: CategoryItem): string | null {
   return null;
 }
 
-export const CategoryCarousel: React.FC<CategoryCarouselProps> = ({
+export const CategoryCarousel: React.FC<CategoryCarouselProps> = React.memo(({
   categories,
   activeCategory,
   onSelectCategory,
@@ -168,4 +168,6 @@ export const CategoryCarousel: React.FC<CategoryCarouselProps> = ({
       </div>
     </section>
   );
-};
+});
+
+CategoryCarousel.displayName = 'CategoryCarousel';
