@@ -825,16 +825,10 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
     const ctx = ensureOutputAudioContext();
     if (!ctx) return;
 
-    audioScheduleChainRef.current = audioScheduleChainRef.current.then(async () => {
+    const enqueueNow = () => {
       if (speakerMutedRef.current || !sessionActiveRef.current) return;
       if (typeof expectedNonce === 'number' && sessionNonceRef.current !== expectedNonce) return;
       try {
-        if (ctx.state === 'suspended') {
-          await Promise.race([
-            ctx.resume().catch(() => {}),
-            new Promise<void>((resolve) => window.setTimeout(resolve, 150)),
-          ]);
-        }
         const float32 = decode24kPcmBase64ToFloat32(base64Pcm);
         if (float32.length === 0) return;
 
@@ -846,7 +840,7 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
         source.connect(ctx.destination);
 
         const now = ctx.currentTime;
-        const startAt = Math.max(now + 0.02, nextPlaybackTimeRef.current);
+        const startAt = Math.max(now + 0.008, nextPlaybackTimeRef.current);
         nextPlaybackTimeRef.current = startAt + buffer.duration;
 
         activeOutputSourcesRef.current.add(source);
@@ -887,6 +881,23 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
       } catch {
         // Ignore malformed audio chunk
       }
+    };
+
+    if (ctx.state === 'running') {
+      enqueueNow();
+      return;
+    }
+
+    audioScheduleChainRef.current = audioScheduleChainRef.current.then(async () => {
+      if (speakerMutedRef.current || !sessionActiveRef.current) return;
+      if (typeof expectedNonce === 'number' && sessionNonceRef.current !== expectedNonce) return;
+      if (ctx.state === 'suspended') {
+        await Promise.race([
+          ctx.resume().catch(() => {}),
+          new Promise<void>((resolve) => window.setTimeout(resolve, 100)),
+        ]);
+      }
+      enqueueNow();
     });
   };
 
@@ -1023,7 +1034,7 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
     }
 
     const source = inputCtx.createMediaStreamSource(micStream);
-    const processor = inputCtx.createScriptProcessor(2048, 1, 1);
+    const processor = inputCtx.createScriptProcessor(1024, 1, 1);
     const silentGain = inputCtx.createGain();
     silentGain.gain.value = 0;
 
@@ -1040,10 +1051,11 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
     wsSpeechOpenRef.current = false;
     noiseFloorRef.current = 0.002;
     bargeInHitsRef.current = 0;
-    const preRollMaxFrames = Math.max(3, Math.ceil((inputCtx.sampleRate * 0.3) / 2048));
-    const wsChunkSamples = Math.max(1600, Math.round(inputCtx.sampleRate * 0.1));
+    const preRollMaxFrames = Math.max(4, Math.ceil((inputCtx.sampleRate * 0.22) / 1024));
+    const wsSpeechChunkSamples = Math.max(640, Math.round(inputCtx.sampleRate * 0.04));
+    const wsIdleChunkSamples = Math.max(1600, Math.round(inputCtx.sampleRate * 0.1));
     const maxHttpSamples = Math.max(Math.floor(inputCtx.sampleRate * 8), 16000 * 8);
-    const minHttpSamples = Math.max(Math.floor(inputCtx.sampleRate * 0.25), 4000);
+    const minHttpSamples = Math.max(Math.floor(inputCtx.sampleRate * 0.22), 3520);
 
     processor.onaudioprocess = (e) => {
       if (sessionNonceRef.current !== targetNonce) return;
@@ -1184,7 +1196,7 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
         const silenceElapsed = now - lastVoiceDetectedAtRef.current;
         const speechElapsed = now - speechStartAtRef.current;
 
-        if (silenceElapsed > 550 || speechElapsed > 8000 || pcmRecordedSamplesRef.current >= maxHttpSamples) {
+        if (silenceElapsed > 360 || speechElapsed > 8000 || pcmRecordedSamplesRef.current >= maxHttpSamples) {
           speechActiveRef.current = false;
           utterancePeakRmsRef.current = 0;
           const captured = pcmRecordedRef.current.splice(0);
@@ -1235,8 +1247,9 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
           }
         }
 
-        const inHangover = now - wsLastVoiceAtRef.current <= 850;
-        if (wsSpeechOpenRef.current && (echoProtected || !inHangover)) {
+        const inHangover = now - wsLastVoiceAtRef.current <= 280;
+        const justClosedSpeech = wsSpeechOpenRef.current && (echoProtected || !inHangover);
+        if (justClosedSpeech) {
           wsSpeechOpenRef.current = false;
         }
 
@@ -1247,12 +1260,13 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
           }
         }
 
-        // Accumulate into ~100ms chunks to reduce WS JSON overhead and feed smoother audio to Live VAD
+        // Send ~40ms chunks during active speech and flush immediately on end-of-speech for low-latency Live VAD
         const liveFrame = wsSpeechOpenRef.current && !echoProtected ? frameCopy : null;
         wsPcmBufferRef.current.push(liveFrame || new Float32Array(samples.length));
         wsPcmBufferSamplesRef.current += samples.length;
 
-        if (wsPcmBufferSamplesRef.current >= wsChunkSamples) {
+        const targetChunkSamples = wsSpeechOpenRef.current ? wsSpeechChunkSamples : wsIdleChunkSamples;
+        if (justClosedSpeech || wsPcmBufferSamplesRef.current >= targetChunkSamples) {
           const totalLen = wsPcmBufferSamplesRef.current;
           const chunks = wsPcmBufferRef.current.splice(0);
           wsPcmBufferSamplesRef.current = 0;
@@ -1664,7 +1678,7 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
 
       if (!skipGreet && !greetSentRef.current && !speakerMutedRef.current) {
         greetSentRef.current = true;
-        greetHoldUntilRef.current = Date.now() + 180;
+        greetHoldUntilRef.current = Date.now() + 80;
         const greetSeq = ++httpTurnSeqRef.current;
         const cachedGreeting = getCachedGreetingAudioUrl();
         if (cachedGreeting) {
@@ -1870,7 +1884,7 @@ export const AnimeAiBot: React.FC<AnimeAiBotProps> = ({
           setConnState('live');
           if (!greetSentRef.current && ws.readyState === WebSocket.OPEN) {
             greetSentRef.current = true;
-            greetHoldUntilRef.current = Date.now() + 180;
+            greetHoldUntilRef.current = Date.now() + 80;
             ws.send(JSON.stringify({ type: 'greet' }));
           }
         } else if (msg.type === 'audio' && typeof msg.data === 'string') {

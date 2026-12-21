@@ -1317,23 +1317,23 @@ async function startServer() {
           model: 'gemini-4-hydrogen',
           contents: [...safeHistory, { role: 'user', parts: userParts }],
           config: {
-            abortSignal: AbortSignal.timeout(3800),
+            abortSignal: AbortSignal.timeout(3400),
             thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-            maxOutputTokens: 512,
+            maxOutputTokens: 360,
             systemInstruction: systemPrompt,
             responseMimeType: 'application/json',
             responseSchema: singleHopSchema,
           },
         });
 
-      const callFlashLiteVoice = (timeoutMs = 4800) =>
+      const callFlashLiteVoice = (timeoutMs = 3200) =>
         ai.models.generateContent({
           model: 'gemini-3.5-flash-lite',
           contents: [...safeHistory, { role: 'user', parts: userParts }],
           config: {
             abortSignal: AbortSignal.timeout(timeoutMs),
             temperature: 0,
-            maxOutputTokens: 512,
+            maxOutputTokens: 360,
             systemInstruction: systemPrompt,
             responseMimeType: 'application/json',
             responseSchema: singleHopSchema,
@@ -1357,10 +1357,15 @@ async function startServer() {
       const nowVoiceMs = Date.now();
       if (nowVoiceMs >= expressFlashLiteBlockedUntil) {
         try {
-          modelResp = await callFlashLiteVoice(4800);
+          modelResp = await callFlashLiteVoice(3200);
         } catch (primaryErr: unknown) {
           const st = Number((primaryErr as { status?: number })?.status || 0);
           const msg = String((primaryErr as { message?: string })?.message || '');
+          const name = String((primaryErr as { name?: string })?.name || '');
+          const isTimeout =
+            name === 'TimeoutError' ||
+            name === 'AbortError' ||
+            msg.toLowerCase().includes('timeout');
           if (st === 400 || st === 403) {
             throw primaryErr;
           }
@@ -1370,10 +1375,14 @@ async function startServer() {
               throw primaryErr;
             }
             modelResp = await callHydrogenVoiceWithCooldown();
+          } else if (isTimeout) {
+            if (Date.now() < expressHydrogenBlockedUntil) {
+              throw primaryErr;
+            }
+            modelResp = await callHydrogenVoiceWithCooldown();
           } else {
-            await new Promise((r) => setTimeout(r, 100));
             try {
-              modelResp = await callFlashLiteVoice(3000);
+              modelResp = await callFlashLiteVoice(2600);
             } catch (retryErr: unknown) {
               const rSt = Number((retryErr as { status?: number })?.status || 0);
               const rMsg = String((retryErr as { message?: string })?.message || '');
@@ -1958,12 +1967,12 @@ async function startServer() {
 
     const buildLiveSystemInstruction = (): string => {
       const compactCatalogLines = catalogItems
-        .slice(0, 80)
+        .slice(0, 60)
         .map((c) => {
           const price = Number(c.price || 0);
           const orig = Number(c.originalPrice || 0);
           const disc = orig > price ? ` (-${Math.round(((orig - price) / orig) * 100)}%)` : '';
-          return `${c.id}|${c.name.slice(0, 56)}|${price} BDT${disc}|stk:${Number(c.stock ?? 0)}`;
+          return `${c.id}|${c.name.slice(0, 48)}|${price}${disc}|stk:${Number(c.stock ?? 0)}`;
         })
         .join('\n');
 
@@ -2065,12 +2074,10 @@ async function startServer() {
               automaticActivityDetection: {
                 startOfSpeechSensitivity: StartSensitivity.START_SENSITIVITY_HIGH,
                 endOfSpeechSensitivity: EndSensitivity.END_SENSITIVITY_HIGH,
-                prefixPaddingMs: 120,
-                silenceDurationMs: 360,
+                prefixPaddingMs: 80,
+                silenceDurationMs: 220,
               },
             },
-            inputAudioTranscription: {},
-            outputAudioTranscription: {},
             speechConfig: {
               voiceConfig: {
                 prebuiltVoiceConfig: { voiceName: 'Puck' },
@@ -2375,20 +2382,6 @@ async function startServer() {
             onmessage: (message: LiveServerMessage) => {
               if (isClosed) return;
               const content = message.serverContent;
-
-              if (content?.inputTranscription?.text) {
-                safeSend({
-                  type: 'input_transcript',
-                  text: content.inputTranscription.text,
-                });
-              }
-
-              if (content?.outputTranscription?.text) {
-                safeSend({
-                  type: 'output_transcript',
-                  text: content.outputTranscription.text,
-                });
-              }
 
               for (const part of content?.modelTurn?.parts ?? []) {
                 if (part.inlineData?.data) {
@@ -3273,7 +3266,7 @@ async function startServer() {
         const pushThrottledContextUpdate = (forceImmediate = false) => {
           if (!liveSession) return;
           const now = Date.now();
-          if (!forceImmediate && now - lastContextUpdateAt < 2500) {
+          if (!forceImmediate && now - lastContextUpdateAt < 8000) {
             return;
           }
           lastContextUpdateAt = now;

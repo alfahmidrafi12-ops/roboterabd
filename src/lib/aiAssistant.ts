@@ -391,7 +391,7 @@ export async function askVoiceTurnStreaming(params: {
     params.products,
     querySeed,
     params.activeProductId,
-    45
+    40
   );
 
   const response = await fetch('/api/ai-voice-turn', {
