@@ -38,12 +38,20 @@ export const SectionDivider: React.FC<SectionDividerProps> = ({
         }`}
       >
         <div
-          className={`h-px w-full ${
+          className={`relative h-px w-full overflow-hidden ${
             isHybridDark
               ? 'bg-gradient-to-r from-[#071A3D] via-[#087BFF]/35 to-[#071A3D]'
               : 'bg-slate-200/80'
           }`}
-        />
+        >
+          <span
+            className={`animate-divider-sweep absolute inset-y-0 left-0 w-1/3 ${
+              isHybridDark
+                ? 'bg-gradient-to-r from-transparent via-[#00CFFF] to-transparent'
+                : 'bg-gradient-to-r from-transparent via-[#087BFF]/55 to-transparent'
+            }`}
+          />
+        </div>
       </div>
     </div>
   );

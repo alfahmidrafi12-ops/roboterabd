@@ -190,7 +190,7 @@ export const FooterSection: React.FC<FooterSectionProps> = ({
 
           {/* Compact Restock Newsletter */}
           {subscribed ? (
-            <div className="flex items-center gap-2 text-xs text-[#38BDF8] bg-[#0F274D] border border-[#254A85] rounded-xl px-3 py-2">
+            <div className="animate-spring-pop flex items-center gap-2 text-xs text-[#38BDF8] bg-[#0F274D] border border-[#254A85] rounded-xl px-3 py-2">
               <Check className="w-4 h-4 shrink-0" />
               <span>Subscribed to Robotera BD stock updates.</span>
             </div>
@@ -206,7 +206,7 @@ export const FooterSection: React.FC<FooterSectionProps> = ({
               />
               <button
                 type="submit"
-                className="h-10 px-4 rounded-xl bg-[#087BFF] text-white text-xs font-semibold whitespace-nowrap shrink-0"
+                className="motion-press h-10 px-4 rounded-xl bg-[#087BFF] text-white text-xs font-semibold whitespace-nowrap shrink-0"
               >
                 Subscribe
               </button>
@@ -224,7 +224,7 @@ export const FooterSection: React.FC<FooterSectionProps> = ({
 
         {/* DESKTOP FOOTER (>= 768px) — Unchanged */}
         <div className="hidden md:grid w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-12 sm:py-14 grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-8">
-          <div className="lg:col-span-4 space-y-4">
+          <Reveal delayMs={0} className="lg:col-span-4 space-y-4">
             <div className="font-hero text-xl font-extrabold text-white tracking-tight flex items-center gap-2.5">
               <BrandLogo
                 size="sm"
@@ -264,9 +264,9 @@ export const FooterSection: React.FC<FooterSectionProps> = ({
                 <span>support@roboterabd.com</span>
               </p>
             </div>
-          </div>
+          </Reveal>
 
-          <div className="lg:col-span-2">
+          <Reveal delayMs={60} className="lg:col-span-2">
             <h3 className="font-hero text-sm font-bold text-white mb-4">Hardware Categories</h3>
             <ul className="space-y-2.5 text-sm text-slate-300/90">
               {categories
@@ -288,9 +288,9 @@ export const FooterSection: React.FC<FooterSectionProps> = ({
                   </li>
                 ))}
             </ul>
-          </div>
+          </Reveal>
 
-          <div className="lg:col-span-2">
+          <Reveal delayMs={120} className="lg:col-span-2">
             <h3 className="font-hero text-sm font-bold text-white mb-4">Customer Support</h3>
             <ul className="space-y-2.5 text-sm text-slate-300/90">
               <li>
@@ -346,15 +346,15 @@ export const FooterSection: React.FC<FooterSectionProps> = ({
                 </a>
               </li>
             </ul>
-          </div>
+          </Reveal>
 
-          <div className="lg:col-span-4 space-y-5">
+          <Reveal delayMs={180} className="lg:col-span-4 space-y-5">
             <div>
               <h3 className="font-hero text-sm font-bold text-white mb-2.5">
                 Restock Alerts
               </h3>
               {subscribed ? (
-                <div className="flex items-center gap-2 text-xs text-[#00CFFF] bg-white/[0.06] border border-[#00CFFF]/25 rounded-xl px-4 py-3">
+                <div className="animate-spring-pop flex items-center gap-2 text-xs text-[#00CFFF] bg-white/[0.06] border border-[#00CFFF]/25 rounded-xl px-4 py-3">
                   <Check className="w-4 h-4 shrink-0" />
                   <span>Subscribed to Robotera BD shipment alerts.</span>
                 </div>
@@ -385,7 +385,7 @@ export const FooterSection: React.FC<FooterSectionProps> = ({
                 <span aria-hidden="true" className="text-[#00CFFF] mx-1">·</span> COD
               </p>
             </div>
-          </div>
+          </Reveal>
         </div>
 
         <div className="hidden md:block border-t border-white/10">

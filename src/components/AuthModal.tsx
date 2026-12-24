@@ -8,6 +8,7 @@ import {
   Check,
   CheckCircle2,
   ChevronDown,
+  ChevronRight,
   Clock,
   Copy,
   Download,
@@ -22,6 +23,7 @@ import {
   Mail,
   MapPin,
   Package,
+  Phone,
   RefreshCw,
   ShieldCheck,
   ShoppingBag,
@@ -151,19 +153,6 @@ export function formatAuthErrorMessage(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
-function getUserInitials(user: User): string {
-  const source =
-    user.displayName?.trim() ||
-    user.email?.split('@')[0] ||
-    user.phoneNumber?.replace(/\D/g, '').slice(-2) ||
-    'RB';
-  const parts = source.split(/\s+/).filter(Boolean);
-  if (parts.length >= 2) {
-    return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
-  }
-  return source.slice(0, 2).toUpperCase();
-}
-
 export const AuthModal: React.FC<AuthModalProps> = ({
   isOpen,
   user,
@@ -225,6 +214,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
   useEffect(() => {
     if (!isOpen) return;
+    setProfileTab('account');
     const releaseLock = acquireBodyScrollLock();
     const handleKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -309,32 +299,29 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const activeGiftCards = localGiftCards.filter((c) => !c.redeemed);
   const activeGiftCardsCount = activeGiftCards.length;
   const activeGiftValueBdt = activeGiftCards.reduce((sum, c) => sum + (c.value || 0), 0);
-  const primaryActiveGiftCard = activeGiftCards[0] ?? null;
   const effectiveRewardBalance = externalRewardBalance ?? localRewardBalance;
   const availableRewardPoints = Math.max(0, effectiveRewardBalance?.availablePoints ?? 0);
   const pendingRewardPoints = Math.max(0, effectiveRewardBalance?.pendingPoints ?? 0);
   const rewardValueBdt = calculateRewardValueBdt(availableRewardPoints);
   const loyaltyTierMeta = getLoyaltyTierMeta(effectiveRewardBalance);
   const LoyaltyTierIcon = loyaltyTierMeta.icon;
-  const rewardTierName = loyaltyTierMeta.name || getRewardTierName(Math.max(0, effectiveRewardBalance?.lifetimeEarned ?? 0));
+  const rewardTierName =
+    loyaltyTierMeta.name ||
+    getRewardTierName(Math.max(0, effectiveRewardBalance?.lifetimeEarned ?? 0));
   const rewardCycleSize = MIN_REWARD_REDEEM_POINTS;
   const rewardCyclePoints =
     availableRewardPoints > 0 && availableRewardPoints % rewardCycleSize === 0
       ? rewardCycleSize
       : availableRewardPoints % rewardCycleSize;
   const rewardCyclePct = Math.min(100, Math.round((rewardCyclePoints / rewardCycleSize) * 100));
-  const rewardUnlockedBlocks = Math.floor(availableRewardPoints / rewardCycleSize);
-  const nonCancelledOrders = userOrders.filter((o) => o.status !== 'Cancelled');
   const deliveredOrdersCount = userOrders.filter((o) => o.status === 'Delivered').length;
-  const totalNonCancelledSpend = nonCancelledOrders.reduce((sum, o) => sum + (o.total || 0), 0);
   const latestOrder = userOrders[0] ?? null;
+  const displayName =
+    user?.displayName?.trim() ||
+    latestOrder?.customerName?.trim() ||
+    (user?.phoneNumber ? 'Mobile Member' : 'Robotera Member');
+  const displayPhone = user?.phoneNumber?.trim() || latestOrder?.phone?.trim() || '';
   const isVerifiedAccount = Boolean(user?.emailVerified || user?.phoneNumber);
-  const memberSinceLabel = user?.metadata?.creationTime
-    ? new Date(user.metadata.creationTime).toLocaleDateString('en-BD', {
-        month: 'short',
-        year: 'numeric',
-      })
-    : null;
 
   const handleCopyGiftCode = (code: string) => {
     playVoucherCopySound();
@@ -439,29 +426,55 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       />
 
       {user ? (
-        /* ================= LIGHT, SCULPTED & REFINED MEMBER PORTAL ================= */
+        /* ================= CLEAN MEMBER ACCOUNT PORTAL ================= */
         <div
           role="dialog"
           aria-modal="true"
           aria-label="Your Robotera BD Account"
-          className="animate-auth-sheet sm:animate-auth-modal relative z-10 w-full max-w-[56rem] max-h-[92dvh] sm:max-h-[90dvh] bg-[#F8FAFC] rounded-t-[24px] rounded-b-none sm:rounded-[26px] border border-slate-200/90 shadow-[0_32px_80px_-18px_rgba(15,23,42,0.22)] overflow-hidden flex flex-col font-sans"
+          className={`animate-auth-sheet sm:animate-auth-modal relative z-10 w-full ${
+            profileTab === 'account' ? 'max-w-[44rem]' : 'max-w-[54rem]'
+          } max-h-[92dvh] sm:max-h-[90dvh] bg-[#F8FAFC] rounded-t-[24px] rounded-b-none sm:rounded-[26px] border border-slate-200/90 shadow-[0_32px_80px_-18px_rgba(15,23,42,0.22)] overflow-hidden flex flex-col font-sans transition-[max-width] duration-200`}
         >
-          {/* Crisp Top Utility & Tab Header */}
-          <header className="px-4 pt-4 pb-3 sm:px-7 sm:pt-5 sm:pb-4 bg-white border-b border-slate-200/80 shrink-0 space-y-3 sm:space-y-3.5">
+          {/* Minimal Header */}
+          <header className="px-4 py-3.5 sm:px-6 sm:py-4 bg-white border-b border-slate-200/80 shrink-0">
             <div className="flex items-center justify-between gap-3">
               <div className="flex items-center gap-2.5 min-w-0">
-                <BrandLogo size="xs" className="border-slate-200/90 shrink-0" />
+                {profileTab !== 'account' ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      playTapSound();
+                      setProfileTab('account');
+                    }}
+                    aria-label="Back to account"
+                    className="motion-press h-9 px-2.5 rounded-xl border border-slate-200/90 bg-[#F8FAFC] hover:bg-slate-100 text-[#071A3B] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors shrink-0"
+                  >
+                    <ArrowLeft className="w-3.5 h-3.5 shrink-0" />
+                    <span>Back</span>
+                  </button>
+                ) : (
+                  <BrandLogo size="xs" className="border-slate-200/90 shrink-0" />
+                )}
+
                 <div className="min-w-0 flex items-center gap-2 flex-wrap">
                   <h2 className="font-hero text-sm sm:text-base font-extrabold text-[#071A3B] tracking-[-0.02em] truncate">
-                    Robotera Member Account
+                    {profileTab === 'account'
+                      ? 'My Account'
+                      : profileTab === 'orders'
+                      ? 'Order History'
+                      : profileTab === 'rewards'
+                      ? 'Rewards'
+                      : 'Gift Cards'}
                   </h2>
-                  <span
-                    title={`Loyalty Level: ${rewardTierName} (${availableRewardPoints.toLocaleString('en-IN')} pts available)`}
-                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[10.5px] font-semibold leading-tight shrink-0 ${loyaltyTierMeta.pillClass}`}
-                  >
-                    <LoyaltyTierIcon className={`w-3 h-3 shrink-0 ${loyaltyTierMeta.iconClass}`} />
-                    <span>{rewardTierName}</span>
-                  </span>
+                  {profileTab === 'account' && (
+                    <span
+                      title={`Loyalty Level: ${rewardTierName}`}
+                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[10.5px] font-semibold leading-tight shrink-0 ${loyaltyTierMeta.pillClass}`}
+                    >
+                      <LoyaltyTierIcon className={`w-3 h-3 shrink-0 ${loyaltyTierMeta.iconClass}`} />
+                      <span>{rewardTierName}</span>
+                    </span>
+                  )}
                 </div>
               </div>
 
@@ -473,10 +486,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                       onClose();
                       onOpenAdmin();
                     }}
-                    className="hidden sm:inline-flex motion-press cta-sheen h-9 px-3.5 rounded-xl bg-gradient-to-r from-[#071A3B] to-[#0B2A5E] hover:from-[#0866F5] hover:to-[#0284C7] text-white text-xs font-semibold items-center gap-1.5 shadow-[0_8px_18px_-8px_rgba(7,26,61,0.42)] transition-all whitespace-nowrap"
+                    className="hidden sm:inline-flex motion-press cta-sheen h-9 px-3 rounded-xl bg-gradient-to-r from-[#071A3B] to-[#0B2A5E] hover:from-[#0866F5] hover:to-[#0284C7] text-white text-xs font-semibold items-center gap-1.5 transition-all whitespace-nowrap"
                   >
                     <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
-                    <span>Admin Console</span>
+                    <span>Admin</span>
                   </button>
                 )}
 
@@ -495,614 +508,215 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   type="button"
                   onClick={onClose}
                   aria-label="Close account dialog"
-                  className="h-9 w-9 rounded-xl border border-slate-200/80 bg-[#F8FAFC] hover:bg-slate-100 text-slate-400 hover:text-[#071A3B] inline-flex items-center justify-center transition-colors shrink-0"
+                  className="motion-press h-9 w-9 rounded-xl border border-slate-200/80 bg-[#F8FAFC] hover:bg-slate-100 text-slate-400 hover:text-[#071A3B] inline-flex items-center justify-center transition-colors shrink-0"
                 >
                   <X className="w-4 h-4" />
                 </button>
               </div>
             </div>
-
-            {/* Tactile Segmented Navigation Track */}
-            <nav
-              aria-label="Account sections"
-              className="p-1 rounded-2xl bg-[#F1F5F9]/90 border border-slate-200/75 flex items-center gap-1 overflow-x-auto no-scrollbar"
-            >
-              {(
-                [
-                  { id: 'account', label: 'Overview', icon: UserIcon, count: null },
-                  {
-                    id: 'rewards',
-                    label: 'Rewards',
-                    icon: Award,
-                    count: availableRewardPoints > 0 ? availableRewardPoints.toLocaleString('en-IN') : null,
-                  },
-                  {
-                    id: 'orders',
-                    label: 'Orders',
-                    icon: Package,
-                    count: userOrders.length > 0 ? String(userOrders.length) : null,
-                  },
-                  {
-                    id: 'gifts',
-                    label: 'Gift Cards',
-                    icon: Gift,
-                    count: activeGiftCardsCount > 0 ? String(activeGiftCardsCount) : null,
-                  },
-                ] as const
-              ).map((tab) => {
-                const Icon = tab.icon;
-                const active = profileTab === tab.id;
-                return (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    onClick={() => {
-                      playTapSound();
-                      setProfileTab(tab.id);
-                    }}
-                    className={`motion-press flex-1 min-w-fit min-h-[38px] py-2 px-3 sm:px-4 rounded-xl text-xs sm:text-[13px] inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-all ${
-                      active
-                        ? 'bg-white text-[#071A3B] font-semibold shadow-[0_3px_10px_-3px_rgba(15,23,42,0.12)] ring-1 ring-slate-200/70'
-                        : 'text-[#64748B] hover:text-[#071A3B] hover:bg-white/50 font-medium'
-                    }`}
-                  >
-                    <Icon
-                      className={`w-3.5 h-3.5 shrink-0 ${
-                        active ? 'text-[#0866F5]' : 'text-slate-400'
-                      }`}
-                    />
-                    <span>{tab.label}</span>
-                    {tab.count !== null && (
-                      <span
-                        className={`font-mono text-[10.5px] tabular-nums ${
-                          active ? 'text-[#0866F5] font-bold' : 'text-slate-400 font-semibold'
-                        }`}
-                      >
-                        {tab.count}
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
-            </nav>
           </header>
 
           {/* Main Scrollable Content Canvas */}
-          <div className="flex-1 min-h-0 overflow-y-auto px-4 pt-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:px-7 sm:py-6">
+          <div className="flex-1 min-h-0 overflow-y-auto px-4 pt-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:px-6 sm:py-6">
             {profileTab === 'account' ? (
-              <div className="space-y-5 animate-tab-enter">
-                {/* 1. Sculpted Frosted Pearl-Titanium Member Pass Centerpiece */}
-                <div className="relative overflow-hidden rounded-[22px] bg-gradient-to-br from-white via-[#F4F8FF] to-[#E6F0FF] border border-blue-200/90 p-5 sm:p-6 shadow-[0_18px_40px_-20px_rgba(8,102,245,0.28)]">
-                  {/* Soft Specular Radial Glow + Delicate Architectural Arc Lines */}
+              <div className="space-y-4 animate-tab-enter">
+                {/* Account Icon + Name & Number on Left, Gift Card & Reward Beside It */}
+                <div className="grid grid-cols-1 sm:grid-cols-12 gap-3.5 items-stretch">
+                  {/* Left: Account Icon with Name & Phone Number Below */}
                   <div
-                    aria-hidden="true"
-                    className="pointer-events-none absolute -top-20 -right-16 w-72 h-72 rounded-full bg-[radial-gradient(circle,rgba(8,123,255,0.16)_0%,rgba(14,165,233,0.06)_50%,transparent_72%)]"
-                  />
-                  <svg
-                    aria-hidden="true"
-                    viewBox="0 0 320 180"
-                    className="pointer-events-none absolute right-0 top-0 h-full w-64 opacity-[0.09]"
-                    fill="none"
+                    style={{ '--spring-delay': '40ms' } as React.CSSProperties}
+                    className="animate-account-spring account-hover-lift sm:col-span-5 rounded-2xl bg-gradient-to-br from-white via-[#F4F8FF] to-[#E6F0FF] border border-blue-200/90 hover:border-blue-300 px-5 py-6 flex flex-col items-center justify-center text-center shadow-[0_14px_32px_-20px_rgba(8,102,245,0.28)]"
                   >
-                    <circle cx="265" cy="35" r="85" stroke="#0866F5" strokeWidth="1.2" />
-                    <circle cx="265" cy="35" r="125" stroke="#0866F5" strokeWidth="0.9" strokeDasharray="4 6" />
-                    <path d="M 140 165 H 250 L 295 120" stroke="#0F766E" strokeWidth="1.1" />
-                  </svg>
-
-                  <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-5">
-                    {/* Member Identity Side */}
-                    <div className="flex items-center gap-4 min-w-0">
-                      <div className="relative shrink-0">
-                        {user.photoURL ? (
-                          <img
-                            src={user.photoURL}
-                            alt={user.displayName || 'Member avatar'}
-                            referrerPolicy="no-referrer"
-                            className="w-15 h-15 rounded-2xl ring-4 ring-white border border-blue-100 object-cover bg-white shadow-[0_10px_24px_-8px_rgba(8,102,245,0.32)]"
-                          />
-                        ) : (
-                          <div className="w-15 h-15 rounded-2xl ring-4 ring-white bg-gradient-to-br from-[#0866F5] to-[#0284C7] flex items-center justify-center font-hero text-lg font-extrabold text-white shadow-[0_10px_24px_-8px_rgba(8,102,245,0.5)]">
-                            {getUserInitials(user)}
-                          </div>
-                        )}
-                        {isVerifiedAccount && (
-                          <span
-                            title="Verified Account"
-                            className="absolute -bottom-1 -right-1 w-5 h-5 rounded-full bg-[#0F766E] text-white ring-2 ring-white flex items-center justify-center shadow-xs"
-                          >
-                            <Check className="w-3 h-3 stroke-[3]" />
-                          </span>
-                        )}
-                      </div>
-
-                      <div className="min-w-0 space-y-1">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <h3 className="font-hero text-lg sm:text-[21px] font-extrabold text-[#071A3B] tracking-[-0.02em] truncate">
-                            {user.displayName || (user.phoneNumber ? 'Mobile Member' : 'Engineering Account')}
-                          </h3>
-                          <span
-                            className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border text-[11px] font-semibold shrink-0 ${loyaltyTierMeta.passBadgeClass}`}
-                          >
-                            <LoyaltyTierIcon className={`w-3 h-3 shrink-0 ${loyaltyTierMeta.iconClass}`} />
-                            <span>{rewardTierName}</span>
-                          </span>
+                    <div className="relative mb-3.5">
+                      {user.photoURL ? (
+                        <img
+                          src={user.photoURL}
+                          alt={displayName}
+                          referrerPolicy="no-referrer"
+                          className="w-20 h-20 rounded-full ring-4 ring-white border border-blue-100 object-cover bg-white shadow-[0_12px_28px_-10px_rgba(8,102,245,0.38)]"
+                        />
+                      ) : (
+                        <div className="w-20 h-20 rounded-full ring-4 ring-white bg-gradient-to-br from-[#0866F5] to-[#0284C7] flex items-center justify-center text-white shadow-[0_12px_28px_-10px_rgba(8,102,245,0.45)]">
+                          <UserIcon className="w-9 h-9" strokeWidth={2} />
                         </div>
-
-                        <p className="text-xs text-[#475569] truncate">
-                          {[user.email, user.phoneNumber].filter(Boolean).join(' · ') || 'Signed-in Member'}
-                        </p>
-
-                        <div className="flex items-center gap-2 text-[11px] text-[#64748B] flex-wrap">
-                          <span className={isVerifiedAccount ? 'text-[#0F766E] font-semibold' : 'text-[#C2410C] font-semibold'}>
-                            {isVerifiedAccount
-                              ? user.phoneNumber && !user.email
-                                ? 'Verified Mobile'
-                                : 'Verified Account'
-                              : 'Verification Pending'}
-                          </span>
-                          {memberSinceLabel && (
-                            <>
-                              <span aria-hidden="true">·</span>
-                              <span className="tabular-nums">Member since {memberSinceLabel}</span>
-                            </>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Reward Credit Summary Side */}
-                    <div className="md:min-w-[245px] md:pl-6 md:border-l md:border-blue-200/70 space-y-2.5">
-                      <div className="flex items-center justify-between gap-3">
-                        <span className="text-[11.5px] font-semibold text-[#0866F5]">
-                          Reward Wallet
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            playTapSound();
-                            setProfileTab('rewards');
-                          }}
-                          className="text-[11.5px] font-semibold text-[#0866F5] hover:underline inline-flex items-center gap-1"
+                      )}
+                      {isVerifiedAccount && (
+                        <span
+                          title="Verified Account"
+                          className="absolute bottom-0.5 right-0.5 w-6 h-6 rounded-full bg-[#0F766E] text-white ring-2 ring-white flex items-center justify-center shadow-xs"
                         >
-                          <span>Full Ledger</span>
-                          <ArrowRight className="w-3 h-3" />
-                        </button>
-                      </div>
-
-                      <div className="flex items-baseline gap-2 flex-wrap">
-                        <span className="font-mono text-2xl sm:text-[30px] font-extrabold text-[#071A3B] tabular-nums leading-none">
-                          {availableRewardPoints.toLocaleString('en-IN')}
+                          <Check className="w-3.5 h-3.5 stroke-[3]" />
                         </span>
-                        <span className="text-xs font-semibold text-[#475569]">
-                          pts (৳{rewardValueBdt.toLocaleString('en-BD', { maximumFractionDigits: 2 })})
-                        </span>
-                      </div>
-
-                      <div className="space-y-1.5">
-                        <div className="h-2 w-full rounded-full bg-white/90 border border-blue-200/70 overflow-hidden">
-                          <div
-                            style={{ width: `${rewardCyclePct}%` }}
-                            className="h-full rounded-full bg-gradient-to-r from-[#0866F5] via-[#0EA5E9] to-[#0F766E] transition-all duration-500"
-                          />
-                        </div>
-                        <div className="flex items-center justify-between gap-2 text-[11px] text-[#475569] tabular-nums">
-                          <span>
-                            {pendingRewardPoints > 0
-                              ? `+${pendingRewardPoints.toLocaleString('en-IN')} pts pending`
-                              : rewardUnlockedBlocks > 0
-                              ? `${rewardUnlockedBlocks}× ৳${REWARD_BDT_PER_100_POINTS} off ready`
-                              : `Next ৳${REWARD_BDT_PER_100_POINTS} checkout discount`}
-                          </span>
-                          <span className="font-mono font-semibold text-[#071A3B]">
-                            {rewardCyclePoints}/{rewardCycleSize}
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                {/* 2. Quick Stat Trio */}
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3.5">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      playTapSound();
-                      setProfileTab('orders');
-                    }}
-                    className="motion-card group rounded-2xl bg-white border border-slate-200/90 hover:border-[#0866F5]/60 p-4 text-left shadow-[0_6px_18px_-12px_rgba(15,23,42,0.08)] flex items-center justify-between gap-3 transition-all"
-                  >
-                    <div className="flex items-center gap-3 min-w-0">
-                      <div className="w-10 h-10 rounded-xl bg-blue-50 border border-blue-100 text-[#0866F5] flex items-center justify-center shrink-0">
-                        <Package className="w-4.5 h-4.5" />
-                      </div>
-                      <div className="min-w-0">
-                        <p className="text-[11.5px] font-medium text-[#64748B]">Orders</p>
-                        <p className="font-mono text-lg font-extrabold text-[#071A3B] tabular-nums leading-tight">
-                          {ordersLoading ? '...' : userOrders.length}
-                        </p>
-                        <p className="text-[11px] text-[#64748B] truncate">
-                          {deliveredOrdersCount > 0 ? `${deliveredOrdersCount} delivered` : 'Order history'}
-                        </p>
-                      </div>
-                    </div>
-                    <ArrowRight className="w-4 h-4 text-slate-300 group-hover:text-[#0866F5] group-hover:translate-x-0.5 transition-all shrink-0 hidden sm:block" />
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      playTapSound();
-                      setProfileTab('orders');
-                    }}
-                    className="motion-card group rounded-2xl bg-white border border-slate-200/90 hover:border-[#0284C7]/55 p-4 text-left shadow-[0_6px_18px_-12px_rgba(15,23,42,0.08)] flex items-center justify-between gap-3 transition-all"
-                  >
-                    <div className="flex items-center gap-3 min-w-0">
-                      <div className="w-10 h-10 rounded-xl bg-sky-50 border border-sky-100 text-[#0284C7] flex items-center justify-center shrink-0">
-                        <ShoppingBag className="w-4.5 h-4.5" />
-                      </div>
-                      <div className="min-w-0">
-                        <p className="text-[11.5px] font-medium text-[#64748B]">Total Spend</p>
-                        <p className="font-mono text-lg font-extrabold text-[#071A3B] tabular-nums leading-tight truncate">
-                          ৳{totalNonCancelledSpend.toLocaleString('en-IN')}
-                        </p>
-                        <p className="text-[11px] text-[#64748B] truncate">
-                          {nonCancelledOrders.length} {nonCancelledOrders.length === 1 ? 'order' : 'orders'}
-                        </p>
-                      </div>
-                    </div>
-                    <ArrowRight className="w-4 h-4 text-slate-300 group-hover:text-[#0284C7] group-hover:translate-x-0.5 transition-all shrink-0 hidden sm:block" />
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      playTapSound();
-                      setProfileTab('gifts');
-                    }}
-                    className="col-span-2 sm:col-span-1 motion-card group rounded-2xl bg-white border border-slate-200/90 hover:border-[#0F766E]/60 p-4 text-left shadow-[0_6px_18px_-12px_rgba(15,23,42,0.08)] flex items-center justify-between gap-3 transition-all"
-                  >
-                    <div className="flex items-center gap-3 min-w-0">
-                      <div className="w-10 h-10 rounded-xl bg-teal-50 border border-teal-100 text-[#0F766E] flex items-center justify-center shrink-0">
-                        <Gift className="w-4.5 h-4.5" />
-                      </div>
-                      <div className="min-w-0">
-                        <p className="text-[11.5px] font-medium text-[#64748B]">Gift Cards</p>
-                        <p className="font-mono text-lg font-extrabold text-[#071A3B] tabular-nums leading-tight">
-                          {activeGiftCardsCount} active
-                        </p>
-                        <p className="text-[11px] font-mono text-[#0F766E] tabular-nums truncate">
-                          ৳{activeGiftValueBdt.toLocaleString('en-IN')} credit
-                        </p>
-                      </div>
-                    </div>
-                    <ArrowRight className="w-4 h-4 text-slate-300 group-hover:text-[#0F766E] group-hover:translate-x-0.5 transition-all shrink-0" />
-                  </button>
-                </div>
-
-                {/* 3. Balanced 2-Column Latest Order + Account & Perks */}
-                <div className="grid grid-cols-1 md:grid-cols-12 gap-5 items-start">
-                  {/* Left 7 cols: Latest Order with Product Thumbnails & Connected Stepper */}
-                  <div className="md:col-span-7 space-y-2.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <h4 className="text-xs font-semibold text-[#64748B]">Latest Order</h4>
-                      {userOrders.length > 0 && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            playTapSound();
-                            setProfileTab('orders');
-                          }}
-                          className="text-xs font-semibold text-[#0866F5] hover:underline inline-flex items-center gap-1"
-                        >
-                          <span>View all ({userOrders.length})</span>
-                          <ArrowRight className="w-3 h-3" />
-                        </button>
                       )}
                     </div>
 
-                    {ordersLoading ? (
-                      <div className="rounded-2xl border border-slate-200/85 bg-white p-6 flex items-center justify-center gap-2.5 text-xs text-[#64748B]">
-                        <Loader2 className="w-4 h-4 animate-spin text-[#0866F5]" />
-                        <span>Syncing recent orders...</span>
-                      </div>
-                    ) : latestOrder ? (
-                      <div className="rounded-2xl border border-slate-200/90 bg-white p-5 space-y-4 shadow-[0_8px_22px_-16px_rgba(15,23,42,0.1)]">
-                        <div className="flex items-start justify-between gap-3">
-                          <div className="min-w-0">
-                            <div className="flex items-center gap-2 flex-wrap">
-                              <span className="font-mono text-xs font-bold text-[#0866F5]">
-                                #{latestOrder.orderId}
-                              </span>
-                              <span
-                                className={`px-2 py-0.5 rounded-md border text-[10.5px] font-semibold ${
-                                  ORDER_STATUS_BADGE[latestOrder.status] || ORDER_STATUS_BADGE.Pending
-                                }`}
-                              >
-                                {latestOrder.status}
-                              </span>
-                            </div>
-                            <p className="text-xs text-[#64748B] mt-1">
-                              {formatOrderDate(latestOrder.createdAt)} · {latestOrder.district}
-                            </p>
-                          </div>
-                          <span className="font-mono text-base font-extrabold text-[#071A3B] tabular-nums shrink-0">
-                            ৳{latestOrder.total.toLocaleString('en-IN')}
-                          </span>
-                        </div>
+                    <h3 className="font-hero text-lg font-extrabold text-[#071A3B] tracking-[-0.02em] leading-snug max-w-full truncate">
+                      {displayName}
+                    </h3>
 
-                        {/* Connected 4-Node Delivery Stepper */}
-                        {latestOrder.status !== 'Cancelled' ? (
-                          (() => {
-                            const stepIdx =
-                              latestOrder.status === 'Delivered'
-                                ? 3
-                                : latestOrder.status === 'Shipped'
-                                ? 2
-                                : latestOrder.status === 'Confirmed'
-                                ? 1
-                                : 0;
-                            const steps = ['Placed', 'Confirmed', 'Shipped', 'Delivered'];
-                            return (
-                              <div className="pt-1 pb-0.5">
-                                <div className="relative flex items-center justify-between">
-                                  <div
-                                    aria-hidden="true"
-                                    className="absolute left-2.5 right-2.5 top-2.5 h-0.5 bg-slate-200"
-                                  />
-                                  <div
-                                    aria-hidden="true"
-                                    style={{ width: `${(stepIdx / 3) * 100}%` }}
-                                    className="absolute left-2.5 top-2.5 h-0.5 bg-[#0F766E] transition-all duration-500 max-w-[calc(100%-1.25rem)]"
-                                  />
-                                  {steps.map((stepLabel, idx) => {
-                                    const completed = idx < stepIdx || (idx === stepIdx && latestOrder.status === 'Delivered');
-                                    const active = idx === stepIdx && latestOrder.status !== 'Delivered';
-                                    return (
-                                      <div key={stepLabel} className="relative z-10 flex flex-col items-center gap-1.5">
-                                        <span
-                                          className={`w-5 h-5 rounded-full flex items-center justify-center border text-[10px] transition-all ${
-                                            completed
-                                              ? 'bg-[#0F766E] border-[#0F766E] text-white'
-                                              : active
-                                              ? 'bg-[#0866F5] border-[#0866F5] text-white ring-4 ring-blue-100'
-                                              : 'bg-white border-slate-300 text-slate-400'
-                                          }`}
-                                        >
-                                          {completed ? (
-                                            <Check className="w-3 h-3 stroke-[3]" />
-                                          ) : (
-                                            <span className={`w-1.5 h-1.5 rounded-full ${active ? 'bg-white' : 'bg-slate-300'}`} />
-                                          )}
-                                        </span>
-                                        <span
-                                          className={`text-[9.5px] sm:text-[10.5px] whitespace-nowrap ${
-                                            completed || active ? 'text-[#071A3B] font-semibold' : 'text-slate-400'
-                                          }`}
-                                        >
-                                          {stepLabel}
-                                        </span>
-                                      </div>
-                                    );
-                                  })}
-                                </div>
-                              </div>
-                            );
-                          })()
-                        ) : (
-                          <p className="text-xs font-medium text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
-                            This order was cancelled. Earned loyalty points were reversed automatically.
-                          </p>
-                        )}
-
-                        {/* Product Preview Rows with Real Hardware Thumbnails */}
-                        <div className="rounded-xl bg-[#F8FAFC] border border-slate-100 divide-y divide-slate-100 px-3 text-xs text-[#0F172A]">
-                          {latestOrder.items.slice(0, 2).map((item, idx) => {
-                            const matchedProd = productById.get(item.productId);
-                            return (
-                              <div
-                                key={`${latestOrder.orderId}-${item.productId}-${idx}`}
-                                className="py-2.5 flex items-center justify-between gap-3"
-                              >
-                                <div className="flex items-center gap-2.5 min-w-0">
-                                  <div className="w-9 h-9 rounded-lg bg-white border border-slate-200/80 p-1 flex items-center justify-center shrink-0 overflow-hidden">
-                                    <HardwareArtwork
-                                      kind={matchedProd?.artwork || 'arduino'}
-                                      imageUrl={matchedProd?.imageUrl}
-                                      alt={item.name}
-                                      fit="contain"
-                                      className="w-full h-full"
-                                    />
-                                  </div>
-                                  <div className="min-w-0">
-                                    <p className="font-semibold text-[#071A3B] truncate">
-                                      {item.name}
-                                    </p>
-                                    <p className="text-[11px] text-[#64748B]">
-                                      Qty {item.quantity}{item.variant ? ` · ${item.variant}` : ''}
-                                    </p>
-                                  </div>
-                                </div>
-                                <span className="font-mono font-semibold tabular-nums text-[#071A3B] shrink-0">
-                                  ৳{(item.price * item.quantity).toLocaleString('en-IN')}
-                                </span>
-                              </div>
-                            );
-                          })}
-                          {latestOrder.items.length > 2 && (
-                            <p className="py-2 text-[11px] text-[#64748B]">
-                              + {latestOrder.items.length - 2} more{' '}
-                              {latestOrder.items.length - 2 === 1 ? 'item' : 'items'}
-                            </p>
-                          )}
-                        </div>
-
-                        <div className="flex flex-wrap items-center justify-between gap-2.5">
-                          <button
-                            type="button"
-                            onClick={() => handleDownloadOrderPdf(latestOrder)}
-                            disabled={downloadingReceiptId === latestOrder.orderId}
-                            className="h-9 px-3 rounded-xl border border-slate-200 hover:border-[#0866F5] bg-white hover:bg-slate-50 text-xs font-semibold text-[#071A3B] inline-flex items-center gap-1.5 transition-colors disabled:opacity-50 whitespace-nowrap"
-                          >
-                            {downloadingReceiptId === latestOrder.orderId ? (
-                              <Loader2 className="w-3.5 h-3.5 animate-spin text-[#0866F5]" />
-                            ) : (
-                              <Download className="w-3.5 h-3.5 text-[#0866F5]" />
-                            )}
-                            <span>A4 Receipt PDF</span>
-                          </button>
-                          {onTrackOrder && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                onClose();
-                                onTrackOrder(latestOrder.orderId);
-                              }}
-                              className="motion-press h-9 px-3.5 rounded-xl bg-[#071A3B] hover:bg-[#0866F5] text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
-                            >
-                              <Truck className="w-3.5 h-3.5" />
-                              <span>Track Shipment</span>
-                            </button>
-                          )}
-                        </div>
-                      </div>
+                    {displayPhone ? (
+                      <p className="mt-1 inline-flex items-center gap-1.5 font-mono text-xs sm:text-[13px] font-semibold text-[#334155] tabular-nums">
+                        <Phone className="w-3.5 h-3.5 text-[#0866F5] shrink-0" />
+                        <span>{displayPhone}</span>
+                      </p>
                     ) : (
-                      <div className="rounded-2xl border border-slate-200/85 bg-white p-5 space-y-3 shadow-[0_8px_22px_-16px_rgba(15,23,42,0.08)]">
-                        <div className="flex items-center gap-3">
-                          <div className="w-10 h-10 rounded-xl bg-blue-50 border border-blue-100 flex items-center justify-center text-[#0866F5] shrink-0">
-                            <Package className="w-5 h-5" />
-                          </div>
-                          <div>
-                            <p className="font-hero text-sm font-bold text-[#071A3B]">
-                              Ready for your first build
-                            </p>
-                            <p className="text-xs text-[#64748B]">
-                              Orders of ৳500+ unlock gift cards; ৳1,000+ earn reward points.
-                            </p>
-                          </div>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={onClose}
-                          className="motion-press h-9 px-4 rounded-xl bg-[#0866F5] hover:bg-[#0654CC] text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
-                        >
-                          <span>Browse Hardware Catalog</span>
-                          <ArrowRight className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
+                      <p className="mt-1 text-xs font-medium text-[#64748B] truncate max-w-full">
+                        {user.email || 'Add phone at checkout'}
+                      </p>
+                    )}
+
+                    {displayPhone && user.email && (
+                      <p className="mt-1 text-[11px] text-[#64748B] truncate max-w-full">
+                        {user.email}
+                      </p>
                     )}
                   </div>
 
-                  {/* Right 5 cols: Active Gift Voucher Quick-Copy + Account Security */}
-                  <div className="md:col-span-5 space-y-3.5">
-                    {primaryActiveGiftCard && (
-                      <div className="rounded-2xl bg-gradient-to-br from-[#F0FDF9] via-white to-[#ECFDF5] border border-teal-200/85 p-4 space-y-2.5 shadow-[0_8px_22px_-16px_rgba(15,118,110,0.22)]">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0F766E]">
-                            <Gift className="w-3.5 h-3.5 shrink-0" />
-                            <span>Ready Gift Voucher</span>
-                          </span>
-                          <span className="font-mono text-sm font-extrabold text-[#071A3B] tabular-nums">
-                            ৳{primaryActiveGiftCard.value.toLocaleString('en-IN')}
-                          </span>
+                  {/* Right: Gift Card & Reward Beside the Account Card */}
+                  <div className="sm:col-span-7 grid grid-cols-2 sm:grid-cols-1 gap-3">
+                    {/* Gift Card */}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        playTapSound();
+                        setProfileTab('gifts');
+                      }}
+                      style={{ '--spring-delay': '110ms' } as React.CSSProperties}
+                      className="animate-account-spring account-hover-lift motion-press group rounded-2xl bg-white border border-slate-200/90 hover:border-[#0F766E]/60 p-4 sm:p-5 text-left shadow-[0_6px_18px_-12px_rgba(15,23,42,0.1)] flex flex-col sm:flex-row sm:items-center justify-between gap-3 cursor-pointer"
+                    >
+                      <div className="flex items-center gap-3.5 min-w-0">
+                        <div className="w-11 h-11 rounded-xl bg-teal-50 border border-teal-100 text-[#0F766E] flex items-center justify-center shrink-0">
+                          <Gift className="w-5 h-5" />
                         </div>
-                        <div className="flex items-center justify-between gap-2 rounded-xl bg-white border border-teal-200/70 px-3 py-2">
-                          <span className="font-mono text-xs font-bold text-[#071A3B] tracking-wider truncate">
-                            {primaryActiveGiftCard.code}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => handleCopyGiftCode(primaryActiveGiftCard.code)}
-                            className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#0F766E] hover:text-[#071A3B] shrink-0"
-                          >
-                            {copiedGiftCode === primaryActiveGiftCard.code ? (
-                              <>
-                                <Check className="w-3.5 h-3.5" />
-                                <span>Copied</span>
-                              </>
-                            ) : (
-                              <>
-                                <Copy className="w-3.5 h-3.5" />
-                                <span>Copy</span>
-                              </>
-                            )}
-                          </button>
+                        <div className="min-w-0">
+                          <p className="text-[11px] sm:text-xs font-semibold text-[#64748B]">
+                            Gift Card
+                          </p>
+                          <p className="font-mono text-lg sm:text-xl font-extrabold text-[#071A3B] tabular-nums leading-tight mt-0.5 truncate">
+                            ৳{activeGiftValueBdt.toLocaleString('en-IN')}
+                          </p>
+                          <p className="text-[11px] font-medium text-[#0F766E] truncate mt-0.5">
+                            {activeGiftCardsCount > 0
+                              ? `${activeGiftCardsCount} active card${activeGiftCardsCount === 1 ? '' : 's'}`
+                              : 'View gift cards'}
+                          </p>
                         </div>
                       </div>
-                    )}
+                      <ChevronRight className="hidden sm:block w-5 h-5 text-slate-300 group-hover:text-[#0F766E] group-hover:translate-x-0.5 transition-all shrink-0" />
+                    </button>
 
-                    <div className="space-y-2">
-                      <h4 className="text-xs font-semibold text-[#64748B]">Account Security</h4>
-                      <div className="rounded-2xl border border-slate-200/90 bg-white px-4 divide-y divide-slate-100 text-[12.5px] shadow-[0_6px_18px_-14px_rgba(15,23,42,0.08)]">
-                        <div className="py-3 flex items-center justify-between gap-3">
-                          <span className="text-[#64748B] shrink-0">Member</span>
-                          <span className="font-semibold text-[#071A3B] text-right truncate">
-                            {user.displayName || (user.phoneNumber ? 'Mobile Member' : 'Engineering Account')}
-                          </span>
-                        </div>
-
-                        <div className="py-3 flex items-center justify-between gap-3">
-                          <span className="text-[#64748B] shrink-0">Contact</span>
-                          <span className="font-mono text-xs text-[#071A3B] text-right truncate">
-                            {[user.email, user.phoneNumber].filter(Boolean).join(' · ') || 'Signed-in Member'}
-                          </span>
-                        </div>
-
-                        <div className="py-3 space-y-2">
-                          <div className="flex items-center justify-between gap-3">
-                            <span className="text-[#64748B] shrink-0">Status</span>
-                            {isVerifiedAccount ? (
-                              <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0F766E]">
-                                <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-                                <span>
-                                  {user.phoneNumber && !user.email ? 'Verified Mobile' : 'Verified Account'}
-                                </span>
-                              </span>
-                            ) : (
-                              <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#C2410C]">
-                                <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                                <span>Pending Verification</span>
-                              </span>
-                            )}
+                    {/* Rewards */}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        playTapSound();
+                        setProfileTab('rewards');
+                      }}
+                      style={{ '--spring-delay': '170ms' } as React.CSSProperties}
+                      className="animate-account-spring account-hover-lift motion-press group rounded-2xl bg-white border border-slate-200/90 hover:border-[#0866F5]/60 p-4 sm:p-5 text-left shadow-[0_6px_18px_-12px_rgba(15,23,42,0.1)] flex flex-col justify-center gap-2.5 cursor-pointer"
+                    >
+                      <div className="flex items-center justify-between gap-3 w-full">
+                        <div className="flex items-center gap-3.5 min-w-0">
+                          <div className="w-11 h-11 rounded-xl bg-blue-50 border border-blue-100 text-[#0866F5] flex items-center justify-center shrink-0">
+                            <Award className="w-5 h-5" />
                           </div>
-                          {Boolean(user.email && !user.emailVerified) && (
-                            <button
-                              type="button"
-                              onClick={handleResendVerification}
-                              className="w-full h-8 inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#F8FAFC] hover:bg-[#071A3B] hover:text-white border border-slate-200 hover:border-[#071A3B] text-[#071A3B] text-xs font-semibold transition-colors"
-                            >
-                              <Mail className="w-3.5 h-3.5" />
-                              <span>Resend Verification Link</span>
-                            </button>
-                          )}
-                        </div>
-
-                        {memberSinceLabel && (
-                          <div className="py-3 flex items-center justify-between gap-3">
-                            <span className="text-[#64748B] shrink-0">Member Since</span>
-                            <span className="font-mono text-xs text-[#071A3B] tabular-nums">
-                              {memberSinceLabel}
-                            </span>
+                          <div className="min-w-0">
+                            <p className="text-[11px] sm:text-xs font-semibold text-[#64748B]">
+                              Reward
+                            </p>
+                            <p className="font-mono text-lg sm:text-xl font-extrabold text-[#071A3B] tabular-nums leading-tight mt-0.5 truncate">
+                              {availableRewardPoints.toLocaleString('en-IN')}{' '}
+                              <span className="text-xs font-semibold text-[#64748B]">pts</span>
+                            </p>
+                            <p className="text-[11px] font-medium text-[#0866F5] truncate mt-0.5 tabular-nums">
+                              ৳{rewardValueBdt.toLocaleString('en-BD', { maximumFractionDigits: 2 })} value
+                              {pendingRewardPoints > 0
+                                ? ` · +${pendingRewardPoints} pending`
+                                : ''}
+                            </p>
                           </div>
-                        )}
+                        </div>
+                        <ChevronRight className="hidden sm:block w-5 h-5 text-slate-300 group-hover:text-[#0866F5] group-hover:translate-x-0.5 transition-all shrink-0" />
                       </div>
-                    </div>
-
-                    {isAdmin && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          onClose();
-                          onOpenAdmin();
-                        }}
-                        className="sm:hidden motion-press cta-sheen w-full h-10 rounded-xl bg-gradient-to-r from-[#071A3B] to-[#0866F5] text-white text-xs font-semibold inline-flex items-center justify-center gap-2 transition-colors"
-                      >
-                        <ShieldCheck className="w-4 h-4" />
-                        <span>Open Admin Console</span>
-                      </button>
-                    )}
+                      <div className="h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
+                        <div
+                          style={{ width: `${rewardCyclePct}%` }}
+                          className="h-full rounded-full bg-gradient-to-r from-[#0866F5] to-[#0EA5E9] transition-all duration-500"
+                        />
+                      </div>
+                    </button>
                   </div>
                 </div>
+
+                {/* Below: Prominent History Button → Opens Order History */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    playTapSound();
+                    setProfileTab('orders');
+                  }}
+                  style={{ '--spring-delay': '220ms' } as React.CSSProperties}
+                  className="animate-account-spring account-hover-lift motion-press cta-sheen group w-full rounded-2xl bg-[#071A3B] hover:bg-[#0B2A5E] text-white px-5 py-4 flex items-center justify-between gap-4 shadow-[0_14px_30px_-14px_rgba(7,26,61,0.45)] cursor-pointer"
+                >
+                  <div className="flex items-center gap-3.5 min-w-0">
+                    <div className="w-11 h-11 rounded-xl bg-white/10 border border-white/15 flex items-center justify-center shrink-0">
+                      <Clock className="w-5 h-5 text-[#00CFFF]" />
+                    </div>
+                    <div className="text-left min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span className="font-hero text-base font-extrabold tracking-tight">
+                          History
+                        </span>
+                        <span className="px-2 py-0.5 rounded-full bg-white/15 font-mono text-[11px] font-bold tabular-nums text-[#00CFFF]">
+                          {ordersLoading ? '...' : userOrders.length}
+                        </span>
+                      </div>
+                      <p className="text-xs text-slate-300 truncate mt-0.5">
+                        {ordersLoading
+                          ? 'Loading your orders...'
+                          : userOrders.length > 0
+                          ? `View all orders${deliveredOrdersCount > 0 ? ` · ${deliveredOrdersCount} delivered` : ''}`
+                          : 'View your order history'}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#00CFFF] shrink-0">
+                    <span className="hidden sm:inline">Order History</span>
+                    <ChevronRight className="w-5 h-5 transition-transform duration-200 group-hover:translate-x-0.5" />
+                  </div>
+                </button>
+
+                {/* Email verification nudge only when unverified */}
+                {Boolean(user.email && !user.emailVerified) && (
+                  <div className="rounded-xl bg-amber-50/90 border border-amber-200 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                    <div className="flex items-center gap-2 text-xs text-amber-900">
+                      <AlertCircle className="w-4 h-4 shrink-0" />
+                      <span>Please verify your email address ({user.email}).</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleResendVerification}
+                      className="motion-press h-8 px-3 rounded-lg bg-white hover:bg-[#071A3B] hover:text-white border border-amber-300 text-[#071A3B] text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors shrink-0"
+                    >
+                      <Mail className="w-3.5 h-3.5" />
+                      <span>Resend Link</span>
+                    </button>
+                  </div>
+                )}
+
+                {isAdmin && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onOpenAdmin();
+                    }}
+                    className="sm:hidden motion-press cta-sheen w-full h-11 rounded-xl bg-gradient-to-r from-[#071A3B] to-[#0866F5] text-white text-xs font-semibold inline-flex items-center justify-center gap-2 transition-colors"
+                  >
+                    <ShieldCheck className="w-4 h-4" />
+                    <span>Open Admin Console</span>
+                  </button>
+                )}
 
                 {info && (
                   <p className="text-xs text-[#0F766E] bg-teal-50 border border-teal-200 rounded-xl p-3 flex items-start gap-2">

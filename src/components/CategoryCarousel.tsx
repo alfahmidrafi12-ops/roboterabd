@@ -73,7 +73,7 @@ export const CategoryCarousel: React.FC<CategoryCarouselProps> = React.memo(({
                 playTapSound();
                 onSelectCategory('all');
               }}
-              className="px-3 py-1 rounded-full bg-[#FDE047] hover:bg-[#FACC15] text-[#071A3D] text-[11.5px] font-extrabold transition-colors cursor-pointer"
+              className="animate-spring-pop motion-press px-3 py-1 rounded-full bg-[#FDE047] hover:bg-[#FACC15] text-[#071A3D] text-[11.5px] font-extrabold transition-colors cursor-pointer"
             >
               Show all
             </button>
@@ -94,7 +94,8 @@ export const CategoryCarousel: React.FC<CategoryCarouselProps> = React.memo(({
                   playTapSound();
                   onSelectCategory(isSelected ? 'all' : category.id);
                 }}
-                className={`group rounded-2xl border p-2 lg:p-2.5 flex flex-col items-center text-center transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087BFF] ${
+                style={{ '--stagger-delay': `${Math.min(idx * 24, 240)}ms` } as React.CSSProperties}
+                className={`animate-stagger-scale motion-card-rich motion-press group rounded-2xl border p-2 lg:p-2.5 flex flex-col items-center text-center transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087BFF] ${
                   isSelected
                     ? 'bg-[#071A3D] border-[#071A3D] text-white shadow-[0_12px_24px_-12px_rgba(7,26,61,0.45)]'
                     : 'bg-white border-slate-200/95 hover:border-[#071A3D]/40 text-[#071A3D] shadow-[0_2px_10px_-6px_rgba(7,26,61,0.08)] hover:shadow-[0_12px_24px_-12px_rgba(7,26,61,0.16)]'

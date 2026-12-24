@@ -240,7 +240,7 @@ export const BrandPartnersStrip: React.FC<BrandPartnersStripProps> = React.memo(
           </div>
 
           <div className="flex overflow-x-auto no-scrollbar snap-x snap-mandatory gap-2 pb-1 md:pb-0 md:grid md:grid-cols-6 md:gap-2.5">
-            {HARDWARE_BRANDS.map((brand) => (
+            {HARDWARE_BRANDS.map((brand, idx) => (
               <button
                 key={brand.id}
                 type="button"
@@ -248,7 +248,8 @@ export const BrandPartnersStrip: React.FC<BrandPartnersStripProps> = React.memo(
                   playTapSound();
                   onSelectBrand(brand.searchTerm);
                 }}
-                className="motion-press group relative shrink-0 snap-start w-[calc((100%-24px)/4)] min-w-[78px] md:w-auto md:min-w-0 md:shrink flex flex-col items-center justify-center text-center rounded-xl bg-[#F8FAFD] hover:bg-white border border-slate-200/85 hover:border-[#0866F5]/45 px-1.5 py-2.5 md:px-3 md:py-3.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0866F5]"
+                style={{ '--stagger-delay': `${Math.min(idx * 30, 240)}ms` } as React.CSSProperties}
+                className="animate-stagger-scale brand-card-float motion-press group relative shrink-0 snap-start w-[calc((100%-24px)/4)] min-w-[78px] md:w-auto md:min-w-0 md:shrink flex flex-col items-center justify-center text-center rounded-xl bg-[#F8FAFD] hover:bg-white border border-slate-200/85 hover:border-[#0866F5]/45 px-1.5 py-2.5 md:px-3 md:py-3.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0866F5]"
               >
                 <span
                   aria-hidden="true"

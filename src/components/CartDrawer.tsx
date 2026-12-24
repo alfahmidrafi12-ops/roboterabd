@@ -3,6 +3,7 @@ import { User } from 'firebase/auth';
 import {
   ArrowLeft,
   ArrowRight,
+  Check,
   Coins,
   Download,
   ExternalLink,
@@ -16,9 +17,12 @@ import {
   Plus,
   Printer,
   Radio,
+  ShieldCheck,
   Trash2,
+  Truck,
   X,
 } from 'lucide-react';
+import { useDrawerExit } from '../hooks/useDrawerExit';
 import { t } from '../lib/i18n';
 import {
   BD_DELIVERY_ZONES,
@@ -489,7 +493,9 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
     }
   }, [user, redeemedRewardPoints, maxRedeemableRewardPoints]);
 
-  if (!isOpen) return null;
+  const { mounted: drawerMounted, isClosing: drawerClosing } = useDrawerExit(isOpen, 220);
+
+  if (!drawerMounted) return null;
 
   const appliedRewardPoints =
     user &&
@@ -503,11 +509,25 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
       : 0;
 
   const bulkDiscount = calculateCartBulkDiscount(items);
-  const hasCompleteKitBundle =
-    items.some((i) => i.product.category === 'microcontrollers') &&
-    items.some((i) => i.product.category === 'sensors') &&
-    items.some((i) => i.product.category === 'motors' || i.product.category === 'robotics-kits') &&
-    items.some((i) => i.product.category === 'power' || i.product.category === 'tools' || i.product.category === 'components');
+  const hasMcuSlot = items.some((i) => i.product.category === 'microcontrollers');
+  const hasSensorSlot = items.some((i) => i.product.category === 'sensors');
+  const hasMotorSlot = items.some(
+    (i) => i.product.category === 'motors' || i.product.category === 'robotics-kits'
+  );
+  const hasPowerSlot = items.some(
+    (i) =>
+      i.product.category === 'power' ||
+      i.product.category === 'tools' ||
+      i.product.category === 'components'
+  );
+  const kitBundleSlots = [
+    { label: 'MCU', filled: hasMcuSlot },
+    { label: 'Sensor', filled: hasSensorSlot },
+    { label: 'Motor', filled: hasMotorSlot },
+    { label: 'Power', filled: hasPowerSlot },
+  ];
+  const kitSlotsFilled = kitBundleSlots.filter((s) => s.filled).length;
+  const hasCompleteKitBundle = kitSlotsFilled === 4;
   const kitBundleDiscount = hasCompleteKitBundle
     ? Math.max(0, Math.round((subtotal - bulkDiscount) * 0.08))
     : 0;
@@ -963,7 +983,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
   return (
     <div className="fixed inset-0 z-50 flex justify-end">
       <div
-        className="animate-fade-in fixed inset-0 bg-[#071A3B]/60 backdrop-blur-[2px]"
+        className={`${drawerClosing ? 'animate-fade-out' : 'animate-fade-in'} fixed inset-0 bg-[#071A3B]/60 backdrop-blur-[2px]`}
         onClick={handleResetAndClose}
         aria-hidden="true"
       />
@@ -971,7 +991,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
         role="dialog"
         aria-modal="true"
         aria-label="Shopping cart and checkout"
-        className="animate-drawer-in relative z-10 w-full max-w-2xl bg-white h-dvh shadow-2xl flex flex-col border-l border-slate-200 overflow-hidden"
+        className={`${drawerClosing ? 'animate-drawer-out' : 'animate-drawer-in'} relative z-10 w-full max-w-2xl bg-white h-dvh shadow-2xl flex flex-col border-l border-slate-200 overflow-hidden`}
       >
         {/* Drawer Header */}
         <div className="bg-gradient-to-r from-[#F1F5F9] via-[#F5F8FC] to-[#EEF4FF] border-b border-slate-200 shrink-0">
@@ -1349,6 +1369,55 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
         ) : step === 'cart' ? (
           <>
             <div className="flex-1 overflow-y-auto p-3.5 sm:p-5 space-y-2.5 sm:space-y-3 bg-[#F8FAFC]/65">
+              {/* Complete Kit Bundle (-8%) Progress Indicator */}
+              {kitSlotsFilled > 0 && (
+                <div
+                  className={`rounded-xl border px-3.5 py-2.5 transition-colors ${
+                    hasCompleteKitBundle
+                      ? 'bg-emerald-50/90 border-emerald-200'
+                      : 'bg-white border-slate-200/90'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2 mb-1.5">
+                    <span
+                      className={`text-[11px] font-bold ${
+                        hasCompleteKitBundle ? 'text-emerald-800' : 'text-[#071A3B]'
+                      }`}
+                    >
+                      {hasCompleteKitBundle
+                        ? '8% Kit Bundle unlocked!'
+                        : `Add ${4 - kitSlotsFilled} more part type${4 - kitSlotsFilled === 1 ? '' : 's'} for 8% off`}
+                    </span>
+                    <span className="font-mono text-[10.5px] font-bold tabular-nums text-[#0866F5]">
+                      {kitSlotsFilled}/4
+                    </span>
+                  </div>
+                  <div className="h-1.5 w-full rounded-full bg-slate-100 overflow-hidden mb-2">
+                    <div
+                      className={`h-full rounded-full transition-all duration-300 ${
+                        hasCompleteKitBundle ? 'bg-emerald-500' : 'bg-[#0866F5]'
+                      }`}
+                      style={{ width: `${(kitSlotsFilled / 4) * 100}%` }}
+                    />
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {kitBundleSlots.map((slot) => (
+                      <span
+                        key={slot.label}
+                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold border ${
+                          slot.filled
+                            ? 'bg-emerald-600 border-emerald-600 text-white'
+                            : 'bg-[#F8FAFC] border-slate-200 text-[#64748B]'
+                        }`}
+                      >
+                        {slot.filled && <Check className="w-2.5 h-2.5 stroke-[3]" />}
+                        <span>{slot.label}</span>
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               <div className="space-y-2.5 sm:space-y-3">
                 {items.map((item, idx) => {
                   const outOfStock = item.product.stock <= 0;
@@ -1497,7 +1566,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                     <button
                       type="submit"
                       disabled={checkingCoupon}
-                      className="h-10 sm:h-9 px-4 sm:px-3.5 rounded-lg bg-[#071A3B] text-white text-xs font-semibold hover:bg-[#0866F5] disabled:opacity-50 transition-colors shrink-0"
+                      className="motion-press h-10 sm:h-9 px-4 sm:px-3.5 rounded-lg bg-[#071A3B] text-white text-xs font-semibold hover:bg-[#0866F5] disabled:opacity-50 transition-colors shrink-0"
                     >
                       {checkingCoupon ? '...' : 'Apply'}
                     </button>
@@ -1651,6 +1720,11 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                   <span>{t(language, 'cart.total')}</span>
                   <span className="font-mono tabular-nums">৳{total.toLocaleString('en-IN')}</span>
                 </div>
+                {discount > 0 && (
+                  <p className="text-[11px] font-semibold text-emerald-700 text-right tabular-nums">
+                    You save ৳{discount.toLocaleString('en-IN')} on this order
+                  </p>
+                )}
               </div>
 
               <button
@@ -1660,7 +1734,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                   playTapSound();
                   setStep('checkout');
                 }}
-                className="cta-sheen active:scale-[0.98] group w-full h-11 rounded-xl bg-[#0866F5] hover:bg-[#0866F5]/90 border border-[#0866F5] hover:border-[#1685FF] text-white transition-all disabled:bg-slate-300 disabled:border-slate-300 disabled:text-slate-500 disabled:cursor-not-allowed text-sm font-semibold inline-flex items-center justify-center gap-2"
+                className="motion-press cta-sheen group w-full h-11 rounded-xl bg-[#0866F5] hover:bg-[#0866F5]/90 border border-[#0866F5] hover:border-[#1685FF] text-white transition-all disabled:bg-slate-300 disabled:border-slate-300 disabled:text-slate-500 disabled:cursor-not-allowed text-sm font-semibold inline-flex items-center justify-center gap-2"
               >
                 <span>
                   {hasOutOfStockInCart
@@ -1673,6 +1747,17 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                   <ArrowRight className="w-4 h-4 transition-transform duration-200 group-hover:translate-x-0.5" />
                 )}
               </button>
+              <div className="flex items-center justify-center gap-3 text-[10.5px] font-medium text-[#64748B] pt-0.5">
+                <span className="inline-flex items-center gap-1">
+                  <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                  Genuine parts
+                </span>
+                <span aria-hidden="true">·</span>
+                <span className="inline-flex items-center gap-1">
+                  <Truck className="w-3.5 h-3.5 text-[#0866F5] shrink-0" />
+                  Fast BD delivery
+                </span>
+              </div>
             </div>
           </>
         ) : !user ? (
@@ -1877,7 +1962,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                           playTapSound();
                           setPaymentMethod(method);
                         }}
-                        className={`active:scale-[0.98] px-3 py-2.5 rounded-lg border text-xs font-semibold text-left transition-all flex items-center justify-between gap-2 ${
+                        className={`motion-press px-3 py-2.5 rounded-lg border text-xs font-semibold text-left transition-all flex items-center justify-between gap-2 ${
                           selected
                             ? 'bg-[#071A3B] border-[#071A3B] text-white'
                             : 'bg-white border-slate-200 text-[#101828] hover:border-[#0866F5]/55'
@@ -1951,11 +2036,16 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                   <span>Total</span>
                   <span className="font-mono tabular-nums">৳{total.toLocaleString('en-IN')}</span>
                 </div>
+                {discount > 0 && (
+                  <p className="text-[11px] font-semibold text-emerald-700 text-right tabular-nums">
+                    Total savings: ৳{discount.toLocaleString('en-IN')}
+                  </p>
+                )}
               </div>
               <button
                 type="submit"
                 disabled={submitting || hasStockConflictInCart}
-                className="cta-sheen active:scale-[0.98] group w-full h-11 rounded-xl bg-[#0866F5] hover:bg-[#0866F5]/90 border border-[#0866F5] hover:border-[#1685FF] text-white transition-all disabled:opacity-60 disabled:cursor-not-allowed text-sm font-semibold inline-flex items-center justify-center gap-2"
+                className="motion-press cta-sheen group w-full h-11 rounded-xl bg-[#0866F5] hover:bg-[#0866F5]/90 border border-[#0866F5] hover:border-[#1685FF] text-white transition-all disabled:opacity-60 disabled:cursor-not-allowed text-sm font-semibold inline-flex items-center justify-center gap-2"
               >
                 <span>
                   {submitting
@@ -1966,6 +2056,10 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                   <ArrowRight className="w-4 h-4 transition-transform duration-200 group-hover:translate-x-0.5" />
                 )}
               </button>
+              <p className="text-center text-[10.5px] font-medium text-[#64748B] flex items-center justify-center gap-1">
+                <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                <span>Cash on Delivery &amp; verified Dhaka dispatch</span>
+              </p>
             </div>
           </form>
         )}

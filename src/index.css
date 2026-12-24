@@ -525,6 +525,49 @@
   animation: drawerUp 0.26s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
+@keyframes fadeOut {
+  0% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes drawerOutRight {
+  0% {
+    transform: translate3d(0, 0, 0);
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(100%, 0, 0);
+    opacity: 0.92;
+  }
+}
+
+@keyframes drawerOutLeft {
+  0% {
+    transform: translate3d(0, 0, 0);
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(-100%, 0, 0);
+    opacity: 0.92;
+  }
+}
+
+.animate-fade-out {
+  animation: fadeOut 0.22s ease-out forwards;
+}
+
+.animate-drawer-out {
+  animation: drawerOutRight 0.22s cubic-bezier(0.4, 0, 1, 1) forwards;
+}
+
+.animate-drawer-out-left {
+  animation: drawerOutLeft 0.22s cubic-bezier(0.4, 0, 1, 1) forwards;
+}
+
 .animate-badge-bounce {
   animation: badgeBounce 0.32s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
@@ -689,6 +732,43 @@
 
 .animate-spring-pop {
   animation: springPop 0.36s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes accountSpringIn {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 18px, 0) scale(0.95);
+  }
+  62% {
+    opacity: 1;
+    transform: translate3d(0, -3px, 0) scale(1.015);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.animate-account-spring {
+  animation: accountSpringIn 0.52s cubic-bezier(0.22, 1, 0.36, 1) var(--spring-delay, 0ms) backwards;
+}
+
+.account-hover-lift {
+  transition:
+    transform 0.24s cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 0.24s cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 0.2s ease,
+    background-color 0.2s ease;
+}
+
+@media (hover: hover) {
+  .account-hover-lift:hover {
+    transform: translate3d(0, -3px, 0);
+    box-shadow: 0 18px 34px -16px rgba(7, 26, 61, 0.22);
+  }
+  .account-hover-lift:active {
+    transform: translate3d(0, 0, 0) scale(0.985);
+  }
 }
 
 @keyframes heartBurst {
@@ -1187,7 +1267,7 @@
 }
 
 .animate-stagger-up {
-  animation: staggerUp 0.42s cubic-bezier(0.16, 1, 0.3, 1) var(--stagger-delay, 0ms) both;
+  animation: staggerUp 0.42s cubic-bezier(0.16, 1, 0.3, 1) var(--stagger-delay, 0ms) backwards;
 }
 
 @keyframes staggerScale {
@@ -1202,7 +1282,7 @@
 }
 
 .animate-stagger-scale {
-  animation: staggerScale 0.36s cubic-bezier(0.16, 1, 0.3, 1) var(--stagger-delay, 0ms) both;
+  animation: staggerScale 0.36s cubic-bezier(0.16, 1, 0.3, 1) var(--stagger-delay, 0ms) backwards;
 }
 
 @keyframes qtyPop {
@@ -1978,7 +2058,7 @@
 }
 
 .animate-card-waterfall {
-  animation: cardWaterfall 0.4s cubic-bezier(0.22, 1, 0.36, 1) var(--stagger-delay, 0ms) both;
+  animation: cardWaterfall 0.4s cubic-bezier(0.22, 1, 0.36, 1) var(--stagger-delay, 0ms) backwards;
 }
 
 @keyframes spotlightGlide {
@@ -2122,10 +2202,99 @@
   }
 }
 
-.scroll-reveal-section,
+.scroll-reveal-section {
+  opacity: 0;
+  transform: translate3d(0, 18px, 0);
+  transition:
+    opacity 0.56s cubic-bezier(0.16, 1, 0.3, 1),
+    transform 0.56s cubic-bezier(0.16, 1, 0.3, 1);
+  will-change: opacity, transform;
+}
+
 .scroll-reveal-section.is-revealed {
   opacity: 1;
-  transform: none;
+  transform: translate3d(0, 0, 0);
+  will-change: auto;
+}
+
+/* Granular Scroll-Reveal Item Utilities (used by <Reveal />) */
+.reveal-item {
+  opacity: 0;
+  transition:
+    opacity 0.5s cubic-bezier(0.16, 1, 0.3, 1) var(--reveal-delay, 0ms),
+    transform 0.54s cubic-bezier(0.16, 1, 0.3, 1) var(--reveal-delay, 0ms);
+  will-change: opacity, transform;
+}
+
+.reveal-up {
+  transform: translate3d(0, 16px, 0);
+}
+
+.reveal-left {
+  transform: translate3d(-18px, 0, 0);
+}
+
+.reveal-right {
+  transform: translate3d(18px, 0, 0);
+}
+
+.reveal-scale {
+  transform: scale(0.96) translate3d(0, 10px, 0);
+}
+
+.reveal-item.is-revealed {
+  opacity: 1;
+  transform: translate3d(0, 0, 0) scale(1);
+  will-change: auto;
+}
+
+/* Subtle horizontal shimmer sweep for section dividers */
+@keyframes dividerBeamSweep {
+  0% {
+    transform: translate3d(-120%, 0, 0);
+    opacity: 0;
+  }
+  18% {
+    opacity: 0.9;
+  }
+  82% {
+    opacity: 0.9;
+  }
+  100% {
+    transform: translate3d(320%, 0, 0);
+    opacity: 0;
+  }
+}
+
+.animate-divider-sweep {
+  animation: dividerBeamSweep 6.2s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+@media (max-width: 767px) {
+  .animate-divider-sweep {
+    animation: none;
+    opacity: 0;
+  }
+  .scroll-reveal-section {
+    transform: translate3d(0, 12px, 0);
+    transition-duration: 0.42s;
+  }
+}
+
+/* Subtle breathing highlight for brand partner badges */
+.brand-card-float {
+  transition:
+    transform 0.24s cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 0.2s ease,
+    background-color 0.2s ease,
+    box-shadow 0.24s ease;
+}
+
+@media (hover: hover) {
+  .brand-card-float:hover {
+    transform: translate3d(0, -3px, 0);
+    box-shadow: 0 12px 24px -14px rgba(8, 102, 245, 0.24);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -2144,9 +2313,12 @@
   .animate-scan-sweep,
   .animate-pop-in,
   .animate-fade-in,
+  .animate-fade-out,
   .animate-slide-down,
   .animate-drawer-in,
+  .animate-drawer-out,
   .animate-drawer-in-left,
+  .animate-drawer-out-left,
   .animate-drawer-up,
   .animate-badge-bounce,
   .animate-ambient-pulse,
@@ -2167,6 +2339,7 @@
   .animate-ticker-marquee,
   .animate-keylight,
   .animate-spring-pop,
+  .animate-account-spring,
   .animate-heart-burst,
   .animate-heart-pop,
   .animate-signal-sweep,
@@ -2267,10 +2440,22 @@
     stroke-dashoffset: 0 !important;
   }
   .scroll-reveal-section,
-  .scroll-reveal-section.is-revealed {
+  .scroll-reveal-section.is-revealed,
+  .reveal-item,
+  .reveal-item.is-revealed {
     opacity: 1 !important;
     transform: none !important;
+    transition: none !important;
     animation: none !important;
+  }
+  .animate-divider-sweep {
+    animation: none !important;
+    opacity: 0 !important;
+  }
+  .brand-card-float:hover,
+  .account-hover-lift:hover,
+  .account-hover-lift:active {
+    transform: none !important;
   }
 }
 

@@ -90,7 +90,7 @@ export const MakerDealsStrip: React.FC<MakerDealsStripProps> = React.memo(({
       {/* MOBILE-ONLY COMPACT 2-COLUMN DEAL CARDS (< 768px) */}
       <div className="md:hidden relative z-20 pointer-events-auto w-full bg-[#F4F6FA] px-3 pt-0.5 pb-2.5">
         <div className="grid grid-cols-2 gap-2">
-          {dealProducts.slice(0, 2).map((product) => {
+          {dealProducts.slice(0, 2).map((product, idx) => {
             const hasImage = product.imageUrl && !isWatermarkedUrl(product.imageUrl);
             const discountPct =
               product.originalPrice && product.originalPrice > product.price
@@ -114,7 +114,8 @@ export const MakerDealsStrip: React.FC<MakerDealsStripProps> = React.memo(({
                   }
                 }}
                 aria-label={`View deal for ${product.name}`}
-                className="relative bg-white border border-slate-200/85 rounded-xl p-1.5 flex flex-col justify-between gap-1.5 shadow-[0_2px_8px_-4px_rgba(7,26,61,0.08)] active:scale-[0.985] transition-transform cursor-pointer min-w-0 overflow-hidden"
+                style={{ '--stagger-delay': `${idx * 55}ms` } as React.CSSProperties}
+                className="animate-stagger-scale motion-press relative bg-white border border-slate-200/85 rounded-xl p-1.5 flex flex-col justify-between gap-1.5 shadow-[0_2px_8px_-4px_rgba(7,26,61,0.08)] transition-transform cursor-pointer min-w-0 overflow-hidden"
               >
                 <div className="flex items-center justify-between gap-1 px-0.5 shrink-0">
                   <span className="inline-flex items-center gap-0.5 text-[9px] font-bold uppercase tracking-wider text-[#64748B] leading-none">
@@ -177,7 +178,7 @@ export const MakerDealsStrip: React.FC<MakerDealsStripProps> = React.memo(({
         </Reveal>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
-          {dealProducts.map((product) => {
+          {dealProducts.map((product, idx) => {
             const hasImage = product.imageUrl && !isWatermarkedUrl(product.imageUrl);
             const discountPct =
               product.originalPrice && product.originalPrice > product.price
@@ -187,13 +188,17 @@ export const MakerDealsStrip: React.FC<MakerDealsStripProps> = React.memo(({
             return (
               <div
                 key={product.id}
+                style={{ '--stagger-delay': `${idx * 60}ms` } as React.CSSProperties}
+                className="animate-card-waterfall flex"
+              >
+              <div
                 onClick={(e) => {
                   const target = e.target as HTMLElement | null;
                   if (target?.closest('button, a')) return;
                   playTapSound();
                   onSelectProduct(product);
                 }}
-                className="motion-card-rich group cursor-pointer bg-white border border-slate-200/90 hover:border-[#087BFF]/70 rounded-2xl p-4 flex flex-col justify-between shadow-[0_4px_16px_-8px_rgba(7,26,61,0.08)] hover:shadow-[0_20px_38px_-14px_rgba(8,123,255,0.18)]"
+                className="motion-card-rich group w-full cursor-pointer bg-white border border-slate-200/90 hover:border-[#087BFF]/70 rounded-2xl p-4 flex flex-col justify-between shadow-[0_4px_16px_-8px_rgba(7,26,61,0.08)] hover:shadow-[0_20px_38px_-14px_rgba(8,123,255,0.18)]"
               >
                 <div>
                   <div className="flex items-center justify-between gap-2 mb-3">
@@ -301,6 +306,7 @@ export const MakerDealsStrip: React.FC<MakerDealsStripProps> = React.memo(({
                     <span>{t(language, 'product.addToCart')}</span>
                   </button>
                 </div>
+              </div>
               </div>
             );
           })}

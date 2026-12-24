@@ -2046,13 +2046,21 @@ export const ProductModal: React.FC<ProductModalProps> = ({
 
       {/* Mobile Sticky Bottom Purchase Bar (< 1024px) */}
       {!zoomLightboxOpen && (
-        <div className="lg:hidden border-t border-slate-200/90 bg-white/[0.98] px-3.5 pt-2.5 pb-[max(0.65rem,env(safe-area-inset-bottom))] shadow-[0_-10px_28px_-12px_rgba(7,26,61,0.16)] flex items-center gap-2 shrink-0">
-          <div className="min-w-0 pr-1">
+        <div className="animate-drawer-up lg:hidden border-t border-slate-200/90 bg-white/[0.98] px-3.5 pt-2.5 pb-[max(0.65rem,env(safe-area-inset-bottom))] shadow-[0_-10px_28px_-12px_rgba(7,26,61,0.18)] flex items-center gap-2.5 shrink-0">
+          <div className="min-w-0 pr-0.5 shrink-0 max-w-[116px]">
             <p className="font-mono text-[15px] font-extrabold text-[#071A3D] leading-none tabular-nums">
-              ৳{activeUnitPrice.toLocaleString('en-IN')}
+              ৳{(activeUnitPrice * (isOutOfStock || isAtCartLimit ? 1 : qty)).toLocaleString('en-IN')}
             </p>
-            <p className="text-[10.5px] font-medium text-[#64748B] truncate mt-0.5">
-              {isOutOfStock ? 'Out of stock' : activeSelectionLabel || `Qty ${isAtCartLimit ? currentVariantInCartQty : qty}`}
+            <p className="text-[10px] font-semibold truncate mt-1 leading-none">
+              {isOutOfStock ? (
+                <span className="text-red-600">Out of stock</span>
+              ) : product.stock <= 5 ? (
+                <span className="text-amber-700">Only {product.stock} left</span>
+              ) : (
+                <span className="text-[#64748B]">
+                  {activeSelectionLabel || `In stock · Qty ${isAtCartLimit ? currentVariantInCartQty : qty}`}
+                </span>
+              )}
             </p>
           </div>
 
@@ -2068,7 +2076,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
                   onClose();
                 }
               }}
-              className={`motion-press flex-1 min-w-0 h-10 px-3 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap disabled:bg-slate-200 disabled:text-slate-500 ${
+              className={`motion-press cta-sheen flex-1 min-w-0 h-11 px-3 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap disabled:bg-slate-200 disabled:text-slate-500 ${
                 isOutOfStock
                   ? ''
                   : isAtCartLimit
@@ -2097,7 +2105,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
                   const requested = isAtCartLimit ? 1 : Math.min(qty, maxSelectableModalQty);
                   onBuyNow(cartProductPayload, requested, activeVariant);
                 }}
-                className="motion-press h-10 px-4 rounded-xl bg-[#FF7A00] hover:bg-[#E06800] text-white text-xs font-bold whitespace-nowrap shrink-0 shadow-[0_6px_16px_-6px_rgba(255,122,0,0.55)]"
+                className="motion-press cta-sheen h-11 px-4 rounded-xl bg-[#FF7A00] hover:bg-[#E06800] text-white text-xs font-bold whitespace-nowrap shrink-0 shadow-[0_6px_16px_-6px_rgba(255,122,0,0.55)]"
               >
                 Buy now
               </button>

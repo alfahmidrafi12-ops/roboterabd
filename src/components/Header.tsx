@@ -777,6 +777,7 @@ export const Header: React.FC<HeaderProps> = ({
                 {/* Cart Button */}
                 <button
                   type="button"
+                  data-cart-target="header"
                   onClick={() => {
                     playTapSound();
                     onOpenCart();

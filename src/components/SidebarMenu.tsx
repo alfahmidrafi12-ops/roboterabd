@@ -16,6 +16,7 @@ import { BrandLogo } from './BrandLogo';
 import { HardwareArtwork } from './HardwareArtwork';
 import { PWAInstallButton } from './PWAInstallButton';
 import { WHATSAPP_URL } from './WhatsAppButton';
+import { useDrawerExit } from '../hooks/useDrawerExit';
 
 interface SidebarMenuProps {
   isOpen: boolean;
@@ -48,7 +49,9 @@ export const SidebarMenu: React.FC<SidebarMenuProps> = ({
   onOpenAdmin,
   onOpenTracking,
 }) => {
-  if (!isOpen) return null;
+  const { mounted, isClosing } = useDrawerExit(isOpen, 220);
+
+  if (!mounted) return null;
 
   const loyaltyTier = getLoyaltyTierMeta(rewardBalance);
   const LoyaltyTierIcon = loyaltyTier.icon;
@@ -63,11 +66,11 @@ export const SidebarMenu: React.FC<SidebarMenuProps> = ({
   return (
     <div className="fixed inset-0 z-50 flex">
       <div
-        className="animate-fade-in fixed inset-0 bg-[#071A3B]/55 backdrop-blur-[2px]"
+        className={`${isClosing ? 'animate-fade-out' : 'animate-fade-in'} fixed inset-0 bg-[#071A3B]/55 backdrop-blur-[2px]`}
         onClick={onClose}
         aria-hidden="true"
       />
-      <aside className="animate-drawer-in-left relative w-[84vw] max-w-[320px] md:w-80 md:max-w-[85vw] bg-white h-full shadow-2xl z-10 border-r border-slate-200 rounded-r-2xl md:rounded-none overflow-hidden">
+      <aside className={`${isClosing ? 'animate-drawer-out-left' : 'animate-drawer-in-left'} relative w-[84vw] max-w-[320px] md:w-80 md:max-w-[85vw] bg-white h-full shadow-2xl z-10 border-r border-slate-200 rounded-r-2xl md:rounded-none overflow-hidden`}>
         {/* MOBILE-ONLY POLISHED DRAWER (< 768px) */}
         <div className="md:hidden flex flex-col h-full">
           {/* Branded Navy Header + Integrated Account Card */}

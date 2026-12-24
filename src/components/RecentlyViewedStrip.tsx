@@ -39,7 +39,7 @@ export const RecentlyViewedStrip: React.FC<RecentlyViewedStripProps> = React.mem
         </Reveal>
 
         <div className="flex gap-3 sm:gap-4 overflow-x-auto pb-2 snap-x snap-mandatory no-scrollbar">
-          {products.map((product) => {
+          {products.map((product, idx) => {
             const hasImage = product.imageUrl && !isWatermarkedUrl(product.imageUrl);
             const inStock = product.stock > 0;
             return (
@@ -51,7 +51,8 @@ export const RecentlyViewedStrip: React.FC<RecentlyViewedStripProps> = React.mem
                   playTapSound();
                   onSelectProduct(product);
                 }}
-                className="motion-card-rich group cursor-pointer min-w-[196px] max-w-[220px] sm:min-w-[215px] sm:max-w-[230px] snap-start bg-white border border-slate-200/90 hover:border-[#087BFF]/70 rounded-2xl p-3 sm:p-3.5 flex flex-col justify-between shrink-0 shadow-[0_4px_14px_-8px_rgba(7,26,61,0.08)] hover:shadow-[0_16px_30px_-14px_rgba(8,123,255,0.16)]"
+                style={{ '--stagger-delay': `${Math.min(idx * 45, 220)}ms` } as React.CSSProperties}
+                className="animate-stagger-scale motion-card-rich group cursor-pointer min-w-[196px] max-w-[220px] sm:min-w-[215px] sm:max-w-[230px] snap-start bg-white border border-slate-200/90 hover:border-[#087BFF]/70 rounded-2xl p-3 sm:p-3.5 flex flex-col justify-between shrink-0 shadow-[0_4px_14px_-8px_rgba(7,26,61,0.08)] hover:shadow-[0_16px_30px_-14px_rgba(8,123,255,0.16)]"
               >
                 <div>
                   <div className="card-shine card-scan relative h-28 w-full bg-[#F7FAFE] border border-slate-100 rounded-xl overflow-hidden mb-3">

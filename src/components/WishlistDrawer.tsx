@@ -14,6 +14,7 @@ import { BrowserNotificationCapability } from '../lib/browserNotifications';
 import { playErrorSound, playRestockBellSound, playTapSound } from '../lib/sound';
 import { LocalRestockWatch, Product } from '../types/store';
 import { HardwareArtwork } from './HardwareArtwork';
+import { useDrawerExit } from '../hooks/useDrawerExit';
 
 interface WishlistDrawerProps {
   isOpen: boolean;
@@ -58,8 +59,9 @@ export const WishlistDrawer: React.FC<WishlistDrawerProps> = ({
   const [notifBusy, setNotifBusy] = useState(false);
   const [notifFeedback, setNotifFeedback] = useState<string>('');
   const [rowError, setRowError] = useState<string>('');
+  const { mounted, isClosing } = useDrawerExit(isOpen, 220);
 
-  if (!isOpen) return null;
+  if (!mounted) return null;
 
   const restockAlertsCount = products.filter(
     (p) => p.stock > 0 && justRestockedIds.includes(p.id)
@@ -125,7 +127,7 @@ export const WishlistDrawer: React.FC<WishlistDrawerProps> = ({
   return (
     <div className="fixed inset-0 z-50 flex justify-end">
       <div
-        className="animate-fade-in fixed inset-0 bg-[#071A3B]/50 backdrop-blur-[2px]"
+        className={`${isClosing ? 'animate-fade-out' : 'animate-fade-in'} fixed inset-0 bg-[#071A3B]/50 backdrop-blur-[2px]`}
         onClick={onClose}
         aria-hidden="true"
       />
@@ -133,7 +135,7 @@ export const WishlistDrawer: React.FC<WishlistDrawerProps> = ({
         role="dialog"
         aria-modal="true"
         aria-label="Saved hardware wishlist"
-        className="animate-drawer-in relative z-10 w-full max-w-md bg-white h-dvh shadow-2xl flex flex-col border-l border-slate-200 pb-[env(safe-area-inset-bottom)]"
+        className={`${isClosing ? 'animate-drawer-out' : 'animate-drawer-in'} relative z-10 w-full max-w-md bg-white h-dvh shadow-2xl flex flex-col border-l border-slate-200 pb-[env(safe-area-inset-bottom)]`}
       >
         <div className="px-4 sm:px-6 pt-[max(0.875rem,env(safe-area-inset-top))] pb-3.5 sm:py-4 border-b border-slate-200 flex items-center justify-between gap-2">
           <div className="min-w-0">

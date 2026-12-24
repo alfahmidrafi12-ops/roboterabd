@@ -21,6 +21,7 @@ import type {
 import type { VoiceCheckoutRequest } from './components/CartDrawer';
 import type { ProductModalVoiceCommand } from './components/ProductModal';
 import type { LiveScreenState } from './lib/screenContext';
+import { initFlyToCartOriginTracking, launchFlyToCart } from './lib/flyToCart';
 import { acquireBodyScrollLock } from './utils/scrollLock';
 
 const CHUNK_RETRY_GUARD_KEY = 'robotera_chunk_retry_at';
@@ -355,8 +356,10 @@ export default function App() {
   const [sortBy, setSortBy] = useState<SortOption>('featured');
   const [discoveryTab, setDiscoveryTab] = useState<DiscoveryTab>('all');
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [sidebarEverOpened, setSidebarEverOpened] = useState(false);
   const [cartOpen, setCartOpen] = useState(false);
   const [cartEverOpened, setCartEverOpened] = useState(false);
+  const [wishlistEverOpened, setWishlistEverOpened] = useState(false);
   const [startInCheckout, setStartInCheckout] = useState(false);
   const [voiceCheckoutRequest, setVoiceCheckoutRequest] = useState<VoiceCheckoutRequest | null>(null);
   const voiceCheckoutSeqRef = useRef(0);
@@ -482,6 +485,18 @@ export default function App() {
     }
   }, [cartOpen]);
 
+  useEffect(() => {
+    if (sidebarOpen) {
+      setSidebarEverOpened(true);
+    }
+  }, [sidebarOpen]);
+
+  useEffect(() => {
+    if (wishlistOpen) {
+      setWishlistEverOpened(true);
+    }
+  }, [wishlistOpen]);
+
   // Idle-prefetch CartDrawer & ProductModal chunks after initial paint so first interaction is instant
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -501,6 +516,11 @@ export default function App() {
     }
     const timer = window.setTimeout(prefetch, 1400);
     return () => window.clearTimeout(timer);
+  }, []);
+
+  // Track pointer origin once so Add to Cart launches a smooth fly-to-cart arc
+  useEffect(() => {
+    return initFlyToCartOriginTracking();
   }, []);
 
   // Track throttled viewport scroll depth for non-admin AI screen awareness
@@ -529,6 +549,79 @@ export default function App() {
       if (timer !== null) window.clearTimeout(timer);
     };
   }, []);
+
+  // Scroll-reveal observer for storefront [data-scroll-section] blocks
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof document === 'undefined') return;
+    const sections = Array.from(
+      document.querySelectorAll<HTMLElement>('[data-scroll-section]')
+    );
+    if (sections.length === 0) return;
+
+    const reduceMotion =
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    if (reduceMotion || typeof IntersectionObserver === 'undefined') {
+      sections.forEach((el) => el.classList.add('is-revealed'));
+      return;
+    }
+
+    const vh = window.innerHeight || document.documentElement.clientHeight || 0;
+    const pending: HTMLElement[] = [];
+
+    for (const el of sections) {
+      if (el.classList.contains('is-revealed')) continue;
+      const rect = el.getBoundingClientRect();
+      if (rect.top <= vh + 40) {
+        el.classList.add('is-revealed');
+      } else {
+        pending.push(el);
+      }
+    }
+
+    if (pending.length === 0) return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (entry.isIntersecting || entry.boundingClientRect.top <= window.innerHeight + 24) {
+            entry.target.classList.add('is-revealed');
+            observer.unobserve(entry.target);
+          }
+        }
+      },
+      { threshold: 0.01, rootMargin: '0px 0px 60px 0px' }
+    );
+
+    pending.forEach((el) => observer.observe(el));
+
+    // Also reveal anything scrolled past during fast programmatic jumps
+    const revealPassed = () => {
+      const currentVh = window.innerHeight || document.documentElement.clientHeight || 0;
+      for (const el of pending) {
+        if (el.classList.contains('is-revealed')) continue;
+        if (el.getBoundingClientRect().top <= currentVh + 40) {
+          el.classList.add('is-revealed');
+          observer.unobserve(el);
+        }
+      }
+    };
+
+    window.addEventListener('scroll', revealPassed, { passive: true });
+    window.addEventListener('resize', revealPassed, { passive: true });
+
+    const safetyTimer = window.setTimeout(() => {
+      pending.forEach((el) => el.classList.add('is-revealed'));
+    }, 2600);
+
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('scroll', revealPassed);
+      window.removeEventListener('resize', revealPassed);
+      window.clearTimeout(safetyTimer);
+    };
+  }, [activePage, activeCategory, searchQuery, photoSearchState.active]);
 
   // Side-by-side product comparison state (max 3 products)
   const [compareIds, setCompareIds] = useState<string[]>([]);
@@ -1662,6 +1755,7 @@ export default function App() {
         setCartItems(nextCart);
         if (!silentToast) {
           playAddToCartSound();
+          launchFlyToCart(product.imageUrl);
         }
         setCartPulseTick((prev) => prev + 1);
         if (!silentToast) {
@@ -2738,7 +2832,7 @@ export default function App() {
           />
         )}
 
-        {sidebarOpen && (
+        {sidebarEverOpened && (
           <SidebarMenu
             isOpen={sidebarOpen}
             language={language}
@@ -2896,7 +2990,7 @@ export default function App() {
           />
         )}
 
-        {wishlistOpen && (
+        {wishlistEverOpened && (
           <WishlistDrawer
             isOpen={wishlistOpen}
             products={wishlistedProducts}
